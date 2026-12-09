@@ -34,7 +34,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - The result view shows only for a result stack and marks a result seen only once it is done – `ui/Conversation.test.tsx › shows nothing unless…`, `› shows the request…`
 
 ## Dependencies
-- Features: navigation (`getPage`, `getTabPage` (the run's bound tab) and `getTabs` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries` (the agent imports none of them)
+- Features: navigation (`getPage`, `getTabPage` (the run's bound tab) and `getTabs` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries` (the agent's main imports none of them; its result view reads stacks' `StacksState` type and `window.antimony.stacks`)
 - App: `createJsonStore` (`src/app/main/json-store.ts`)
 - Electron: `webContents.executeJavaScriptInIsolatedWorld`, `sendInputEvent`, `insertText`, `capturePage`
 - Network: none of its own; the CLI talks to Anthropic

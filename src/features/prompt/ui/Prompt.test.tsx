@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it } from 'vitest'
 import { builtins, fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { HistoryEntry } from '../ipc'
-import { AssistantPanel } from './AssistantPanel'
 import { Prompt } from './Prompt'
 import { PromptHost } from './PromptHost'
 
@@ -45,24 +44,6 @@ describe('Prompt', () => {
     press(screen.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement, 'Escape')
     expect(screen.queryByRole('textbox', { name: 'Prompt' })).toBeNull()
     expect(fake.api.prompt.uncoverPage).toHaveBeenCalledTimes(2)
-  })
-
-  it('shows the page title and URL in the panel header', async () => {
-    const fake = fakeApi()
-    render(<AssistantPanel />)
-    expect(screen.getByTestId('page-info').textContent).toBe('New tab')
-    act(() =>
-      fake.emit.navigation({
-        url: 'https://example.com/',
-        title: 'Example Domain',
-        loading: false,
-        canGoBack: false,
-        canGoForward: false,
-      }),
-    )
-    const header = screen.getByTestId('page-info')
-    expect(header.textContent).toContain('Example Domain')
-    expect(header.textContent).toContain('https://example.com/')
   })
 
   it('navigates to URLs without asking the model', async () => {

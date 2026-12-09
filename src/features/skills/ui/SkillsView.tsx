@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { promptCommands, type CommandInfo } from '../../prompt/ipc'
 import type { Skill, SkillStep } from '../ipc'
-import { paramLabel } from '../shared/params'
+import { paramLabel } from '../../../shared/macro-args'
 
 const matches = (filter: string, name: string, description: string) => {
   const wanted = filter.trim().toLowerCase()

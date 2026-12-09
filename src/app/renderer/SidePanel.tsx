@@ -7,7 +7,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import type { NavigationState } from '../../navigation/ipc'
+import type { NavigationState } from '../../features/navigation/ipc'
 
 export const MIN_WIDTH = 300
 export const MAX_WIDTH = 720
@@ -24,9 +24,10 @@ export function clampWidth(requested: number): number {
  * title and URL) and an overlay below it (history's view). It starts hidden, so the page has the
  * whole window; Ctrl/Cmd+B shows or hides it (it has no close button: it is only ever hidden,
  * never removed) and opening history shows it. Its width only changes when the user drags its
- * edge. The prompt is not here: it opens over the middle of the page (`PromptHost`).
+ * edge. It belongs to the app shell: features fill its slots from `App.tsx`; the toggle
+ * (Ctrl/Cmd+B, `prompt:toggle`) comes from prompt's main, which catches the key in pages too.
  */
-export function AssistantPanel({
+export function SidePanel({
   header,
   overlay,
 }: {

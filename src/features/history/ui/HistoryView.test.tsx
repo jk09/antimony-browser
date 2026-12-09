@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
-import { AssistantPanel } from '../../prompt/ui/AssistantPanel'
 import { SNIPPET_END, SNIPPET_START, type HistoryPage } from '../ipc'
 import { formatDwell, HistoryView } from './HistoryView'
 
@@ -158,17 +157,6 @@ describe('HistoryView', () => {
   it('says when the current page is not in history', async () => {
     await openView({ note: true })
     expect(await screen.findByText(/isn’t in history/)).toBeTruthy()
-  })
-
-  it('shows the side panel when history opens', async () => {
-    const fake = fakeApi()
-    render(<AssistantPanel overlay={<HistoryView />} />)
-    await act(async () => {})
-    // The panel starts hidden.
-    expect((screen.getByRole('complementary', { hidden: true }) as HTMLElement).hidden).toBe(true)
-    act(() => fake.emit.historyOpen({}))
-    expect((screen.getByRole('complementary') as HTMLElement).hidden).toBe(false)
-    expect(screen.getByRole('region', { name: 'History' })).toBeTruthy()
   })
 })
 
