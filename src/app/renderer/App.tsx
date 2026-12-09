@@ -1,6 +1,6 @@
 import { ActingFrame } from '../../features/agent/ui/ActingFrame'
-import { Conversation } from '../../features/agent/ui/Conversation'
 import { DebugPanel } from '../../features/agent/ui/DebugPanel'
+import { ResultView } from '../../features/agent/ui/ResultView'
 import { AppearanceView } from '../../features/appearance/ui/AppearanceView'
 import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
 import { ThemePicker } from '../../features/appearance/ui/ThemePicker'
@@ -9,6 +9,7 @@ import { MapView } from '../../features/history/ui/MapView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
+import { PromptHost } from '../../features/prompt/ui/PromptHost'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHeader } from '../../features/stacks/ui/StackHeader'
 import { ImportStep } from '../../features/import/ui/ImportStep'
@@ -16,7 +17,8 @@ import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 
 /**
  * The chrome UI: page area on the left (the page view is laid over it), then the debugger, then
- * the assistant panel on the right. Features mount their UI here.
+ * the side panel on the right (hidden by default); the prompt opens over the page area. Features
+ * mount their UI here.
  */
 export function App() {
   const { chrome, electron } = window.antimony.versions
@@ -31,6 +33,7 @@ export function App() {
             </p>
           </PageArea>
         </ActingFrame>
+        <ResultView />
         <RecallView />
         <MapView />
         <SkillsView />
@@ -38,11 +41,8 @@ export function App() {
         <AppearanceView />
         <DebugPanel />
       </div>
-      <AssistantPanel
-        header={<StackHeader />}
-        conversation={<Conversation />}
-        overlay={<HistoryView />}
-      />
+      <AssistantPanel header={<StackHeader />} overlay={<HistoryView />} />
+      <PromptHost />
     </div>
   )
 }

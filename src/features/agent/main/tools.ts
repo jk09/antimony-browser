@@ -165,6 +165,13 @@ export interface StackPort {
    * there is no such page.
    */
   closePage(name: string, ref: string): boolean
+  /**
+   * Opens a result page for a request: a new stack on top of the order that isn't made current,
+   * showing the result `resultId` (optional: without it, results only live in the agent state).
+   */
+  openResult?(resultId: number, title: string): void
+  /** The stack showing the tab and whether it is the current one; null for an unknown tab. */
+  stackOfTab?(tabId: number): { name: string; current: boolean } | null
 }
 
 /** History's search, provided by the history feature (provideHistorySearch in main.ts). */

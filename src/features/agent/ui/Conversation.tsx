@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { ConversationItem, Decision } from '../ipc'
-import { useAgentState } from './useAgentState'
 
 const statusIcon = { running: '…', ok: '✓', error: '✕', denied: '⊘' } as const
 const decisionText: Record<Decision | 'stopped', string> = {
@@ -83,38 +82,22 @@ function Item({ item }: { item: ConversationItem }) {
 const STICK_DISTANCE = 24
 
 /**
- * The assistant conversation, filling the assistant panel above the prompt, with approvals. It
- * follows new items unless the user has scrolled up; a new question follows again.
+ * A conversation's items (a result page's): requests, steps, answers, link lists and errors. It
+ * follows new items unless the user has scrolled up; a new request follows again. Approvals are
+ * asked in the prompt's field of view, not here.
  */
-export function Conversation() {
-  const state = useAgentState()
+export function Conversation({ items }: { items: ConversationItem[] }) {
   const list = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
-  const items = state?.items ?? []
 
   useEffect(() => {
     const element = list.current
     if (!element) return
-    if (state?.items.at(-1)?.kind === 'user') stick.current = true
+    if (items.at(-1)?.kind === 'user') stick.current = true
     if (stick.current) element.scrollTop = element.scrollHeight
-  }, [state])
+  }, [items])
 
-  // The prompt below grows (suggestions, attachments): keep the newest item in view.
-  const listed = state !== null && (state.items.length > 0 || state.approval !== null)
-  useEffect(() => {
-    const element = list.current
-    if (!element) return
-    const observer = new ResizeObserver(() => {
-      if (stick.current) element.scrollTop = element.scrollHeight
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [listed])
-
-  if (!state || (items.length === 0 && !state.approval)) return null
-  const decide = (decision: Decision) => {
-    window.antimony.agent.approve(decision).catch((reason: unknown) => console.error(reason))
-  }
+  if (items.length === 0) return null
   return (
     <section className="conversation" aria-label="Conversation">
       <ol
@@ -130,29 +113,6 @@ export function Conversation() {
           <Item key={index} item={item} />
         ))}
       </ol>
-      {state.approval && (
-        <div
-          className="approval"
-          role="alertdialog"
-          aria-label="Approve action"
-          aria-live="assertive"
-        >
-          <p>
-            The assistant wants to: <strong>{state.approval.description}</strong>
-          </p>
-          <div className="approval-buttons">
-            <button type="button" onClick={() => decide('allow')} autoFocus>
-              Allow
-            </button>
-            <button type="button" onClick={() => decide('allow-run')}>
-              Allow for this run
-            </button>
-            <button type="button" onClick={() => decide('deny')}>
-              Deny
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   )
 }

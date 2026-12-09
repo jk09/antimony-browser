@@ -1,6 +1,6 @@
 # skills
 
-Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
+Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed on a background result page) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`, whose run goes to a result page as it changes stacks; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
 
 ## Entry points
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
@@ -33,4 +33,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb · ADRs: 0004, 0013, 0017, 0018
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, quiet-lens-c4n9tw · ADRs: 0004, 0013, 0017, 0018, 0023

@@ -160,11 +160,11 @@ describe('HistoryView', () => {
     expect(await screen.findByText(/isn’t in history/)).toBeTruthy()
   })
 
-  it('shows the assistant panel when history opens', async () => {
+  it('shows the side panel when history opens', async () => {
     const fake = fakeApi()
     render(<AssistantPanel overlay={<HistoryView />} />)
     await act(async () => {})
-    act(() => fake.emit.toggle())
+    // The panel starts hidden.
     expect((screen.getByRole('complementary', { hidden: true }) as HTMLElement).hidden).toBe(true)
     act(() => fake.emit.historyOpen({}))
     expect((screen.getByRole('complementary') as HTMLElement).hidden).toBe(false)

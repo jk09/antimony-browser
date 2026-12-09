@@ -2,8 +2,15 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { newProfile } from './profile'
+import { openPrompt, showPanel } from './ui'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 
@@ -39,6 +46,13 @@ const shownUrl = (app: ElectronApplication) =>
     return (view as Electron.WebContentsView | undefined)?.webContents.getURL() ?? ''
   })
 
+/** Enters text in the prompt popup (it closes after each entry). */
+async function enter(app: ElectronApplication, window: Page, text: string) {
+  const prompt = await openPrompt(app, window)
+  await prompt.fill(text)
+  await prompt.press('Enter')
+}
+
 const pageWindow = (app: ElectronApplication, path: string) =>
   expect
     .poll(() => app.windows().find((candidate) => candidate.url() === `${origin}${path}`))
@@ -51,7 +65,6 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
   let app = await launch()
   try {
     const window = await app.firstWindow()
-    const prompt = window.getByRole('textbox', { name: 'Prompt' })
     const tree = window.getByRole('tree', { name: 'Navigation stack' })
     const rows = () =>
       tree
@@ -63,9 +76,9 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
           ),
         )
 
-    await expect(prompt).toBeVisible()
-    await prompt.fill(`${origin}/a`)
-    await prompt.press('Enter')
+    await enter(app, window, `${origin}/a`)
+    // The stacks tree is in the side panel, hidden at start.
+    await showPanel(app, window)
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
     await expect.poll(rows).toEqual(['1:Page A', '2:Page B', '3:Page C*'])
@@ -88,8 +101,7 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await (await pageWindow(app, '/c')).getByRole('link', { name: 'new tab' }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
     await expect.poll(rows).toEqual(['1:Other root*'])
-    await prompt.fill('@page-a')
-    await prompt.press('Enter')
+    await enter(app, window, '@page-a')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
     await expect.poll(rows).toEqual(['1:Page A', '2:Page B', '3:Page C*', '3:Page C2'])
     await app.close()
@@ -103,6 +115,7 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
       .toBe(true)
     const again = restarted.windows().find((candidate) => !candidate.url().startsWith(origin))!
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+    await showPanel(app, again)
     await again.getByRole('button', { name: /@page-a/ }).click()
     await expect(again.getByRole('dialog', { name: 'Stacks' })).toContainText('@other-root')
   } finally {
@@ -133,13 +146,12 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
   try {
     const window = await app.firstWindow()
-    const prompt = window.getByRole('textbox', { name: 'Prompt' })
     const tree = window.getByRole('tree', { name: 'Navigation stack' })
     const titles = () =>
       tree.locator('.stack-row-title').evaluateAll((items) => items.map((item) => item.textContent))
 
-    await prompt.fill(`${origin}/a`)
-    await prompt.press('Enter')
+    await enter(app, window, `${origin}/a`)
+    await showPanel(app, window)
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
     const b = await pageWindow(app, '/b')
     await b.getByRole('link', { name: 'to C', exact: true }).click()
@@ -162,15 +174,13 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
 
     // Ctrl+N opens a new stack at the home page.
-    await prompt.fill(`/home ${origin}/c2`)
-    await prompt.press('Enter')
+    await enter(app, window, `/home ${origin}/c2`)
     await pressCtrl(app, 'N', 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
 
     // Ctrl+T adds the home page to the current stack as a branch of its active page.
-    await prompt.fill(`${origin}/a`)
-    await prompt.press('Enter')
+    await enter(app, window, `${origin}/a`)
     await expect.poll(titles).toEqual(['Page C2', 'Page A'])
     await pressCtrl(app, 'T', 'page')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
@@ -200,14 +210,12 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
   try {
     const window = await app.firstWindow()
-    const prompt = window.getByRole('textbox', { name: 'Prompt' })
     // The header's stack button only: while the Ctrl+Tab list is still open (it closes a moment after
     // the tab has switched) its rows are buttons named `@…` too, and a broader locator matches them.
     const switcher = window.getByTitle(/^All stacks \(/)
 
     // Two stacks: A → B → C, and the page C opens in a new tab.
-    await prompt.fill(`${origin}/a`)
-    await prompt.press('Enter')
+    await enter(app, window, `${origin}/a`)
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
     await (await pageWindow(app, '/c')).getByRole('link', { name: 'new tab' }).click()
@@ -236,8 +244,8 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
     await ctrlTab(1)
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
     await expect(switcher).toHaveText(/@page-a/)
-    // Also with focus in the prompt.
-    await prompt.focus()
+    // Also with focus in the chrome UI (the side panel).
+    await showPanel(app, window)
     await ctrlTab(1, 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
     await expect(switcher).toHaveText(/@other-root/)

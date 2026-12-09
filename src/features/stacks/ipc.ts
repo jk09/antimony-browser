@@ -59,6 +59,11 @@ export interface Stack {
   startRoot?: boolean
   /** Created by an import at this time (epoch milliseconds). */
   imported?: number
+  /**
+   * A result page: the assistant's result with this id, shown by the chrome UI over the page area.
+   * It has no tab, one node, and is never stored.
+   */
+  result?: number
 }
 
 /** A page read from another browser's export. */
@@ -109,6 +114,8 @@ export interface StackSummary {
   rootTitle: string
   pages: number
   audio: StackAudio
+  /** A result page: the assistant result it shows. */
+  result?: number
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -130,7 +137,14 @@ export interface StackPages {
 
 export interface StacksState {
   /** The current stack; null with no stack at all ("New tab"). */
-  current: { id: string; name: string; rows: StackRow[]; activeId: number | null } | null
+  current: {
+    id: string
+    name: string
+    rows: StackRow[]
+    activeId: number | null
+    /** A result page: the assistant result shown over the page area instead of a page. */
+    result?: number
+  } | null
   /** All stacks in the user's order (new ones on top; the assistant's move_stack changes it). */
   stacks: StackSummary[]
   /** The stack ids, most recently used first (Ctrl+Tab). */

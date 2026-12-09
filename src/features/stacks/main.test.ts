@@ -92,10 +92,12 @@ vi.mock('../navigation/main', () => ({
   },
 }))
 let stackPort: StackPort | null = null
+const closedResults: number[] = []
 vi.mock('../agent/main', () => ({
   provideStacks: (port: StackPort) => {
     stackPort = port
   },
+  closeResult: (id: number) => closedResults.push(id),
 }))
 
 vi.mock('../history/main', () => ({
@@ -412,6 +414,51 @@ describe('stacks main', () => {
     }
     expect(saved.version).toBe(3)
     expect(saved.stacks.map((s) => s.name)).toEqual(['two', 'three', 'one'])
+  })
+
+  it('opens result pages in the background, shows them without a tab and never stores them', () => {
+    const { call, visit, state, dir } = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    visit(1, 'Home')
+    const home = state().current!.id
+    stackPort!.openResult!(7, 'What does this paper conclude, and are there newer results?')
+    let listed = state().stacks
+    // On top of the order, named after the request, not made current.
+    expect(listed[0]).toMatchObject({
+      name: 'what-does-this-paper-conclude',
+      rootTitle: 'What does this paper conclude, and are there newer results?',
+      pages: 1,
+      result: 7,
+    })
+    expect(state().current!.id).toBe(home)
+    expect(tabs.calls.filter((c) => c.startsWith('create'))).toEqual([])
+    expect(stackPort!.stackOfTab!(1)).toEqual({ name: 'home', current: true })
+    expect(stackPort!.stackOfTab!(99)).toBeNull()
+
+    // Shown: no tab is active (the chrome UI draws the result over the page area).
+    call(channels.switch, listed[0]!.id)
+    expect(tabs.activeId).toBeNull()
+    expect(state().current).toMatchObject({ result: 7, name: 'what-does-this-paper-conclude' })
+    expect(stackPort!.stackOfTab!(1)).toEqual({ name: 'home', current: false })
+    // Going to its page loads nothing.
+    call(channels.goToNode, state().current!.activeId)
+    expect(tabs.calls.filter((c) => c.startsWith('load'))).toEqual([])
+
+    // Never stored: after a restart the stack the user was on before is current again.
+    quitListeners.forEach((flush) => flush())
+    const stored = JSON.parse(readFileSync(join(dir, 'stacks.json'), 'utf8')) as {
+      current: string
+      stacks: unknown[]
+    }
+    expect(stored.stacks).toHaveLength(1)
+    expect(stored.current).toBe(home)
+
+    // Closed: the agent forgets the result (and stops its run).
+    call(channels.close, listed[0]!.id)
+    expect(closedResults).toEqual([7])
+    listed = state().stacks
+    expect(listed.map((s) => s.result)).toEqual([undefined])
   })
 
   it('lets the assistant rename a stack: slugged, made unique, kept after more visits', () => {

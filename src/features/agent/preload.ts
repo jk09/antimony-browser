@@ -35,4 +35,5 @@ export const agentBridge: AgentApi = {
     ),
   toggleDebug: () => ipcRenderer.invoke(channels.toggleDebug),
   onDebugToggled: (listener) => subscribe<null>(channels.debugToggled)(() => listener()),
+  resultSeen: (id) => ipcRenderer.invoke(channels.resultSeen, id),
 }

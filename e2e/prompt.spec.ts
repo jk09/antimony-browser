@@ -11,6 +11,7 @@ import {
   type Page,
 } from '@playwright/test'
 import { newProfile } from './profile'
+import { badgeText, clickMenu, openPrompt, pageUrls, showPanel } from './ui'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -100,15 +101,6 @@ const launch = (env: Record<string, string> = {}, profile = newProfile()) =>
     },
   })
 
-const pageUrls = (app: ElectronApplication) =>
-  app.evaluate(({ BrowserWindow, webContents }) => {
-    const chromeUi = BrowserWindow.getAllWindows()[0]!.webContents
-    return webContents
-      .getAllWebContents()
-      .filter((contents) => contents !== chromeUi)
-      .map((contents) => contents.getURL())
-  })
-
 /** Bounds of the page view, or null before the first page is loaded. */
 const pageBounds = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => {
@@ -116,15 +108,6 @@ const pageBounds = (app: ElectronApplication) =>
     const [view] = window.contentView.children
     return view ? { ...view.getBounds(), windowWidth: window.getContentSize()[0]! } : null
   })
-
-async function openPrompt(app: ElectronApplication, window: Page) {
-  const prompt = window.getByRole('textbox', { name: 'Prompt' })
-  await expect(async () => {
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
-    await expect(prompt).toBeFocused({ timeout: 1000 })
-  }).toPass()
-  return prompt
-}
 
 test('a URL navigates without any model request', async () => {
   const app = await launch()
@@ -140,7 +123,7 @@ test('a URL navigates without any model request', async () => {
   }
 })
 
-test('zooming the chrome UI keeps the page view next to the assistant panel', async () => {
+test('zooming the chrome UI keeps the page view next to the side panel', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -148,6 +131,7 @@ test('zooming the chrome UI keeps the page view next to the assistant panel', as
     await prompt.fill(`${origin}/hello`)
     await prompt.press('Enter')
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
+    const sidePanel = await showPanel(app, window)
 
     const zoom = (label: string) =>
       app.evaluate(({ BrowserWindow, Menu }, label) => {
@@ -161,7 +145,7 @@ test('zooming the chrome UI keeps the page view next to the assistant panel', as
         BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor(),
       )
       const page = (await pageBounds(app))!
-      const panel = (await window.getByRole('complementary', { name: 'Assistant' }).boundingBox())!
+      const panel = (await sidePanel.boundingBox())!
       return {
         page: page.x + page.width,
         panel: Math.round(panel.x * factor),
@@ -213,11 +197,16 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
       }, keys)
     await pressInPage([{ keyCode: 'L', modifiers: ['control'] }])
     await expect(prompt).toBeFocused()
+    // Escape closes the popup and gives the page the keyboard back.
+    await prompt.press('Escape')
+    await expect(prompt).toHaveCount(0)
 
-    // Ctrl+B in the page hides the assistant and keeps the page focused; again shows it.
-    const assistant = window.getByRole('complementary', { name: 'Assistant' })
+    // Ctrl+B in the page shows the side panel; again hides it and the page is focused.
+    const sidePanel = window.getByRole('complementary', { name: 'Stacks' })
     await pressInPage([{ keyCode: 'B', modifiers: ['control'] }])
-    await expect(assistant).toBeHidden()
+    await expect(sidePanel).toBeVisible()
+    await pressInPage([{ keyCode: 'B', modifiers: ['control'] }])
+    await expect(sidePanel).toBeHidden()
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) => {
@@ -226,9 +215,6 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
         }),
       )
       .toBe(true)
-    await pressInPage([{ keyCode: 'B', modifiers: ['control'] }])
-    await expect(assistant).toBeVisible()
-    await expect(prompt).toBeFocused()
 
     // Alt shows the menu bar (Windows, Linux); the page view shrinks with the window's content.
     const layout = () =>
@@ -248,8 +234,8 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
         BrowserWindow.getAllWindows()[0]!.setMenuBarVisibility(false),
       )
       await expect.poll(layout).toEqual({ menuBar: false, fits: true })
-      await openPrompt(app, window)
     }
+    await openPrompt(app, window)
 
     // /menu walks the menu level by level with suggestions, then runs the item.
     await prompt.fill('/menu v')
@@ -267,8 +253,10 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
         ),
       )
       .toBeCloseTo(1.1)
-    await expect(prompt).toHaveValue('')
+    // A command that ran closes the popup.
+    await expect(prompt).toHaveCount(0)
 
+    await openPrompt(app, window)
     await prompt.fill('/menu view nope')
     await prompt.press('Enter')
     await expect(window.getByRole('alert')).toContainText('Pick one of:')
@@ -278,7 +266,7 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
   }
 })
 
-test('Ctrl+B hides and shows the assistant, and the page view follows each time', async () => {
+test('Ctrl+B shows and hides the side panel, and the page view follows each time', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -287,7 +275,7 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     await prompt.press('Enter')
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
 
-    const assistant = window.getByRole('complementary', { name: 'Assistant' })
+    const assistant = window.getByRole('complementary', { name: 'Stacks' })
     /** Presses Ctrl+B in the page view or in the chrome UI, as keyboard input to that view. */
     const pressB = (target: 'page' | 'chrome', repeat = false) =>
       app.evaluate(
@@ -331,10 +319,12 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     const shown = async () => {
       await expect(assistant).toBeVisible()
       await expect.poll(besidePanel).toBe(true)
-      await expect(prompt).toBeFocused()
+      // Shown, the panel has the keyboard, so its tree is a key press away.
+      await expect(assistant).toBeFocused()
     }
 
-    await expect.poll(besidePanel).toBe(true)
+    // Hidden at start: the page has the whole window.
+    await expect.poll(fullWidth).toBe(true)
     // Covered by a full-width page view, a throttled chrome UI is marked hidden and stops
     // rendering, so it never reports the page area shrinking when the panel comes back. Playwright
     // can't show that: while it is attached the chrome UI counts as captured and is never hidden.
@@ -346,27 +336,24 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     // From the page, several times over: each press toggles once and the page view follows.
     for (let round = 0; round < 3; round++) {
       await pressB('page')
-      await hidden()
-      await pressB('page')
       await shown()
+      await pressB('page')
+      await hidden()
     }
-    // From the prompt (chrome UI focused), then back from the page.
+    // From the panel (chrome UI focused), then back from the page.
+    await pressB('page')
+    await shown()
     await pressB('chrome')
     await hidden()
-    await pressB('page')
-    await shown()
     // A held key doesn't toggle again.
     await pressB('page', true)
-    await hidden()
-    await pressB('page', true)
     await shown()
-    // Ctrl+L shows a hidden panel too.
-    await pressB('page')
+    await pressB('page', true)
     await hidden()
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await pressB('page')
     await shown()
     // A resized panel comes back at its new width.
-    await assistant.getByRole('separator', { name: 'Resize assistant' }).focus()
+    await assistant.getByRole('separator', { name: 'Resize panel' }).focus()
     await window.keyboard.press('ArrowLeft')
     await window.keyboard.press('ArrowLeft')
     await expect.poll(besidePanel).toBe(true)
@@ -389,8 +376,9 @@ test('a question runs the assistant, which drives the browser and stores the act
     await prompt.fill('open the test page')
     await prompt.press('Enter')
 
-    const conversation = window.getByRole('region', { name: 'Conversation' })
-    await expect(conversation).toContainText('Opened the test page.')
+    // A short answer about the page shown: the run stays in place, its last line in the badge.
+    await expect(prompt).toHaveCount(0)
+    await expect.poll(() => badgeText(app)).toContain('Opened the test page.')
     await expect.poll(() => pageUrls(app)).toEqual([`${origin}/hello`])
     expect(requests).toHaveLength(2)
     // Through the CLI, with its own login: Antimony's environment key is stripped.
@@ -398,14 +386,16 @@ test('a question runs the assistant, which drives the browser and stores the act
     // Page access is off by default: navigation tools only.
     expect(requests[0]!.body.tools.map((tool) => tool.name)).not.toContain('read_page')
 
-    // The page sits left of the assistant panel and keeps its size while the conversation grows.
+    // The page has the whole window and keeps it while the assistant works.
     await expect(window.getByRole('status')).toHaveCount(0)
     const before = (await pageBounds(app))!
-    expect(before).toMatchObject({ x: 0, y: 0 })
-    expect(before.width).toBeLessThan(before.windowWidth - 250)
+    expect(before).toMatchObject({ x: 0, y: 0, width: before.windowWidth })
+    requests.length = 0
+    await openPrompt(app, window)
     await prompt.fill('open the test page again, please')
     await prompt.press('Enter')
-    await expect(conversation.getByText('Opened the test page.')).toHaveCount(2)
+    await expect.poll(() => requests.length).toBe(2)
+    await expect.poll(() => badgeText(app)).toContain('Opened the test page.')
     await expect(window.getByRole('status')).toHaveCount(0)
     await expect.poll(() => pageBounds(app)).toEqual(before)
     requests.length = 0
@@ -423,12 +413,14 @@ test('a question runs the assistant, which drives the browser and stores the act
               steps: [{ tool: 'navigate', input: { url: `${origin}/{{path}}` } }],
             }),
           ]
+    await openPrompt(app, window)
     await prompt.fill('store opening a test page as macro /testpage, with the path as parameter')
     await prompt.press('Enter')
-    await expect(conversation).toContainText('Saved /testpage <path>.')
+    await expect.poll(() => badgeText(app)).toContain('Saved /testpage <path>.')
     expect(requests[0]!.body.tools.map((tool) => tool.name)).toContain('save_macro')
     requests.length = 0
 
+    await openPrompt(app, window)
     await prompt.fill(`${origin}/other`)
     await prompt.press('Enter')
     await expect.poll(() => pageUrls(app)).toEqual([`${origin}/other`])
@@ -462,8 +454,7 @@ test('the model picker offers the Claude model strengths, all run through the CL
     // The fake CLI without a model script: "open <url>" calls navigate over MCP.
     await prompt.fill(`open ${origin}/hello`)
     await prompt.press('Enter')
-    const conversation = window.getByRole('region', { name: 'Conversation' })
-    await expect(conversation).toContainText(`Opened ${origin}/hello`)
+    await expect.poll(() => badgeText(app)).toContain(`Opened ${origin}/hello`)
     await expect.poll(() => pageUrls(app)).toEqual([`${origin}/hello`])
   } finally {
     await app.close()
@@ -491,7 +482,6 @@ test('a fresh profile opens the welcome page, which tests the CLI and picks the 
 
     await welcome.getByRole('button', { name: 'Next' }).click()
     await welcome.getByRole('radio', { name: /Opus 5\.5/ }).check()
-    await expect(window.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-opus-5-5')
     await welcome.getByRole('button', { name: 'Next' }).click()
     // The Theme step can be skipped; the system look stays.
     await expect(welcome).toContainText('What should the browser look like for you?')
@@ -506,8 +496,9 @@ test('a fresh profile opens the welcome page, which tests the CLI and picks the 
     await welcome.getByRole('button', { name: 'Start browsing' }).click()
     await expect(welcome).toBeHidden()
 
-    // /welcome brings it back.
+    // The prompt's model picker has the model picked; /welcome brings the page back.
     const prompt = await openPrompt(app, window)
+    await expect(window.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-opus-5-5')
     await prompt.fill('/welcome')
     await prompt.press('Enter')
     await expect(welcome).toBeVisible()
@@ -561,7 +552,7 @@ test('the debugger shows requests, responses and tool calls', async () => {
     const prompt = await openPrompt(app, window)
     await prompt.fill('open the test page')
     await prompt.press('Enter')
-    await expect(window.getByRole('region', { name: 'Conversation' })).toContainText('Opened')
+    await expect.poll(() => badgeText(app)).toContain('Opened')
 
     const widths = () =>
       app.evaluate(({ BrowserWindow }) => {
@@ -569,15 +560,13 @@ test('the debugger shows requests, responses and tool calls', async () => {
         const [content = 0] = window.getContentSize()
         return { content, page: window.contentView.children[0]?.getBounds().width ?? 0 }
       })
-    // The assistant panel takes the right edge (400 px at start).
-    // Polled: the page view's bounds follow the chrome UI's reported insets, which can arrive a
-    // moment after the conversation finishes (CI once measured 404 instead of 400 here).
+    // The side panel is hidden: the page has the whole width.
     await expect
       .poll(async () => {
         const { content, page } = await widths()
         return content - page
       })
-      .toBe(400)
+      .toBe(0)
     const start = await widths()
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()!.getMenuItemById('toggle-debugger')!.click(),
@@ -589,7 +578,7 @@ test('the debugger shows requests, responses and tool calls', async () => {
         panel.locator('.debug-type', { hasText: new RegExp(`^${type}$`) }).first(),
       ).toBeVisible()
     }
-    // The page view narrows to make room for the debugger, next to the assistant panel.
+    // The page view narrows to make room for the debugger.
     await expect.poll(async () => start.page - (await widths()).page).toBeGreaterThanOrEqual(280)
   } finally {
     await app.close()
@@ -637,7 +626,7 @@ test('with page access, the assistant reads the page and acts on it only after a
     await expect(page.locator('#q')).toHaveValue('cats')
     await expect(page.locator('#pw')).toHaveValue('')
     await approval.getByRole('button', { name: 'Allow', exact: true }).click()
-    await expect(window.getByRole('region', { name: 'Conversation' })).toContainText('Done after')
+    await expect.poll(() => badgeText(app)).toContain('Done after')
 
     // read_page and screenshot results reached the model, page content marked as untrusted.
     const readResults = JSON.stringify(requests[1]!.body.messages.at(-1))
@@ -675,7 +664,12 @@ test('/import-edge imports an Edge export and groups its pages into stacks by to
     const prompt = await openPrompt(app, window)
     await prompt.fill(`/import-edge ${csv}`)
     await prompt.press('Enter')
-    const row = window.locator('.turn.tool', { hasText: `Import browsing data from ${csv}` })
+    // It changes stacks, so it runs into a result page; Ctrl+J shows it once the badge has it.
+    await expect.poll(() => badgeText(app)).toMatch(/Import browsing data|Result ready|Failed/)
+    await clickMenu(app, 'prompt-show-result')
+    const result = window.getByRole('region', { name: 'Result' })
+    await expect(result).toBeVisible()
+    const row = result.locator('.turn.tool', { hasText: `Import browsing data from ${csv}` })
     await expect(row).toBeVisible()
     // The topic request takes a CLI start, so the row is done only a moment later.
     await expect(row.getByLabel('ok')).toBeVisible({ timeout: 20_000 })

@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import type { AgentState } from '../../agent/ipc'
+import type { AgentResult, AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
 import type {
   StackCommand,
@@ -103,7 +103,7 @@ function Row({
   active: boolean
   loading: boolean
   onPick: (row: StackRow) => void
-  /** Undefined while closing is blocked (the assistant runs). */
+  /** Undefined when the row can't be closed. */
   onClose: ((row: StackRow) => void) | undefined
 }) {
   const label = row.title || row.url
@@ -400,6 +400,23 @@ function Results({
 }
 
 /**
+ * A result page's state by its name: a spinner while its run is active, a dot once it is ready and
+ * not yet shown, a cross when it failed. Nothing for other stacks or a shown result.
+ */
+export function ResultMark({ result }: { result: AgentResult | undefined }) {
+  if (!result) return null
+  if (result.status === 'running') {
+    return <span className="result-mark running" role="img" aria-label="Working" title="Working…" />
+  }
+  if (result.seen) return null
+  return result.status === 'error' ? (
+    <span className="result-mark error" role="img" aria-label="Failed" title="Failed" />
+  ) : (
+    <span className="result-mark ready" role="img" aria-label="Ready" title="Result ready" />
+  )
+}
+
+/**
  * The assistant panel's header for the current tab: the stack switcher and the navigation tree.
  * Clicking a row goes to that page and leaves the tree as it is; a tree taller than the space
  * the header may take collapses its middle into ellipses that open the full stack.
@@ -440,7 +457,9 @@ export function StackHeader() {
 
   useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
 
-  const running = agent !== null && agent.status !== 'idle'
+  // Stacks stay usable while the assistant runs: a run acts on the tab it was typed on.
+  const resultOf = (id: number | undefined) =>
+    id === undefined ? undefined : agent?.results.find((result) => result.id === id)
   const current = stacks?.current ?? null
   const rows = current?.rows ?? []
   const activeId = current?.activeId ?? null
@@ -503,20 +522,17 @@ export function StackHeader() {
 
   const name = current?.name || (current && rows.length > 0 ? rows[0]!.title || 'Untitled' : '')
   const currentSummary = stacks?.stacks.find((stack) => stack.id === current?.id)
-  const blocked = running ? 'Stop the assistant first to switch stacks' : undefined
 
   const reload = () => {
     if (activeId !== null) api.navigation.reload().catch(report)
   }
   const newStack = () => {
-    if (running) return
     setListOpen(false)
     api.stacks.create().catch(report)
   }
   // Ctrl/Cmd+T: the home page as a new branch of the current stack (nothing without a home page);
   // an empty or missing stack is New stack's business.
   const newPage = () => {
-    if (running) return
     setListOpen(false)
     if (activeId === null) return newStack()
     api.stacks
@@ -524,14 +540,12 @@ export function StackHeader() {
       .then((home) => (home === null ? undefined : api.navigation.go(home)))
       .catch(report)
   }
-  const closeRow = running
-    ? undefined
-    : (row: StackRow) => {
-        setOverlayOpen(false)
-        api.stacks.closeNode(row.id).catch(report)
-      }
+  const closeRow = (row: StackRow) => {
+    setOverlayOpen(false)
+    api.stacks.closeNode(row.id).catch(report)
+  }
   const closeActive = () => {
-    if (!running && activeId !== null) api.stacks.closeNode(activeId).catch(report)
+    if (activeId !== null) api.stacks.closeNode(activeId).catch(report)
   }
 
   // Ctrl+[Shift+]Tab: the stacks as they were when the cycle started (most recent first) and the
@@ -551,7 +565,7 @@ export function StackHeader() {
       return
     }
     const order = stacks?.recent ?? []
-    if (running || order.length < 2) return
+    if (order.length < 2) return
     setCycle({ order, index: step === 1 ? 1 : order.length - 1 })
   }
   const cycleEnd = (switchTo: boolean) => {
@@ -701,7 +715,6 @@ export function StackHeader() {
   })
 
   const switchStack = (stack: StackSummary) => {
-    if (running) return
     setListOpen(false)
     api.stacks.switch(stack.id).catch(report)
   }
@@ -721,8 +734,8 @@ export function StackHeader() {
       }, RENAME_CLICK_MS)
     }
   }
-  // Renaming (double-click or F2): like switching, not while the assistant runs or during Ctrl+Tab.
-  const canRename = !running && !cycle
+  // Renaming (double-click or F2): not during Ctrl+Tab.
+  const canRename = !cycle
   const startRename = (stack: StackSummary) => {
     cancelPendingSwitch()
     if (canRename) setRenaming({ id: stack.id, text: stack.name })
@@ -741,7 +754,6 @@ export function StackHeader() {
     return asked ? uniqueName(asked, others) : ''
   }
   const openStackPage = (stackId: string, row: StackPageRow) => {
-    if (running) return
     setListOpen(false)
     api.stacks.openPage(stackId, row.id).catch(report)
   }
@@ -788,13 +800,12 @@ export function StackHeader() {
           className="stack-name"
           aria-haspopup="dialog"
           aria-expanded={listOpen}
-          title={
-            blocked ?? `All stacks (${allStacks.length}): click to switch or search (Ctrl+Tab)`
-          }
+          title={`All stacks (${allStacks.length}): click to switch or search (Ctrl+Tab)`}
           aria-keyshortcuts="Control+Tab"
           onClick={() => (listOpen ? setListOpen(false) : openList())}
         >
           <span className="stack-name-text">{name ? `@${name}` : 'New tab'}</span>
+          <ResultMark result={resultOf(current?.result)} />
           <span className="stack-count">
             {allStacks.length}
             <span className="visually-hidden">
@@ -851,11 +862,8 @@ export function StackHeader() {
             type="button"
             className="stack-action"
             aria-label="New stack"
-            title={
-              running ? 'Stop the assistant first to open a stack' : `New stack (${hint('new')})`
-            }
+            title={`New stack (${hint('new')})`}
             aria-keyshortcuts={ariaShortcut('new')}
-            disabled={running}
             onClick={newStack}
           >
             +
@@ -892,7 +900,6 @@ export function StackHeader() {
               }}
               onKeyDown={onListSearchKey}
             />
-            {blocked && <p className="stack-list-note">{blocked}</p>}
             <span className="visually-hidden" role="status">
               {listWords.length > 0 &&
                 `${shownStacks.length} ${shownStacks.length === 1 ? 'stack' : 'stacks'}, ${pageHits.length} ${pageHits.length === 1 ? 'page' : 'pages'}`}
@@ -976,7 +983,6 @@ export function StackHeader() {
                       type="button"
                       className="stack-list-item"
                       aria-current={stack.id === current?.id ? 'true' : undefined}
-                      disabled={running}
                       title={
                         [
                           canRename && 'Double-click or F2 to rename',
@@ -1004,6 +1010,7 @@ export function StackHeader() {
                           text={stack.name ? `@${stack.name}` : 'New tab'}
                           query={listQuery}
                         />
+                        <ResultMark result={resultOf(stack.result)} />
                       </span>
                       <span className="stack-list-detail">
                         <Highlight text={stack.rootTitle} query={listQuery} /> · {stack.pages}{' '}
@@ -1030,7 +1037,6 @@ export function StackHeader() {
                     type="button"
                     className="stack-list-close"
                     aria-label={`Close ${stack.name ? `@${stack.name}` : 'New tab'}`}
-                    disabled={running}
                     onClick={() => api.stacks.close(stack.id).catch(report)}
                   >
                     ×
@@ -1056,7 +1062,6 @@ export function StackHeader() {
                           type="button"
                           className="stack-list-item"
                           title={row.url}
-                          disabled={running}
                           onClick={() => openStackPage(stack.id, row)}
                         >
                           <span className="stack-list-name">
@@ -1076,7 +1081,7 @@ export function StackHeader() {
                 </ul>
               </>
             )}
-            <button type="button" className="stack-list-new" disabled={running} onClick={newStack}>
+            <button type="button" className="stack-list-new" onClick={newStack}>
               + New stack
             </button>
           </div>

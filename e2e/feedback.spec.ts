@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { newProfile } from './profile'
+import { openPrompt } from './ui'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 
@@ -61,19 +62,19 @@ test('the feedback icon sends feedback; a crashed page offers a crash report', a
   try {
     const window = await app.firstWindow()
     const recorded = await intercept(app)
-    const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    await expect(prompt).toBeVisible()
+    // The feedback icon sits in the prompt popup.
+    const prompt = await openPrompt(app, window)
 
     await window.getByRole('button', { name: 'Send feedback' }).click()
     await expect(prompt).toHaveValue('/feedback ')
     await prompt.pressSequentially('The stacks are handy')
-    await prompt.press('Escape')
     await prompt.press('Enter')
     await expect(window.getByText('new issue form opened')).toBeVisible()
     const feedbackForm = new URL((await recorded()).opened[0]!)
     expect(feedbackForm.pathname).toBe('/jk09/antimony-browser/issues/new')
     expect(feedbackForm.searchParams.get('title')).toBe('Feedback: The stacks are handy')
 
+    await openPrompt(app, window)
     await prompt.fill(`${origin}/`)
     await prompt.press('Enter')
     await expect
