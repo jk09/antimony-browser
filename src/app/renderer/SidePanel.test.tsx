@@ -1,21 +1,50 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { fakeApi } from '../../../app/renderer/fake-api'
-import { AssistantPanel, clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH } from './AssistantPanel'
+import { fakeApi } from './fake-api'
+import { HistoryView } from '../../features/history/ui/HistoryView'
+import { SidePanel, clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH } from './SidePanel'
 
 afterEach(cleanup)
 
 async function renderPanel() {
   const fake = fakeApi()
-  render(<AssistantPanel overlay={<section aria-label="History">History</section>} />)
+  render(<SidePanel overlay={<section aria-label="History">History</section>} />)
   await act(async () => {})
   return fake
 }
 
 const panel = () => screen.queryByRole('complementary', { name: 'Stacks' })
 
-describe('AssistantPanel', () => {
+describe('SidePanel', () => {
+  it('shows the page title and URL in the panel header', async () => {
+    const fake = fakeApi()
+    render(<SidePanel />)
+    expect(screen.getByTestId('page-info').textContent).toBe('New tab')
+    act(() =>
+      fake.emit.navigation({
+        url: 'https://example.com/',
+        title: 'Example Domain',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+      }),
+    )
+    const header = screen.getByTestId('page-info')
+    expect(header.textContent).toContain('Example Domain')
+    expect(header.textContent).toContain('https://example.com/')
+  })
+
+  it('shows the side panel when history opens', async () => {
+    const fake = fakeApi()
+    render(<SidePanel overlay={<HistoryView />} />)
+    await act(async () => {})
+    // The panel starts hidden.
+    expect((screen.getByRole('complementary', { hidden: true }) as HTMLElement).hidden).toBe(true)
+    act(() => fake.emit.historyOpen({}))
+    expect((screen.getByRole('complementary') as HTMLElement).hidden).toBe(false)
+    expect(screen.getByRole('region', { name: 'History' })).toBeTruthy()
+  })
   it('is hidden at start, so the page has the whole window, and has no prompt', async () => {
     const { emit } = await renderPanel()
     expect(panel()).toBeNull()

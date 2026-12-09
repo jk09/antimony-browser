@@ -8,7 +8,7 @@ import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
-import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
+import { SidePanel } from './SidePanel'
 import { PromptHost } from '../../features/prompt/ui/PromptHost'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHeader } from '../../features/stacks/ui/StackHeader'
@@ -41,7 +41,7 @@ export function App() {
         <AppearanceView />
         <DebugPanel />
       </div>
-      <AssistantPanel header={<StackHeader />} overlay={<HistoryView />} />
+      <SidePanel header={<StackHeader />} overlay={<HistoryView />} />
       <PromptHost />
     </div>
   )
