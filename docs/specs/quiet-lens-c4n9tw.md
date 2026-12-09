@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | Centred prompt and background result pages – the prompt leaves the sidebar for a popup at the middle of the page; requests that produce something to read run into a background result page, marked when ready |
 | **Spec ID** | quiet-lens-c4n9tw |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
