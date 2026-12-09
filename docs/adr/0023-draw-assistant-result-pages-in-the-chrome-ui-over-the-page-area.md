@@ -1,6 +1,6 @@
 # 0023. Draw assistant result pages in the chrome UI over the page area
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-09
 - Features: agent, stacks, prompt, link-summaries, skills
 - Spec: quiet-lens-c4n9tw

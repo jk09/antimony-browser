@@ -1,6 +1,6 @@
 # 0024. Show the assistant's status in a sandboxed corner badge view
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-09
 - Features: prompt, agent
 - Spec: quiet-lens-c4n9tw
