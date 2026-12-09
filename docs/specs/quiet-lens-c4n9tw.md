@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Centred prompt and background result pages – the prompt leaves the sidebar for a popup at the middle of the page; requests that produce something to read run into a background result page, marked when ready |
 | **Spec ID** | quiet-lens-c4n9tw |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-09 10:00 +00:00 |
-| **Last updated** | 2026-12-09 10:00 +00:00 |
+| **Last updated** | 2026-12-09 16:00 +00:00 |
 | **Affected features** | prompt, agent, stacks, navigation, link-summaries, skills |
 | **Target release** | 0.1.0 |
 | **Related links** | Spec glass-meridian-f5y2nq (field of view prompt); ADR 0004 (assistant reads pages), ADR 0008 / 0011 (stacks), ADR 0022 (link summaries into the conversation); new ADRs: result pages in the chrome UI, the corner status view |
@@ -117,19 +117,19 @@
 
 ## 11. Acceptance Criteria
 
-- [ ] Ctrl/Cmd+L, +I and +Alt+I open the centred prompt popup and close it again; the window has no other prompt – unit + e2e
-- [ ] The popup runs URLs, commands, macros and questions itself; a failing command keeps its text and error – unit
-- [ ] The assistant panel starts hidden, has no prompt and no conversation, and Ctrl/Cmd+B still toggles it – unit + e2e
-- [ ] A page-only request (only page tools, short answer) opens no result page and ends with its last line in the badge – unit (agent) + e2e
-- [ ] A request with a longer answer, a links list or a cross-tab tool opens a background result page that shows the run's conversation, without switching to it – unit + e2e
-- [ ] Page tools act on the tab the run started on after the user switched stacks – unit (agent)
-- [ ] The result page's title shows running, then ready (until first shown) or error, in tree, switcher and `@` suggestions – unit (stacks)
-- [ ] The badge shows the running step, "Result ready · Ctrl/Cmd+J", and Ctrl/Cmd+J or a click shows the newest ready result – unit + e2e
-- [ ] An approval opens the centred popup with Allow focused; Escape denies – unit
-- [ ] A follow-up typed on a result page continues its conversation – unit (agent)
-- [ ] Closing a result page with an active run stops the run – unit
-- [ ] Result pages are not written to `stacks.json` – unit (stacks)
-- [ ] The page view's bounds never change when the popup or badge appears – e2e
+- [x] Ctrl/Cmd+L, +I and +Alt+I open the centred prompt popup and close it again; the window has no other prompt – unit + e2e
+- [x] The popup runs URLs, commands, macros and questions itself; a failing command keeps its text and error – unit
+- [x] The assistant panel starts hidden, has no prompt and no conversation, and Ctrl/Cmd+B still toggles it – unit + e2e
+- [x] A page-only request (only page tools, short answer) opens no result page and ends with its last line in the badge – unit (agent) + e2e
+- [x] A request with a longer answer, a links list or a cross-tab tool opens a background result page that shows the run's conversation, without switching to it – unit + e2e
+- [x] Page tools act on the tab the run started on after the user switched stacks – unit (agent)
+- [x] The result page's title shows running, then ready (until first shown) or error, in the switcher's list and by the current stack's name – unit (stacks); not in `@` suggestions (see 14)
+- [x] The badge shows the running step, "Result ready · Ctrl/Cmd+J", and Ctrl/Cmd+J or a click shows the newest ready result – unit + e2e
+- [x] An approval opens the centred popup with Allow focused; Escape denies – unit
+- [x] A follow-up typed on a result page continues its conversation – unit (agent)
+- [x] Closing a result page with an active run stops the run – unit
+- [x] Result pages are not written to `stacks.json` – unit (stacks)
+- [x] The page view's bounds never change when the popup or badge appears – e2e
 
 ## 12. Testing / Verification
 
@@ -143,3 +143,13 @@
 - Follow-up work: persist result pages; several runs at once.
 
 ## 14. Changes during implementation
+
+- **Escape closes the popup, it doesn't stop a run.** With the prompt out of sight during a run, Escape stopping it would be surprising; Stop is the badge's button (or `/stop`).
+- **IPC names.** `agent:result-seen` (UI → main) and `run`'s optional `resultId`, plus `prompt:show-result`, `prompt:set-badge` and `prompt:badge-action`, instead of the planned `agent:show-result` / result-ready channels: the badge is the prompt's, and agent state already carries results and activity.
+- **A closed bound tab stops the run at its next tool call**, not at once: the agent asks navigation for the tab (`getTabPage`) when it needs it.
+- **Skill runs move too.** A replayed skill step with a cross-tab tool (`/import-edge`) moves its run to a result page, like a model's tool call.
+- **The acting frame shows only for in-place runs**; a result page shows its own Working… state.
+- **The stacks list shows the hidden side panel** (Ctrl+Tab, the switcher), and **Ctrl/Cmd+L no longer shows the panel**. File → Toggle Assistant is renamed Toggle Side Panel.
+- **Result marks are not in `@` suggestions**: a result stack has no pages to suggest; the mark is in the switcher's list and by the current name.
+- **Screenshots of a bound tab that isn't shown may be blank** (Chromium doesn't paint hidden views); page text and element tools work.
+- **The badge is removed from the window while empty** rather than hidden, so it never takes clicks or focus.

@@ -36,14 +36,24 @@ function parseAttachment(value: unknown): Attachment {
 /** Throws unless `value` is a prompt with valid attachments. */
 export function parseRunInput(value: unknown): RunInput {
   if (!isRecord(value)) throw new TypeError('expected { text, attachments }')
-  const { text, attachments } = value
+  const { text, attachments, resultId } = value
   if (typeof text !== 'string' || text.length > limits.promptChars) throw new TypeError('text')
   if (!Array.isArray(attachments) || attachments.length > limits.attachments) {
     throw new TypeError(`at most ${limits.attachments} attachments`)
   }
-  const input = { text, attachments: attachments.map(parseAttachment) }
+  if (resultId !== undefined && !isResultId(resultId)) throw new TypeError('resultId')
+  const input: RunInput = {
+    text,
+    attachments: attachments.map(parseAttachment),
+    ...(resultId !== undefined && { resultId }),
+  }
   if (!text.trim() && input.attachments.length === 0) throw new TypeError('empty prompt')
   return input
+}
+
+/** A result page's id: a positive integer. */
+export function isResultId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
 }
 
 export function parseDecision(value: unknown): Decision {

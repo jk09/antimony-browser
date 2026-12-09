@@ -1,10 +1,15 @@
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, session, WebContentsView } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
-import { getPage } from '../navigation/main'
-import { channels, HISTORY_LIMIT, type HistoryEntry, type HistoryKind } from './ipc'
+import { denyAllPermissions, secureWebPreferences } from '../../app/main/security'
+import { getPage, onPageEvent } from '../navigation/main'
+import { channels, HISTORY_LIMIT, type Badge, type HistoryEntry, type HistoryKind } from './ipc'
+import { BADGE_HTML, badgeActionOf, parseBadge } from './shared/badge'
 import { addEntry, historyText } from './shared/history'
+
+/** The badge view's own in-memory session: no cookies, cache or storage shared with anything. */
+const BADGE_PARTITION = 'antimony-badge'
 
 const kinds: HistoryKind[] = ['url', 'query', 'command']
 const MAX_TEXT = 2000
@@ -39,7 +44,21 @@ export function isToggleKey(input: Electron.Input, platform: string = process.pl
   )
 }
 
-/** Ctrl/Cmd+I: the field-of-view prompt's shortcut. */
+/** Ctrl/Cmd+J: show the newest ready result page. */
+export function isShowResultKey(
+  input: Electron.Input,
+  platform: string = process.platform,
+): boolean {
+  return (
+    input.type === 'keyDown' &&
+    hasCommand(input, platform) &&
+    !input.alt &&
+    !input.shift &&
+    input.key.toLowerCase() === 'j'
+  )
+}
+
+/** Ctrl/Cmd+I: one of the prompt popup's shortcuts. */
 export function isFieldOfViewKey(
   input: Electron.Input,
   platform: string = process.platform,
@@ -53,7 +72,7 @@ export function isFieldOfViewKey(
   )
 }
 
-/** Ctrl/Cmd+Alt+I: the sidebar prompt's shortcut (matched by key code: Option+I types ˆ on macOS). */
+/** Ctrl/Cmd+Alt+I: one of the prompt popup's shortcuts (matched by key code: Option+I types ˆ on macOS). */
 export function isSidebarPromptKey(
   input: Electron.Input,
   platform: string = process.platform,
@@ -113,7 +132,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
   ipc.handle(channels.uncoverPage, () => getPage()?.setHidden(false))
 
-  const openSidebarPrompt = () => {
+  const openPrompt = () => {
     // The page view may have focus; the prompt lives in the chrome UI.
     window.webContents.focus()
     ipc.send(channels.open, null)
@@ -122,23 +141,29 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     id: 'prompt',
     label: 'Prompt…',
     accelerator: 'CmdOrCtrl+L',
-    click: openSidebarPrompt,
+    click: openPrompt,
+  })
+  fileMenu.push({
+    id: 'prompt-field-of-view',
+    label: 'Prompt (Field of View)',
+    accelerator: 'CmdOrCtrl+I',
+    click: openPrompt,
   })
   fileMenu.push({
     id: 'prompt-sidebar',
-    label: 'Assistant Prompt',
+    label: 'Prompt (Alternative Shortcut)',
     accelerator: 'CmdOrCtrl+Alt+I',
-    click: openSidebarPrompt,
+    click: openPrompt,
   })
-  const openFieldOfView = () => {
+  const showResult = () => {
     window.webContents.focus()
-    ipc.send(channels.fieldOfView, null)
+    ipc.send(channels.showResult, null)
   }
   fileMenu.push({
-    id: 'prompt-field-of-view',
-    label: 'Field of View Prompt…',
-    accelerator: 'CmdOrCtrl+I',
-    click: openFieldOfView,
+    id: 'prompt-show-result',
+    label: 'Show Ready Result',
+    accelerator: 'CmdOrCtrl+J',
+    click: showResult,
   })
   const toggle = () => {
     // Showing focuses the prompt; hiding hands focus back to the page (`focusPage`).
@@ -147,7 +172,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
   fileMenu.push({
     id: 'prompt-toggle',
-    label: 'Toggle Assistant',
+    label: 'Toggle Side Panel',
     accelerator: 'CmdOrCtrl+B',
     click: toggle,
   })
@@ -160,10 +185,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     contents.on('before-input-event', (event, input) => {
       const action = isToggleKey(input)
         ? toggle
-        : isFieldOfViewKey(input)
-          ? openFieldOfView
-          : isSidebarPromptKey(input)
-            ? openSidebarPrompt
+        : isFieldOfViewKey(input) || isSidebarPromptKey(input)
+          ? openPrompt
+          : isShowResultKey(input)
+            ? showResult
             : null
       if (!action) return
       event.preventDefault()
@@ -172,5 +197,75 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   catchShortcuts(window.webContents)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === browsingSession) catchShortcuts(contents)
+  })
+
+  // The corner badge: a small view above the page view (the chrome UI is below it), with a fixed
+  // document of its own and no preload. The chrome UI says what it shows and where; main draws it
+  // and reports clicks, which the badge document signals by changing its fragment.
+  let badgeView: WebContentsView | null = null
+  let badgeLoaded: Promise<void> = Promise.resolve()
+  let shown: Badge | null = null
+  const ensureBadgeView = (): WebContentsView => {
+    if (badgeView) return badgeView
+    const badgeSession = session.fromPartition(BADGE_PARTITION)
+    denyAllPermissions(badgeSession)
+    const view = new WebContentsView({
+      webPreferences: { ...secureWebPreferences, session: badgeSession },
+    })
+    view.setBackgroundColor('#00000000')
+    const contents = view.webContents
+    // It never leaves its own document; a click only changes the fragment.
+    contents.on('will-navigate', (event) => event.preventDefault())
+    contents.on('will-redirect', (event) => event.preventDefault())
+    contents.on('did-navigate-in-page', (_event, url: string) => {
+      const action = badgeActionOf(url)
+      if (!action) return
+      ipc.send(channels.badgeAction, action)
+      // Keys go back to the page (or the chrome UI) rather than staying in the badge.
+      const page = getPage()?.contents()
+      if (page) page.focus()
+      else window.webContents.focus()
+    })
+    catchShortcuts(contents)
+    badgeLoaded = contents
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(BADGE_HTML)}`)
+      .catch((error: unknown) => console.warn('Could not load the badge', error))
+    badgeView = view
+    return view
+  }
+  /** Puts the badge on top of the views again (a page view added later covers it). */
+  const raiseBadge = () => {
+    if (!badgeView || !shown) return
+    window.contentView.addChildView(badgeView)
+  }
+  const drawBadge = async (badge: Badge | null) => {
+    shown = badge
+    if (!badge) {
+      // Out of the window while hidden: the page views are its only children then.
+      if (badgeView) window.contentView.removeChildView(badgeView)
+      return
+    }
+    const view = ensureBadgeView()
+    const zoom = window.webContents.getZoomFactor()
+    const { x, y, width, height } = badge.rect
+    view.setBounds({
+      x: Math.round(x * zoom),
+      y: Math.round(y * zoom),
+      width: Math.round(width * zoom),
+      height: Math.round(height * zoom),
+    })
+    view.webContents.setZoomFactor(zoom)
+    raiseBadge()
+    await badgeLoaded
+    if (shown !== badge || view.webContents.isDestroyed()) return
+    // The badge is validated plain data: as JSON it is a safe JavaScript expression.
+    const { state, text, action, colors } = badge
+    await view.webContents.executeJavaScript(
+      `render(${JSON.stringify({ state, text, action, colors })})`,
+    )
+  }
+  ipc.handle(channels.setBadge, (value) => drawBadge(parseBadge(value)))
+  onPageEvent((event) => {
+    if (event.type === 'activated' || event.type === 'navigated') raiseBadge()
   })
 }

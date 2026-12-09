@@ -72,7 +72,7 @@ textarea {
   height: 100%;
 }
 
-/* Assistant panel (prompt), docked on the right: header, conversation, skill form, prompt card. */
+/* Side panel (prompt), docked on the right and hidden by default: the stacks card and history. */
 
 .assistant-panel {
   position: relative;
@@ -90,6 +90,15 @@ textarea {
 
 .assistant-panel[hidden] {
   display: none;
+}
+
+/* Ctrl+Tab (or the switcher) needs the stack list visible, also while the panel is hidden. */
+.assistant-panel[hidden]:has(.stack-list) {
+  display: flex;
+}
+
+.assistant-panel:focus {
+  outline: none;
 }
 
 .assistant-resize {
@@ -1067,7 +1076,94 @@ textarea {
   background: none;
 }
 
-/* Conversation (agent), filling the assistant panel above the prompt. */
+/* Result page (agent): a request's conversation over the page area, while its stack is current. */
+
+.workspace:has(> .result-view) > .acting-frame {
+  flex: 0 0 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.result-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 24px max(24px, calc((100% - 720px) / 2));
+  background: var(--card-bg);
+}
+
+.result-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.result-title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.result-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.result-status.error {
+  color: var(--error);
+}
+
+.result-view .turn.assistant {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* A result page's mark by its stack's name: working, ready (not shown yet) or failed. */
+
+.result-mark {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--accent);
+}
+
+.result-mark.running {
+  background: none;
+  border: 1.5px solid var(--muted);
+  border-top-color: transparent;
+  width: 6px;
+  height: 6px;
+  animation: result-spin 0.9s linear infinite;
+}
+
+.result-mark.error {
+  background: var(--error);
+}
+
+@keyframes result-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-mark.running {
+    animation: none;
+    border-top-color: var(--muted);
+  }
+}
+
+/* Conversation (agent): a result page's items. */
 
 .conversation {
   display: flex;
@@ -1811,8 +1907,8 @@ textarea {
   white-space: nowrap;
 }
 
-/* Field of view (prompt): the prompt card over the middle of the page, which is hidden meanwhile
-   and shown here as its snapshot. Entering something flies the card onto the sidebar's prompt. */
+/* Field of view (prompt): the prompt card, or an approval, over the middle of the page, which is
+   hidden meanwhile and shown here as its snapshot. */
 
 .fov {
   position: fixed;
@@ -1844,16 +1940,20 @@ textarea {
   transition: opacity 0.16s ease;
 }
 
-.fov.flying .fov-dim {
-  opacity: 0;
-}
-
 .fov-card {
   position: relative;
   width: min(640px, calc(100% - 32px));
   max-height: 60vh;
-  transition: transform 0.16s cubic-bezier(0.5, 0, 0.2, 1);
   animation: fov-in 0.14s ease-out;
+}
+
+.fov-card .approval {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.approval-where {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .fov-card .prompt-card {
@@ -1870,9 +1970,7 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fov-card,
-  .fov-dim {
-    transition: none;
+  .fov-card {
     animation: none;
   }
 }

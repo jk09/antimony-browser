@@ -2,17 +2,37 @@ export const channels = {
   history: 'prompt:history',
   record: 'prompt:record',
   clearHistory: 'prompt:clear-history',
-  // A command from the application menu (Ctrl/Cmd+L), not a state change.
+  // Ctrl/Cmd+L, +I or +Alt+I: open the prompt popup over the page, or close it (main → UI).
   open: 'prompt:open',
   // Ctrl/Cmd+B: show the panel if hidden, hide it if shown (main → UI, no payload).
   toggle: 'prompt:toggle',
   focusPage: 'prompt:focus-page',
-  // Ctrl/Cmd+I: open the field-of-view prompt over the page, or close it (main → UI, no payload).
-  fieldOfView: 'prompt:field-of-view',
-  // The field of view hides the page view and gets a snapshot of it; uncover shows it again.
+  // The popup hides the page view and gets a snapshot of it; uncover shows it again.
   coverPage: 'prompt:cover-page',
   uncoverPage: 'prompt:uncover-page',
+  // Ctrl/Cmd+J: show the newest ready result page (main → UI, no payload).
+  showResult: 'prompt:show-result',
+  // The corner badge's content and place (UI → main), and a click on it (main → UI).
+  setBadge: 'prompt:set-badge',
+  badgeAction: 'prompt:badge-action',
 } as const
+
+/** What a click on the corner badge asks for. */
+export type BadgeAction = 'open' | 'stop'
+
+/**
+ * The corner badge over the page: one line, drawn by main in a small view above the page view
+ * (the chrome UI can't draw there). Coordinates are the chrome UI's CSS pixels.
+ */
+export interface Badge {
+  state: 'running' | 'done' | 'error' | 'ready'
+  text: string
+  /** The badge's button, and what a click on the badge does: nothing without one. */
+  action: { kind: BadgeAction; label: string } | null
+  rect: { x: number; y: number; width: number; height: number }
+  /** Theme colours (CSS colour values) for its background, text, border, dot and errors. */
+  colors: { bg: string; fg: string; line: string; accent: string; error: string }
+}
 
 export type HistoryKind = 'url' | 'query' | 'command'
 
@@ -123,12 +143,19 @@ export interface PromptApi {
   history(): Promise<HistoryEntry[]>
   record(entry: { kind: HistoryKind; text: string }): Promise<void>
   clearHistory(): Promise<void>
-  /** Called when the user presses Ctrl/Cmd+L. Returns an unsubscribe function. */
+  /**
+   * Called when the user presses Ctrl/Cmd+L, +I or +Alt+I (the prompt popup), or when a new stack
+   * without a home page opens. Returns an unsubscribe function.
+   */
   onOpen(listener: () => void): () => void
   /** Called when the user presses Ctrl/Cmd+B. Returns an unsubscribe function. */
   onToggle(listener: () => void): () => void
-  /** Called when the user presses Ctrl/Cmd+I. Returns an unsubscribe function. */
-  onFieldOfView(listener: () => void): () => void
+  /** Called when the user presses Ctrl/Cmd+J. Returns an unsubscribe function. */
+  onShowResult(listener: () => void): () => void
+  /** Shows the corner badge with this content, or hides it (null). */
+  setBadge(badge: Badge | null): Promise<void>
+  /** Called when the user clicks the badge or its button. Returns an unsubscribe function. */
+  onBadgeAction(listener: (action: BadgeAction) => void): () => void
   /** Gives keyboard focus to the page view, if there is one. */
   focusPage(): Promise<void>
   /** Hides the page view and returns a snapshot of it (a JPEG data URL), or null without a page. */

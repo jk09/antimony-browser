@@ -11,6 +11,7 @@ import {
   type Page,
 } from '@playwright/test'
 import { newProfile } from './profile'
+import { openPrompt } from './ui'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -42,13 +43,11 @@ test.afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())
 
 const env = { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') }
 
-async function prompt(app: ElectronApplication, window: Page) {
-  const location = window.getByRole('textbox', { name: 'Prompt' })
-  await expect(async () => {
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
-    await expect(location).toBeFocused({ timeout: 1000 })
-  }).toPass()
-  return location
+/** Enters text in the prompt popup (it closes after each entry). */
+async function enter(app: ElectronApplication, window: Page, text: string) {
+  const prompt = await openPrompt(app, window)
+  await prompt.fill(text)
+  await prompt.press('Enter')
 }
 
 const pageView = (app: ElectronApplication, url: string) =>
@@ -59,10 +58,8 @@ test('records visited pages, finds them by text, notes them as bookmarks', async
   const app = await electron.launch({ args: [...args, `--user-data-dir=${userData}`], env })
   try {
     const window = await app.firstWindow()
-    const location = await prompt(app, window)
     for (const path of ['/one', '/two', '/one']) {
-      await location.fill(`${origin}${path}`)
-      await location.press('Enter')
+      await enter(app, window, `${origin}${path}`)
       await pageView(app, `${origin}${path}`).toBeTruthy()
     }
     // A link click, and an in-page navigation of a single-page app after a click.
@@ -72,8 +69,7 @@ test('records visited pages, finds them by text, notes them as bookmarks', async
     await window.waitForTimeout(300)
     await first.getByRole('link', { name: 'Third' }).click()
     await pageView(app, `${origin}/three`).toBeTruthy()
-    await location.fill(`${origin}/spa`)
-    await location.press('Enter')
+    await enter(app, window, `${origin}/spa`)
     await pageView(app, `${origin}/spa`).toBeTruthy()
     const spa = app.windows().find((candidate) => candidate.url() === `${origin}/spa`)!
     await spa.getByRole('button', { name: 'Open item' }).click()
@@ -82,6 +78,7 @@ test('records visited pages, finds them by text, notes them as bookmarks', async
     expect(existsSync(join(userData, 'history.sqlite'))).toBe(true)
 
     // The prompt suggests a page reached by a link, by its title.
+    const location = await openPrompt(app, window)
     await location.fill('127.0.0.1')
     await expect(window.getByRole('listbox', { name: 'Suggestions' })).toContainText('Third page')
 

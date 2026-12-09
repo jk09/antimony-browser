@@ -20,6 +20,7 @@ import type {
 import type { SendResult } from '../../features/feedback/ipc'
 import type { MenuEntry, RunResult } from '../../features/menu/ipc'
 import type { NavigationState } from '../../features/navigation/ipc'
+import type { Badge, BadgeAction } from '../../features/prompt/ipc'
 import { toUrl } from '../../features/navigation/shared/to-url'
 import type { Skill } from '../../features/skills/ipc'
 import type { StackCommand, StackPages, StacksState } from '../../features/stacks/ipc'
@@ -40,7 +41,13 @@ function channel<T>() {
   }
 }
 
-export const idleState: AgentState = { status: 'idle', items: [], approval: null }
+export const idleState: AgentState = {
+  status: 'idle',
+  items: [],
+  approval: null,
+  activity: null,
+  results: [],
+}
 export const defaultSettings: AgentSettings = {
   model: 'claude-sonnet-5-5',
   pageAccess: false,
@@ -78,7 +85,8 @@ export function fakeApi(
 ) {
   const open = channel<void>()
   const toggle = channel<void>()
-  const fieldOfView = channel<void>()
+  const showResult = channel<void>()
+  const badgeAction = channel<BadgeAction>()
   const state = channel<AgentState>()
   const settings = channel<AgentSettings>()
   const skills = channel<Skill[]>()
@@ -119,6 +127,7 @@ export function fakeApi(
         debugEvent.subscribe(({ event, label }) => listener(event, label)),
       toggleDebug: vi.fn(async () => debugToggled.emit()),
       onDebugToggled: debugToggled.subscribe,
+      resultSeen: vi.fn(async (_id: number) => {}),
     },
     history: {
       suggest: vi.fn(async (_text: string) => []),
@@ -172,7 +181,9 @@ export function fakeApi(
       clearHistory: vi.fn(async () => {}),
       onOpen: open.subscribe,
       onToggle: toggle.subscribe,
-      onFieldOfView: fieldOfView.subscribe,
+      onShowResult: showResult.subscribe,
+      setBadge: vi.fn(async (_badge: Badge | null) => {}),
+      onBadgeAction: badgeAction.subscribe,
       focusPage: vi.fn(async () => {}),
       coverPage: vi.fn(async (): Promise<string | null> => null),
       uncoverPage: vi.fn(async () => {}),
@@ -261,7 +272,8 @@ export function fakeApi(
     emit: {
       open: () => open.emit(),
       toggle: () => toggle.emit(),
-      fieldOfView: () => fieldOfView.emit(),
+      showResult: () => showResult.emit(),
+      badgeAction: badgeAction.emit,
       state: state.emit,
       settings: settings.emit,
       skills: skills.emit,

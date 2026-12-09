@@ -14,20 +14,24 @@ beforeAll(() => {
 describe('App', () => {
   afterEach(cleanup)
 
-  it('shows the page area with the assistant panel on its right, and no toolbar', async () => {
-    const { api } = fakeApi()
+  it('shows only the page area at start: the side panel is hidden, the prompt closed, no toolbar', async () => {
+    const { api, emit } = fakeApi()
     render(<App />)
     expect(screen.getByTestId('content').textContent).toContain('Chromium 140.0.0.0')
     expect(api.navigation.setInsets).toHaveBeenCalledWith(
       expect.objectContaining({ top: 0, left: 0 }),
     )
-    const panel = await screen.findByRole('complementary', { name: 'Assistant' })
+    expect(screen.queryByRole('complementary', { name: 'Stacks' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Prompt' })).toBeNull()
+    expect(screen.queryByTestId('toolbar')).toBeNull()
+    act(() => emit.toggle())
+    const panel = await screen.findByRole('complementary', { name: 'Stacks' })
     expect(
       screen.getByTestId('content').compareDocumentPosition(panel) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    await act(async () => emit.open())
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeTruthy()
-    expect(screen.queryByTestId('toolbar')).toBeNull()
   })
 
   it('reports the page area again when the chrome UI is zoomed, even with the same insets', () => {

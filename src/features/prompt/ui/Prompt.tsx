@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -89,38 +88,21 @@ const settingsOptions: OptionNode[] = [
   { name: 'history-access', label: 'History access', children: onOff },
 ]
 
-/** How long a handed-over entry stays visible in the prompt before it runs: just long enough to see. */
-export const HANDOFF_MS = 140
-
-/** What the field of view hands to the sidebar prompt. */
-export interface Handoff {
-  /** Distinguishes one handoff from the next, so the same text can be sent twice. */
-  id: number
-  text: string
-  attachments: Attachment[]
-}
-
-/** Makes a prompt a composer: Enter sends the entry on instead of running it. */
-export interface Compose {
-  onSend: (entry: { text: string; attachments: Attachment[] }) => void
-  /** Escape with no suggestions open. */
-  onEscape: () => void
-}
-
 /**
- * The prompt: a Claude-style card at the bottom of the assistant panel. URLs and /commands are
- * handled without the model; everything else goes to the assistant. `focusRequest` changes on
- * every Ctrl/Cmd+L, which focuses the input and selects its text. As a composer (the field of
- * view) it only collects the entry; a new `handoff` makes it run an entry composed elsewhere.
+ * The prompt: a Claude-style card in the popup over the middle of the page. URLs and /commands are
+ * handled without the model; everything else goes to the assistant (a follow-up while a result
+ * page is shown continues its conversation). `focusRequest` changes on every opening, which
+ * focuses the input and selects its text. `onDone` is called once an entry was handled without
+ * anything left to show (the popup closes); `onEscape` on Escape with no suggestions open.
  */
 export function Prompt({
   focusRequest = 0,
-  compose,
-  handoff,
+  onDone,
+  onEscape,
 }: {
   focusRequest?: number
-  compose?: Compose
-  handoff?: Handoff | null
+  onDone?: () => void
+  onEscape?: () => void
 }) {
   const api = window.antimony
   const [text, setText] = useState('')
@@ -321,16 +303,13 @@ export function Prompt({
 
   /** Switches to a stack, or opens one of its pages, without the model. */
   const goTo = async (target: NonNullable<Suggestion['target']>) => {
-    if (running) {
-      setMessage({ kind: 'error', text: 'Stop the current run first (Esc).' })
-      return
-    }
     record('command', target.reference)
     setText('')
     reset()
     try {
       if (target.nodeId === undefined) await api.stacks.switch(target.stackId)
       else await api.stacks.openPage(target.stackId, target.nodeId)
+      onDone?.()
     } catch (reason) {
       setMessage({
         kind: 'error',
@@ -358,11 +337,6 @@ export function Prompt({
   }
 
   const submit = async (value = text, entered = attachments) => {
-    if (compose) {
-      if (value.trim() === '' && entered.length === 0) return
-      compose.onSend({ text: value, attachments: entered })
-      return
-    }
     // `@name` or `@name/ref` alone goes there, without the model.
     const mentioned = await resolveMention(value)
     if (mentioned) {
@@ -381,11 +355,12 @@ export function Prompt({
           record('url', parsed.url)
           setText('')
           reset()
+          onDone?.()
           await api.navigation.go(parsed.url)
           return
         case 'query': {
           if (running) {
-            setMessage({ kind: 'error', text: 'Stop the current run first (Esc).' })
+            setMessage({ kind: 'error', text: 'The assistant is busy – stop it first (■).' })
             return
           }
           const referenced = await stackAttachments(parsed.text)
@@ -394,10 +369,19 @@ export function Prompt({
             return
           }
           if (parsed.text) record('query', parsed.text)
-          await api.agent.run({ text: parsed.text, attachments: [...entered, ...referenced] })
+          // Typed on a result page: a follow-up there.
+          const resultId = stackState?.current?.result
+          await api.agent.run({
+            text: parsed.text,
+            attachments: [...entered, ...referenced],
+            ...(resultId !== undefined && { resultId }),
+          })
           setText('')
           setAttachments([])
           setPreview(null)
+          onDone?.()
+          // The run goes on in the background: the page has the keys again.
+          void api.prompt.focusPage()
           return
         }
         case 'command': {
@@ -420,6 +404,8 @@ export function Prompt({
           // A command that didn't run keeps its text, so the user completes it instead of retyping.
           if (result.message?.kind === 'error') setText(value)
           if (result.close) reset()
+          // Nothing to read here any more: the popup goes.
+          if (!result.message) onDone?.()
           return
         }
       }
@@ -428,27 +414,10 @@ export function Prompt({
     }
   }
 
-  // An entry composed in the field of view runs here, as if typed.
-  const handled = useRef<number | null>(null)
-  const latestSubmit = useRef(submit)
-  useLayoutEffect(() => {
-    latestSubmit.current = submit
-  })
-  useEffect(() => {
-    if (!handoff || handled.current === handoff.id) return
-    handled.current = handoff.id
-    // The entry lands in the input first, then runs; a refused run leaves it there to edit.
-    setText(handoff.text)
-    setAttachments(handoff.attachments)
-    setTimeout(() => void latestSubmit.current(handoff.text, handoff.attachments), HANDOFF_MS)
-  }, [handoff])
-
   const accept = (suggestion: Suggestion, andSubmit: boolean) => {
     // A stack or page picked with nothing else typed goes there at once; else it's inserted.
     if (andSubmit && suggestion.target && mentionOnly(text)) {
-      // The field of view hands the reference over; the sidebar prompt goes there.
-      if (compose) compose.onSend({ text: suggestion.target.reference, attachments })
-      else void goTo(suggestion.target)
+      void goTo(suggestion.target)
       return
     }
     setText(suggestion.text)
@@ -508,7 +477,7 @@ export function Prompt({
       case 'Escape':
         event.preventDefault()
         if (listed) setListHidden(true)
-        else if (compose) compose.onEscape()
+        else if (onEscape) onEscape()
         else if (running) void api.agent.stop()
         return
     }

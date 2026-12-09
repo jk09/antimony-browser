@@ -1,4 +1,6 @@
 import {
+  type AgentActivity,
+  type AgentResult,
   type AgentState,
   type ConversationItem,
   type DebugEvent,
@@ -72,7 +74,13 @@ export interface Step {
 export interface AgentDeps {
   /** Runs one user turn through the Claude Code CLI, which calls the tools back. */
   runCli(turn: CliTurn): Promise<CliOutcome>
-  browser(): BrowserPort | null
+  /**
+   * The page a run acts on: the tab `tabId` (null once that tab is closed), or the active tab when
+   * `tabId` is null.
+   */
+  browser(tabId?: number | null): BrowserPort | null
+  /** The active tab's id, which a new run is bound to; null without one (or in tests). */
+  activeTab?(): number | null
   /** History's search, once the history feature provided it. */
   history(): HistoryPort | null
   /** The macro store, once the skills feature provided it. */
@@ -107,6 +115,64 @@ export function siteOf(url: string): string {
     return ''
   }
 }
+
+/**
+ * Tools whose effect reaches beyond the run's own tab: a run that calls one moves to a result page.
+ */
+export const CROSS_TAB_TOOLS = new Set([
+  'new_stack',
+  'switch_stack',
+  'close_stack',
+  'close_page',
+  'move_stack',
+  'rename_stack',
+  'list_stacks',
+  'search_history',
+  'recall_history',
+  'import_browsing_data',
+])
+
+/** Assistant text longer than a short acknowledgement (one sentence of up to 200 characters). */
+export function isLongAnswer(text: string): boolean {
+  const trimmed = text.trim()
+  if (trimmed.length > 200) return true
+  const sentences = trimmed.match(/[.!?](?=\s|$)/g)?.length ?? 0
+  return sentences > 1 || trimmed.includes('\n')
+}
+
+/** The line the corner badge shows for a run that ended on its page. */
+export function lastLine(items: ConversationItem[]): { text: string; error: boolean } {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]!
+    switch (item.kind) {
+      case 'assistant':
+        return { text: item.text, error: false }
+      case 'error':
+        return { text: item.message, error: true }
+      case 'notice':
+        return { text: item.text, error: false }
+      case 'tool':
+        return {
+          text: `${item.summary}${item.detail && item.status !== 'ok' ? ` – ${item.detail}` : ''}`,
+          error: item.status === 'error',
+        }
+      default:
+        break
+    }
+  }
+  return { text: 'Done', error: false }
+}
+
+/** A conversation: the in-place one, or a result page's. */
+interface Conversation {
+  items: ConversationItem[]
+  /** The Claude Code CLI session, once a run started one. */
+  cliSession: string | null
+  /** The tab its runs act on; null: the active tab. */
+  tabId: number | null
+}
+
+type ResultConversation = Conversation & Omit<AgentResult, 'items'>
 
 class Stopped extends Error {
   constructor() {
@@ -147,16 +213,30 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /**
- * The browser agent: one conversation (a Claude Code CLI session), one run at a time. The CLI runs
- * the model loop; every tool it calls goes through callTool.
+ * The browser agent: one run at a time, bound to the tab it was typed on. A run starts in the
+ * in-place conversation; once it produces something to read (a longer answer, a links list) or
+ * reaches beyond its tab, it moves to a result page with a conversation of its own (each one a
+ * Claude Code CLI session). The CLI runs the model loop; every tool it calls goes through callTool.
  */
 export class Agent {
-  /** The Claude Code CLI session of this conversation, once a run started one. */
-  private cliSession: string | null = null
-  private items: ConversationItem[] = []
+  private page: Conversation = { items: [], cliSession: null, tabId: null }
+  private results = new Map<number, ResultConversation>()
+  private nextResultId = 1
+  /** The conversation the active run writes to. */
+  private conv: Conversation = this.page
+  /** Where the active run's items start in its conversation. */
+  private runStart = 0
+  private runRequest = ''
+  private runTab: number | null = null
+  private runFailed = false
+  private tabClosed = false
+  private runCount = 0
+  /** The last line of the last run that ended on its page. */
+  private lastActivity: AgentActivity | null = null
   private status: RunStatus = 'idle'
   private pending: {
     description: string
+    where: string | null
     resolve: (decision: Decision | 'stopped') => void
   } | null = null
   private controller: AbortController | null = null
@@ -170,9 +250,36 @@ export class Agent {
   state(): AgentState {
     return {
       status: this.status,
-      items: this.items,
-      approval: this.pending ? { description: this.pending.description } : null,
+      items: this.page.items,
+      approval: this.pending
+        ? { description: this.pending.description, where: this.pending.where }
+        : null,
+      activity: this.status === 'idle' ? this.lastActivity : this.runningActivity(),
+      results: [...this.results.values()].map(({ id, title, status, seen, items }) => ({
+        id,
+        title,
+        status,
+        seen,
+        items,
+      })),
     }
+  }
+
+  /** A result page was shown: it loses its ready mark (not while its run is active). */
+  resultSeen(id: number): void {
+    const result = this.results.get(id)
+    if (!result || result.seen || result.status === 'running') return
+    result.seen = true
+    this.emit()
+  }
+
+  /** A result page was closed: its run stops and its conversation goes. */
+  closeResult(id: number): void {
+    const result = this.results.get(id)
+    if (!result) return
+    if (this.conv === result && this.status !== 'idle') this.stop()
+    this.results.delete(id)
+    this.emit()
   }
 
   debugLog(): DebugRun[] {
@@ -181,8 +288,9 @@ export class Agent {
 
   newConversation(): void {
     if (this.status !== 'idle') throw new Error('Stop the current run first')
-    this.cliSession = null
-    this.items = []
+    this.page.cliSession = null
+    this.page.items = []
+    this.lastActivity = null
     this.emit()
   }
 
@@ -198,22 +306,20 @@ export class Agent {
 
   /** Sends a request to the model and runs the tools it calls until it's done. */
   async run(input: RunInput): Promise<void> {
-    this.begin()
+    const result = input.resultId === undefined ? undefined : this.results.get(input.resultId)
+    if (input.resultId !== undefined && !result) throw new Error('That result page was closed')
+    this.begin(input.text || '(attachments)', result)
     this.requestImages = input.attachments.flatMap((attachment) =>
       attachment.kind === 'image'
         ? [{ mediaType: attachment.mediaType, data: attachment.data }]
         : [],
     )
     const run = this.startDebugRun(input.text || '(attachments)')
-    this.items = [
-      ...this.items,
-      {
-        kind: 'user',
-        text: input.text,
-        attachments: input.attachments.map(({ kind, name }) => ({ kind, name })),
-      },
-    ]
-    this.emit()
+    this.addItem({
+      kind: 'user',
+      text: input.text,
+      attachments: input.attachments.map(({ kind, name }) => ({ kind, name })),
+    })
 
     const signal = this.controller!.signal
     const flags: RunFlags = { allowAll: false, readPage: false }
@@ -241,7 +347,7 @@ export class Agent {
     const content = this.userContent(input)
     this.debug(run, 'request', `Claude Code CLI · ${model}`, {
       model,
-      resume: this.cliSession,
+      resume: this.conv.cliSession,
       tools: tools.map((tool) => tool.name),
       system: SYSTEM_PROMPT,
       content,
@@ -256,7 +362,7 @@ export class Agent {
         content,
         tools,
         maxTurns: MAX_STEPS,
-        resume: this.cliSession,
+        resume: this.conv.cliSession,
         signal,
         callTool: (name, toolInput) =>
           this.callTool(run, { id: `cli-${++calls}`, name, input: toolInput }, signal, flags),
@@ -270,7 +376,7 @@ export class Agent {
       this.pending?.resolve('stopped')
     }
     if (signal.aborted) throw new Stopped()
-    if (outcome.sessionId) this.cliSession = outcome.sessionId
+    if (outcome.sessionId) this.conv.cliSession = outcome.sessionId
     const { result } = outcome
     if (result?.subtype === 'error_max_turns') {
       this.addItem({ kind: 'error', message: `Stopped after ${MAX_STEPS} steps.` })
@@ -298,6 +404,7 @@ export class Agent {
         .map((block) => block.text)
         .join('\n')
         .trim()
+      if (text && isLongAnswer(text)) this.moveToResult()
       if (text) this.addItem({ kind: 'assistant', text })
       const kinds = blocks.map((block) => block.type).join(', ')
       this.debug(
@@ -324,7 +431,7 @@ export class Agent {
    * on the page, the user approves the whole replay once.
    */
   async replay(label: string, steps: Step[]): Promise<{ ok: boolean; error?: string }> {
-    this.begin()
+    this.begin(label)
     const run = this.startDebugRun(label)
     this.requestImages = []
     this.addItem({ kind: 'user', text: label, attachments: [] })
@@ -357,6 +464,7 @@ export class Agent {
       for (const [index, step] of steps.entries()) {
         const browser = toolNamed(step.tool)?.kind === 'import' ? null : this.requireBrowser()
         const input = validateInput(step.tool, step.input)
+        if (CROSS_TAB_TOOLS.has(step.tool)) this.moveToResult()
         const item = this.addItem({
           kind: 'tool',
           tool: step.tool,
@@ -365,7 +473,10 @@ export class Agent {
         })
         try {
           const output = await this.execute(run, browser, step.tool, input, signal, item)
-          if (output.links) this.addItem({ kind: 'links', links: output.links })
+          if (output.links) {
+            this.moveToResult()
+            this.addItem({ kind: 'links', links: output.links })
+          }
         } catch (error) {
           if (error instanceof Stopped) throw error
           throw new ToolError(
@@ -385,21 +496,103 @@ export class Agent {
 
   // --- internals ---------------------------------------------------------------------------
 
-  private begin() {
+  /** Starts a run in the in-place conversation, or in `result` (a follow-up on its page). */
+  private begin(request: string, result?: ResultConversation) {
     if (this.status !== 'idle') throw new Error('Stop the current run first')
     this.status = 'running'
     this.controller = new AbortController()
+    this.conv = result ?? this.page
+    if (result) {
+      result.status = 'running'
+      result.seen = false
+    }
+    this.runStart = this.conv.items.length
+    this.runRequest = request
+    this.runTab = result ? result.tabId : (this.deps.activeTab?.() ?? null)
+    this.runFailed = false
+    this.tabClosed = false
+    this.runCount++
   }
 
   private end() {
+    const conv = this.conv
+    if (conv === this.page) {
+      const line = lastLine(conv.items.slice(this.runStart))
+      this.lastActivity = {
+        state: line.error || this.runFailed ? 'error' : 'done',
+        text: line.text,
+        request: this.runRequest,
+        resultId: null,
+        runId: this.runCount,
+      }
+    } else {
+      const result = conv as ResultConversation
+      result.status = this.runFailed ? 'error' : 'ready'
+      result.seen = false
+      this.lastActivity = null
+    }
+    this.conv = this.page
     this.status = 'idle'
     this.pending = null
     this.controller = null
     this.emit()
   }
 
+  /**
+   * The active run produces something to read or reaches beyond its tab: its items so far and the
+   * rest of the run go to a new result page, opened in the background. Once per run.
+   */
+  private moveToResult() {
+    if (this.conv !== this.page || this.status === 'idle') return
+    const id = this.nextResultId++
+    const items = this.page.items.slice(this.runStart)
+    this.page.items = this.page.items.slice(0, this.runStart)
+    const result: ResultConversation = {
+      id,
+      title: this.runRequest.slice(0, 200),
+      status: 'running',
+      seen: false,
+      items,
+      // The run resumed the in-place session: from now on it continues on the result page.
+      cliSession: this.page.cliSession,
+      tabId: this.runTab,
+    }
+    this.page.cliSession = null
+    this.results.set(id, result)
+    this.conv = result
+    this.runStart = 0
+    this.deps.stacks()?.openResult?.(id, result.title)
+    this.emit()
+  }
+
+  /** What the badge shows while a run is active. */
+  private runningActivity(): AgentActivity {
+    const items = this.conv.items
+    const last = items.at(-1)
+    const text =
+      this.status === 'awaiting-approval'
+        ? 'Waiting for your approval…'
+        : last?.kind === 'tool' && last.status === 'running'
+          ? `${last.summary}…`
+          : 'Working…'
+    return {
+      state: 'running',
+      text,
+      request: this.runRequest,
+      resultId: this.conv === this.page ? null : (this.conv as ResultConversation).id,
+      runId: this.runCount,
+    }
+  }
+
   private fail(run: DebugRun, error: unknown) {
+    this.runFailed = true
+    if (this.tabClosed) {
+      this.addItem({ kind: 'error', message: 'The page this request was typed on was closed.' })
+      this.debug(run, 'error', 'Error', { message: 'tab closed' })
+      return
+    }
     if (error instanceof Stopped || (error instanceof Error && error.name === 'AbortError')) {
+      this.runFailed = false
       this.addItem({ kind: 'notice', text: 'Stopped.' })
       this.debug(run, 'stopped', 'Stopped by the user', null)
       return
@@ -413,7 +606,7 @@ export class Agent {
   }
 
   private userContent(input: RunInput): ContentBlock[] {
-    const browser = this.deps.browser()
+    const browser = this.deps.browser(this.runTab)
     const { pageAccess, historyAccess } = this.deps.settings()
     const state = browser ? formatState(browser.state()) : 'No page is loaded.'
     const macros = formatMacroList(this.deps.macros()?.list() ?? [])
@@ -441,8 +634,19 @@ export class Agent {
     return blocks
   }
 
+  /** The run's page, or null; a closed bound tab stops the run. */
+  private boundBrowser(): BrowserPort | null {
+    const browser = this.deps.browser(this.runTab)
+    if (!browser && this.runTab !== null) {
+      this.tabClosed = true
+      this.controller?.abort()
+      throw new Stopped()
+    }
+    return browser
+  }
+
   private requireBrowser(): BrowserPort {
-    const browser = this.deps.browser()
+    const browser = this.boundBrowser()
     if (!browser) throw new ToolError('The browser page is not available.')
     return browser
   }
@@ -459,6 +663,7 @@ export class Agent {
       // Skill-only tools aren't offered to the model; one it names anyway doesn't exist for it.
       if (!tool || tool.skillOnly) throw new ToolError(`Unknown tool ${call.name}`)
       const input = validateInput(call.name, call.input)
+      if (CROSS_TAB_TOOLS.has(call.name)) this.moveToResult()
       if (needsPageAccess(tool) && !this.deps.settings().pageAccess) {
         throw new ToolError('Page access is off; the user has to turn it on (/page-access on).')
       }
@@ -473,7 +678,7 @@ export class Agent {
         tool.kind === 'macro' ||
         tool.kind === 'import' ||
         tool.kind === 'stack'
-          ? this.deps.browser()
+          ? this.boundBrowser()
           : this.requireBrowser()
 
       let summary =
@@ -610,9 +815,12 @@ export class Agent {
     const item = this.addItem({ kind: 'approval', description, decision: null })
     this.debug(run, 'approval', 'Approval asked', { description })
     const asked = Date.now()
+    const tab = this.runTab === null ? null : this.deps.stacks()?.stackOfTab?.(this.runTab)
+    const where = tab && !tab.current && tab.name ? `@${tab.name}` : null
     return new Promise<Decision>((resolve, reject) => {
       this.pending = {
         description,
+        where,
         resolve: (decision) => {
           this.pending = null
           this.status = 'running'
@@ -635,7 +843,7 @@ export class Agent {
   }
 
   private addItem<T extends ConversationItem>(item: T): T {
-    this.items = [...this.items, item]
+    this.conv.items = [...this.conv.items, item]
     this.emit()
     return item
   }
@@ -643,7 +851,7 @@ export class Agent {
   /** Items are plain objects sent by value over IPC, so they're updated in place. */
   private updateItem(item: ConversationItem, patch: Partial<ConversationItem>) {
     Object.assign(item, patch)
-    this.items = [...this.items]
+    this.conv.items = [...this.conv.items]
     this.emit()
   }
 
