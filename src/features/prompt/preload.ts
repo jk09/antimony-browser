@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import { channels, type BadgeAction, type PromptApi } from './ipc'
+import { channels, type PromptApi } from './ipc'
 
 export const promptBridge: PromptApi = {
   history: () => ipcRenderer.invoke(channels.history),
@@ -15,16 +15,10 @@ export const promptBridge: PromptApi = {
     ipcRenderer.on(channels.toggle, wrapped)
     return () => ipcRenderer.off(channels.toggle, wrapped)
   },
-  onShowResult: (listener) => {
+  onFieldOfView: (listener) => {
     const wrapped = () => listener()
-    ipcRenderer.on(channels.showResult, wrapped)
-    return () => ipcRenderer.off(channels.showResult, wrapped)
-  },
-  setBadge: (badge) => ipcRenderer.invoke(channels.setBadge, badge),
-  onBadgeAction: (listener) => {
-    const wrapped = (_: unknown, action: BadgeAction) => listener(action)
-    ipcRenderer.on(channels.badgeAction, wrapped)
-    return () => ipcRenderer.off(channels.badgeAction, wrapped)
+    ipcRenderer.on(channels.fieldOfView, wrapped)
+    return () => ipcRenderer.off(channels.fieldOfView, wrapped)
   },
   coverPage: () => ipcRenderer.invoke(channels.coverPage),
   uncoverPage: () => ipcRenderer.invoke(channels.uncoverPage),

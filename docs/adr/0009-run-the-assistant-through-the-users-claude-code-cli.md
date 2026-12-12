@@ -1,6 +1,6 @@
 # 0009. Run the assistant through the user's Claude Code CLI, with browser tools over a per-run MCP server
 
-- Status: Accepted (`cli:` ids and switching between providers superseded by 0015)
+- Status: Proposed
 - Date: 2026-10-02
 - Features: agent, prompt
 - Spec: quartz-relay-c8m2vt

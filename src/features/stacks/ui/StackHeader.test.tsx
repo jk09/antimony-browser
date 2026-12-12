@@ -94,7 +94,7 @@ describe('StackHeader', () => {
     expect(maxRowsFor(100)).toBe(4)
   })
 
-  it('lists, switches, creates and closes stacks; also while the assistant runs', async () => {
+  it('lists, switches, creates and closes stacks; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
     fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
     const list = screen.getByRole('dialog', { name: 'Stacks' })
@@ -107,50 +107,12 @@ describe('StackHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ New stack' }))
     expect(api.stacks.create).toHaveBeenCalled()
 
-    // A run acts on the tab it was typed on: the user keeps browsing meanwhile.
     act(() => emit.state({ ...idleState, status: 'running' }))
     fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Stacks' })).getByRole('button', {
-        name: /^@docsDocs/,
-      }),
+    expect(screen.getByText('Stop the assistant first to switch stacks')).toBeTruthy()
+    expect((screen.getByRole('button', { name: /^@docsDocs/ }) as HTMLButtonElement).disabled).toBe(
+      true,
     )
-    expect(api.stacks.switch).toHaveBeenCalledTimes(2)
-  })
-
-  it('marks result pages: working, ready until shown, failed', async () => {
-    const results: StacksState = {
-      ...state([row(1, 0)], 1),
-      stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null },
-        { id: 'r1', name: 'what-is-it', rootTitle: 'what is it', pages: 1, audio: null, result: 1 },
-        { id: 'r2', name: 'and-this', rootTitle: 'and this', pages: 1, audio: null, result: 2 },
-        { id: 'r3', name: 'seen', rootTitle: 'seen', pages: 1, audio: null, result: 3 },
-      ],
-    }
-    const { emit } = await renderHeader(results)
-    act(() =>
-      emit.state({
-        ...idleState,
-        status: 'running',
-        results: [
-          { id: 1, title: 'what is it', status: 'running', seen: false, items: [] },
-          { id: 2, title: 'and this', status: 'ready', seen: false, items: [] },
-          { id: 3, title: 'seen', status: 'ready', seen: true, items: [] },
-        ],
-      }),
-    )
-    fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
-    const mark = (name: string) =>
-      within(list)
-        .getByRole('button', { name: new RegExp(`^@${name}`) })
-        .querySelector('.result-mark')
-        ?.getAttribute('aria-label') ?? null
-    expect(mark('what-is-it')).toBe('Working')
-    expect(mark('and-this')).toBe('Ready')
-    expect(mark('seen')).toBeNull()
-    expect(mark('page-1')).toBeNull()
   })
 
   it('reloads and opens a new stack from the buttons and the shortcuts, with hints', async () => {
@@ -184,11 +146,11 @@ describe('StackHeader', () => {
     expect(api.navigation.go).toHaveBeenCalledWith('https://home.example/')
     expect(api.stacks.create).not.toHaveBeenCalled()
 
-    // Also while the assistant runs.
+    // The assistant is running: nothing.
     act(() => emit.state({ ...idleState, status: 'running' }))
     act(() => emit.stackCommand('new-page'))
     await act(async () => {})
-    expect(api.navigation.go).toHaveBeenCalledTimes(2)
+    expect(api.navigation.go).toHaveBeenCalledTimes(1)
   })
 
   it('starts a stack with Ctrl+T when the current stack has no page', async () => {
@@ -214,17 +176,20 @@ describe('StackHeader', () => {
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(3)
   })
 
-  it('closes pages, opens stacks and reloads while the assistant runs', async () => {
+  it('neither closes pages nor opens stacks while the assistant runs; reload still works', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
     act(() => emit.state({ ...idleState, status: 'running' }))
     expect((screen.getByRole('button', { name: 'New stack' }) as HTMLButtonElement).disabled).toBe(
-      false,
+      true,
     )
+    expect(
+      (screen.getByRole('button', { name: 'Close Page 2' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
     act(() => emit.stackCommand('new'))
     act(() => emit.stackCommand('close-page'))
     act(() => emit.stackCommand('reload'))
-    expect(api.stacks.create).toHaveBeenCalledTimes(1)
-    expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
+    expect(api.stacks.create).not.toHaveBeenCalled()
+    expect(api.stacks.closeNode).not.toHaveBeenCalled()
     expect(api.navigation.reload).toHaveBeenCalledTimes(1)
   })
 
@@ -275,11 +240,11 @@ describe('StackHeader', () => {
     expect(api.stacks.switch).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
 
-    // Also while the assistant runs.
+    // Not while the assistant runs.
     act(() => emit.state({ ...idleState, status: 'running' }))
     act(() => emit.stackCommand('cycle-next'))
     act(() => emit.stackCommand('cycle-end'))
-    expect(api.stacks.switch).toHaveBeenCalledTimes(3)
+    expect(api.stacks.switch).toHaveBeenCalledTimes(2)
   })
 
   it('opens the stack list with its search focused; finds stacks and pages of any stack', async () => {
@@ -530,7 +495,7 @@ describe('StackHeader', () => {
     expect(screen.getByRole('dialog', { name: 'Stacks' })).toBeTruthy()
   })
 
-  it('renames from the pencil button, without switching; also while the assistant runs', async () => {
+  it('renames from the pencil button, without switching; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
     fireEvent.click(screen.getByTitle(/^All stacks/))
     await act(async () => {})
@@ -546,7 +511,7 @@ describe('StackHeader', () => {
 
     act(() => emit.state({ ...idleState, status: 'running' }))
     const pencil = within(list).getByRole('button', { name: 'Rename @docs' }) as HTMLButtonElement
-    expect(pencil.disabled).toBe(false)
+    expect(pencil.disabled).toBe(true)
   })
 
   it('switches after a single mouse click, but not when a double-click renames', async () => {

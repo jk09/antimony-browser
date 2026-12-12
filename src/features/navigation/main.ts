@@ -78,7 +78,6 @@ export interface HistoryResolver {
 }
 
 let controls: PageControls | null = null
-let tabPage: ((id: number) => PageControls | null) | null = null
 let tabControls: TabControls | null = null
 let resolver: HistoryResolver | null = null
 
@@ -142,15 +141,6 @@ function emit(event: PageEvent) {
 /** The active tab's page controls; null until navigation is registered. */
 export function getPage(): PageControls | null {
   return controls
-}
-
-/**
- * Page controls bound to one tab, whether shown or not (the agent's run acts on the tab it was
- * typed on); null for a tab that is closed, or before navigation is registered. `setHidden` acts
- * on the shown page view, like getPage's.
- */
-export function getTabPage(id: number): PageControls | null {
-  return tabPage?.(id) ?? null
 }
 
 /** The tab controls; null until navigation is registered. */
@@ -257,8 +247,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const live = (tab: Tab | null): tab is Tab =>
     tab !== null && tab.hasPage && !tab.contents.isDestroyed()
 
-  const state = (): NavigationState => stateOf(active)
-  const stateOf = (tab: Tab | null): NavigationState => {
+  const state = (): NavigationState => {
+    const tab = active
     if (!live(tab)) return empty
     const history = tab.contents.navigationHistory
     return {
@@ -437,39 +427,33 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     return tab
   }
 
-  const on = (pick: () => Tab | null, action: (tab: Tab) => void) => () => {
-    const tab = pick()
-    if (live(tab)) action(tab)
+  const onActive = (action: (tab: Tab) => void) => () => {
+    if (live(active)) action(active)
   }
-  const back = (tab: Tab) => {
+
+  const goBack = onActive((tab) => {
     if (resolver?.back(tab.id)) return
     tab.pending = 'back_forward'
     tab.contents.navigationHistory.goBack()
-  }
-  const forward = (tab: Tab) => {
+  })
+  const goForward = onActive((tab) => {
     if (resolver?.forward(tab.id)) return
     tab.pending = 'back_forward'
     tab.contents.navigationHistory.goForward()
-  }
-  const goBack = on(() => active, back)
-  const goForward = on(() => active, forward)
+  })
 
-  /** Controls of the tab `pick` returns; `ensure` gives the tab a load goes to (null: none). */
-  const controlsOf = (pick: () => Tab | null, ensure: () => Tab | null): PageControls => ({
-    load: (input) => {
-      const tab = ensure()
-      return tab ? open(tab, input, 'assistant') : null
-    },
-    back: on(pick, back),
-    forward: on(pick, forward),
-    reload: on(pick, (tab) => {
+  const pageControls: PageControls = {
+    load: (input) => open(ensureActive(), input, 'assistant'),
+    back: goBack,
+    forward: goForward,
+    reload: onActive((tab) => {
       tab.pending = 'reload'
       tab.contents.reload()
     }),
-    stop: on(pick, (tab) => tab.contents.stop()),
-    state: () => stateOf(pick()),
+    stop: onActive((tab) => tab.contents.stop()),
+    state,
     waitForLoad(timeoutMs) {
-      const tab = pick()
+      const tab = active
       if (!live(tab) || !tab.contents.isLoading()) return Promise.resolve(null)
       const contents = tab.contents
       return new Promise((resolve) => {
@@ -499,18 +483,9 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       hidden = value
       attached?.view.setVisible(!hidden)
     },
-    contents: () => {
-      const tab = pick()
-      return live(tab) ? tab.contents : null
-    },
-  })
-  const pageControls = controlsOf(() => active, ensureActive)
-  controls = pageControls
-  tabPage = (id) => {
-    if (!tabs.has(id)) return null
-    const pick = () => tabs.get(id) ?? null
-    return controlsOf(pick, pick)
+    contents: () => (live(active) ? active.contents : null),
   }
+  controls = pageControls
 
   // Mouse back/forward buttons (Windows reports them as app commands).
   window.on('app-command', (_event, command: string) => {

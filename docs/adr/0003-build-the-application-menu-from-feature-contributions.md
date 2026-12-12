@@ -1,6 +1,6 @@
 # 0003. Build the application menu from feature contributions
 
-- Status: Accepted
+- Status: Proposed
 - Date: 2026-09-30
 - Features: navigation (first user), – (app shell)
 - Spec: amber-lantern-8qp2hb

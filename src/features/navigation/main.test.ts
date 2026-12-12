@@ -63,8 +63,7 @@ class FakeView {
 
 vi.mock('electron', () => ({ app: {}, WebContentsView: FakeView }))
 
-const { register, getPage, getTabPage, getTabs, onPageEvent, setHistoryResolver } =
-  await import('./main')
+const { register, getPage, getTabs, onPageEvent, setHistoryResolver } = await import('./main')
 const { channels } = await import('./ipc')
 
 function setup() {
@@ -443,32 +442,6 @@ describe('navigation main', () => {
     call(channels.reload)
     expect(page.webContents.navigationHistory.goBack).toHaveBeenCalled()
     expect(page.webContents.reload).toHaveBeenCalled()
-  })
-
-  it('exports page controls bound to one tab, shown or not, until it is closed', () => {
-    const { go, page } = setup()
-    go('example.com')
-    const tabs = getTabs()!
-    const bound = getTabPage(1)!
-    const other = tabs.create({ activate: true, url: 'example.org' })
-    // The first tab is no longer shown: its controls still act on it.
-    expect(bound.contents()).toBe(page.webContents)
-    expect(bound.load('example.net')).toBe('https://example.net/')
-    expect(page.webContents.loadURL).toHaveBeenLastCalledWith('https://example.net/', undefined)
-    expect(FakeView.all[1]!.webContents.loadURL).not.toHaveBeenCalledWith(
-      'https://example.net/',
-      undefined,
-    )
-    bound.reload()
-    expect(page.webContents.reload).toHaveBeenCalledOnce()
-    expect(FakeView.all[1]!.webContents.reload).not.toHaveBeenCalled()
-    expect(bound.state()).toMatchObject({ url: 'https://example.com/', title: 'Example' })
-    expect(tabs.active()).toBe(other)
-    tabs.close(1)
-    expect(getTabPage(1)).toBeNull()
-    // Controls taken before the close load nothing.
-    expect(bound.load('example.com')).toBeNull()
-    expect(bound.contents()).toBeNull()
   })
 
   it('exports page controls that only load web addresses', () => {

@@ -3,8 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it } from 'vitest'
 import { builtins, fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { HistoryEntry } from '../ipc'
-import { Prompt } from './Prompt'
-import { PromptHost } from './PromptHost'
+import { AssistantPanel } from './AssistantPanel'
 
 afterEach(cleanup)
 
@@ -14,10 +13,10 @@ async function openPrompt(
 ) {
   const fake = fakeApi(options)
   fake.api.prompt.history.mockResolvedValue(history as never)
-  // The prompt alone: in the popup (PromptHost) an entry that was handled closes it.
-  render(<Prompt />)
+  render(<AssistantPanel />)
   // Let the initial state, settings and skills load.
   await act(async () => {})
+  act(() => fake.emit.open())
   const box = screen.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement
   return { ...fake, box }
 }
@@ -28,22 +27,37 @@ const press = (box: HTMLTextAreaElement, key: string, extra: object = {}) =>
   fireEvent.keyDown(box, { key, ...extra })
 
 describe('Prompt', () => {
-  it('opens over the page with Ctrl/Cmd+L, focused; closes again with it or Escape', async () => {
+  it('is shown and focused at start; Ctrl/Cmd+L refocuses and selects; Escape keeps it', async () => {
     const fake = fakeApi()
-    render(<PromptHost />)
+    render(<AssistantPanel />)
     await act(async () => {})
-    expect(screen.queryByRole('textbox', { name: 'Prompt' })).toBeNull()
-    act(() => fake.emit.open())
     const box = screen.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement
     expect(document.activeElement).toBe(box)
-    expect(fake.api.prompt.coverPage).toHaveBeenCalledTimes(1)
+    type(box, 'example')
+    box.blur()
     act(() => fake.emit.open())
-    expect(screen.queryByRole('textbox', { name: 'Prompt' })).toBeNull()
-    expect(fake.api.prompt.uncoverPage).toHaveBeenCalledTimes(1)
-    act(() => fake.emit.open())
-    press(screen.getByRole('textbox', { name: 'Prompt' }) as HTMLTextAreaElement, 'Escape')
-    expect(screen.queryByRole('textbox', { name: 'Prompt' })).toBeNull()
-    expect(fake.api.prompt.uncoverPage).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(box)
+    expect(box.selectionEnd - box.selectionStart).toBe('example'.length)
+    press(box, 'Escape')
+    expect(screen.getByRole('textbox', { name: 'Prompt' })).toBe(box)
+  })
+
+  it('shows the page title and URL in the panel header', async () => {
+    const fake = fakeApi()
+    render(<AssistantPanel />)
+    expect(screen.getByTestId('page-info').textContent).toBe('New tab')
+    act(() =>
+      fake.emit.navigation({
+        url: 'https://example.com/',
+        title: 'Example Domain',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+      }),
+    )
+    const header = screen.getByTestId('page-info')
+    expect(header.textContent).toContain('Example Domain')
+    expect(header.textContent).toContain('https://example.com/')
   })
 
   it('navigates to URLs without asking the model', async () => {

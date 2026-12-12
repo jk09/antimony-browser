@@ -7,11 +7,7 @@ import type { MainContext } from '../../app/main/features'
 
 const userData = mkdtempSync(join(tmpdir(), 'antimony-agent-'))
 vi.mock('electron', () => ({ app: { getPath: () => userData, on: vi.fn() } }))
-vi.mock('../navigation/main', () => ({
-  getPage: () => null,
-  getTabPage: () => null,
-  getTabs: () => null,
-}))
+vi.mock('../navigation/main', () => ({ getPage: () => null }))
 
 // A fake Claude Code CLI (logged in unless FAKE_CLAUDE_LOGGED_IN=0); runs are logged here.
 const cliLog = join(userData, 'fake-claude.log')

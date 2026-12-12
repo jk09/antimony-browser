@@ -20,9 +20,6 @@ import type {
   StackPort,
 } from './tools'
 
-/** The items of the newest result page (where runs that read history or touch stacks go). */
-const resultItems = (state: AgentState) => state.results.at(-1)?.items ?? []
-
 /** What the scripted CLI's model saw at one step of a turn. */
 interface ModelRequest {
   model: ModelId
@@ -411,7 +408,7 @@ describe('cross-site navigation after reading a page', () => {
     expect(requests[0]!.tools.map((tool) => tool.name)).toContain('search_history')
     expect(history.search).toHaveBeenCalledWith('LLM', 'meaning', false)
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('https://notes.example/llm')
-    expect(resultItems(states.at(-1)!)).toContainEqual(
+    expect(states.at(-1)!.items).toContainEqual(
       expect.objectContaining({ tool: 'search_history', summary: 'Search history for "LLM"' }),
     )
     expect(agent.state().approval!.description).toBe('Open https://evil.example/')
@@ -464,7 +461,7 @@ describe('cross-site navigation after reading a page', () => {
       expect.any(AbortSignal),
     )
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('https://photos.example/lions')
-    expect(resultItems(states.at(-1)!)).toContainEqual(
+    expect(states.at(-1)!.items).toContainEqual(
       expect.objectContaining({
         tool: 'recall_history',
         summary: 'Recall history for your image 1',
@@ -627,7 +624,7 @@ describe('macros', () => {
     await agent.run(input('open a new window, then one at news.example'))
     expect(stacks.open).toHaveBeenCalledTimes(2)
     expect(browser.load).toHaveBeenCalledWith('news.example')
-    expect(resultItems(agent.state())).toContainEqual(
+    expect(agent.state().items).toContainEqual(
       expect.objectContaining({ summary: 'Open a new stack at news.example', status: 'ok' }),
     )
   })
@@ -737,7 +734,7 @@ describe('macros', () => {
     // Allow for this run covered the next close.
     expect(stacks.close).toHaveBeenCalledWith('old')
     expect(stacks.close).toHaveBeenCalledWith('docs')
-    expect(resultItems(agent.state())).toContainEqual(
+    expect(agent.state().items).toContainEqual(
       expect.objectContaining({ summary: 'Close stack @bing', status: 'denied' }),
     )
   })
@@ -843,7 +840,7 @@ describe('macros', () => {
     )
     await agent.run(input('move b to the top'))
     expect(stacks.move).toHaveBeenCalledWith('b', 1)
-    expect(resultItems(agent.state())).toContainEqual(
+    expect(agent.state().items).toContainEqual(
       expect.objectContaining({ summary: 'Move @b to position 1', status: 'ok' }),
     )
   })
@@ -933,7 +930,7 @@ describe('import_browsing_data', () => {
     await waitFor(() => without.agent.state().status === 'awaiting-approval')
     without.agent.approve('allow')
     await second
-    expect(resultItems(without.agent.state())).toContainEqual(
+    expect(without.agent.state().items).toContainEqual(
       expect.objectContaining({ tool: 'import_browsing_data', status: 'error' }),
     )
   })
@@ -947,17 +944,6 @@ describe('import_browsing_data', () => {
     expect(result).toEqual({ ok: true })
     expect(importer.run).toHaveBeenCalledWith('/tmp/e.csv', expect.any(AbortSignal))
     expect(deps.runCli).not.toHaveBeenCalled()
-  })
-
-  it('runs a replayed import into a result page: it changes stacks, not the page', async () => {
-    const opened = vi.fn()
-    const importer = { run: vi.fn(async () => 'Imported.') }
-    const { agent } = setup([], { importer, stacks: { ...emptyStacks(), openResult: opened } })
-    await agent.replay('/import-edge /tmp/e.csv', [
-      { tool: 'import_browsing_data', input: { path: '/tmp/e.csv' } },
-    ])
-    expect(opened).toHaveBeenCalledWith(1, '/import-edge /tmp/e.csv')
-    expect(agent.state().results).toMatchObject([{ id: 1, status: 'ready' }])
   })
 
   it('shows a failed import as the failing step', async () => {
@@ -1043,7 +1029,7 @@ describe('summarize_links', () => {
     expect(port.summarize).toHaveBeenCalledWith(expect.any(AbortSignal))
     expect(deps.runCli).not.toHaveBeenCalled()
     expect(states.some((state) => state.status === 'awaiting-approval')).toBe(false)
-    expect(resultItems(agent.state())).toEqual([
+    expect(agent.state().items).toEqual([
       { kind: 'user', text: '/link-summaries', attachments: [] },
       {
         kind: 'tool',
@@ -1265,199 +1251,3 @@ describe('Agent.run with the Claude Code CLI', () => {
     ])
   })
 })
-
-describe('result pages', () => {
-  const longAnswer =
-    'The paper concludes that the effect holds. Newer results from 2025 confirm it in larger samples.'
-
-  it('keeps a page-only run in place and shows its last line', async () => {
-    const opened = vi.fn()
-    const { agent } = setup(
-      [
-        async () => response([toolUse('t1', 'navigate', { url: 'example.com' })], 'tool_use'),
-        async () => response([{ type: 'text', text: 'Opened example.com.' }]),
-      ],
-      { stacks: { ...emptyStacks(), openResult: opened } },
-    )
-    await agent.run(input('open example.com'))
-    const state = agent.state()
-    expect(state.results).toEqual([])
-    expect(opened).not.toHaveBeenCalled()
-    expect(state.items.map((item) => item.kind)).toEqual(['user', 'tool', 'assistant'])
-    expect(state.activity).toMatchObject({
-      state: 'done',
-      text: 'Opened example.com.',
-      resultId: null,
-    })
-  })
-
-  it('moves a run with a longer answer to a background result page', async () => {
-    const opened = vi.fn()
-    const states: AgentState[] = []
-    const { agent, deps } = setup([async () => response([{ type: 'text', text: longAnswer }])], {
-      stacks: { ...emptyStacks(), openResult: opened },
-    })
-    deps.onState = (value) => states.push(structuredClone(value))
-    await agent.run(input('what does it conclude?'))
-    const state = agent.state()
-    expect(opened).toHaveBeenCalledWith(1, 'what does it conclude?')
-    expect(state.items).toEqual([])
-    expect(state.activity).toBeNull()
-    expect(state.results).toEqual([
-      {
-        id: 1,
-        title: 'what does it conclude?',
-        status: 'ready',
-        seen: false,
-        items: [
-          { kind: 'user', text: 'what does it conclude?', attachments: [] },
-          { kind: 'assistant', text: longAnswer },
-        ],
-      },
-    ])
-    // While it ran, the badge knew where it went.
-    expect(states.some((s) => s.activity?.state === 'running' && s.activity.resultId === 1)).toBe(
-      true,
-    )
-    agent.resultSeen(1)
-    expect(agent.state().results[0]!.seen).toBe(true)
-  })
-
-  it('moves a run that reaches beyond its tab, before the tool runs', async () => {
-    const opened = vi.fn()
-    const stacks: StackPort = { ...emptyStacks(), openResult: opened }
-    const { agent } = setup(
-      [
-        async () => response([toolUse('t1', 'list_stacks', {})], 'tool_use'),
-        async () => response([{ type: 'text', text: 'One stack.' }]),
-      ],
-      { stacks },
-    )
-    await agent.run(input('which stacks are open?'))
-    expect(opened).toHaveBeenCalledTimes(1)
-    expect(agent.state().results[0]!.items.map((item) => item.kind)).toEqual([
-      'user',
-      'tool',
-      'assistant',
-    ])
-  })
-
-  it('marks a failed result page with an error', async () => {
-    const { agent } = setup([
-      async () => response([{ type: 'text', text: longAnswer }]),
-      async () => {
-        throw new Error('no more replies')
-      },
-    ])
-    await agent.run(input('first'))
-    expect(agent.state().results[0]!.status).toBe('ready')
-    await agent.run({ ...input('and then?'), resultId: 1 })
-    expect(agent.state().results[0]!.status).toBe('error')
-  })
-
-  it('continues a result page’s conversation with a follow-up, resuming its CLI session', async () => {
-    const { agent, turns } = setup([
-      async () => response([{ type: 'text', text: longAnswer }]),
-      async () => response([{ type: 'text', text: 'Yes.' }]),
-      async () => response([{ type: 'text', text: 'Sure.' }]),
-    ])
-    await agent.run(input('first'))
-    await agent.run({ ...input('really?'), resultId: 1 })
-    const result = agent.state().results[0]!
-    expect(result.items.map((item) => item.kind)).toEqual([
-      'user',
-      'assistant',
-      'user',
-      'assistant',
-    ])
-    expect(turns[1]!.resume).toBe('session-1')
-    expect(agent.state().items).toEqual([])
-    // The in-place conversation starts afresh: its session went with the moved run.
-    await agent.run(input('next'))
-    expect(turns[2]!.resume).toBeNull()
-    await expect(agent.run({ ...input('x'), resultId: 9 })).rejects.toThrow('closed')
-  })
-
-  it('acts on the tab the run was typed on, and stops when that tab is closed', async () => {
-    const { browser: other } = fakeBrowser()
-    const { browser: typedOn } = fakeBrowser()
-    let active = 7
-    let open = true
-    const { agent, deps } = setup([
-      async () => response([toolUse('t1', 'navigate', { url: 'a.com' })], 'tool_use'),
-      async () => {
-        // The user switches to another stack meanwhile.
-        active = 8
-        return response([toolUse('t2', 'navigate', { url: 'b.com' })], 'tool_use')
-      },
-      async () => {
-        open = false
-        return response([toolUse('t3', 'navigate', { url: 'c.com' })], 'tool_use')
-      },
-      async () => response([{ type: 'text', text: 'unused' }]),
-    ])
-    deps.activeTab = () => active
-    deps.browser = (tabId) => (tabId === 7 ? (open ? typedOn : null) : other)
-    await agent.run(input('browse'))
-    expect(typedOn.load).toHaveBeenCalledWith('a.com')
-    expect(typedOn.load).toHaveBeenCalledWith('b.com')
-    expect(other.load).not.toHaveBeenCalled()
-    expect(agent.state().items.at(-1)).toEqual({
-      kind: 'error',
-      message: 'The page this request was typed on was closed.',
-    })
-    expect(agent.state().activity).toMatchObject({ state: 'error' })
-  })
-
-  it('names the stack an approval is about when another one is shown', async () => {
-    const stacks: StackPort = {
-      ...emptyStacks(),
-      stackOfTab: (tabId) => (tabId === 3 ? { name: 'news', current: false } : null),
-    }
-    const { agent, deps } = setup(
-      [
-        async () => response([toolUse('t1', 'click', { selector: '#go' })], 'tool_use'),
-        async () => response([{ type: 'text', text: 'Clicked.' }]),
-      ],
-      { pageAccess: true, elements: { '#go': { found: true, tag: 'button', x: 1, y: 1 } }, stacks },
-    )
-    deps.activeTab = () => 3
-    const page = deps.browser()!
-    page.load('a.com')
-    const running = agent.run(input('click go'))
-    await waitFor(() => agent.state().status === 'awaiting-approval')
-    expect(agent.state().approval).toMatchObject({ where: '@news' })
-    agent.approve('allow')
-    await running
-  })
-
-  it('stops the run and forgets the result when its page is closed', async () => {
-    const { agent, requests } = setup([
-      async () => response([{ type: 'text', text: longAnswer }]),
-      (_request, signal) =>
-        new Promise((_resolve, reject) =>
-          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
-        ),
-    ])
-    await agent.run(input('first'))
-    const running = agent.run({ ...input('more'), resultId: 1 })
-    await waitFor(() => requests.length === 2)
-    agent.closeResult(1)
-    await running
-    expect(agent.state().status).toBe('idle')
-    expect(agent.state().results).toEqual([])
-  })
-})
-
-/** A stack port with no stacks, for tests that only need its result-page hooks. */
-function emptyStacks(): StackPort {
-  return {
-    open: vi.fn(),
-    list: () => [],
-    rename: () => null,
-    move: () => false,
-    switch: () => false,
-    close: () => false,
-    closePage: () => false,
-  }
-}
