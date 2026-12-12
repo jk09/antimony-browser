@@ -1,6 +1,6 @@
 # 0014. Let the assistant recall history by an attached image
 
-- Status: Accepted
+- Status: Proposed
 - Date: 2026-10-06
 - Features: agent, history
 - Spec: amber-orbit-q7t3vn

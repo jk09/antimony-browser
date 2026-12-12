@@ -10,7 +10,6 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 
 ## Invariants
 - Only `http:` / `https:` URLs are loaded; bare hosts get `https://`, `localhost` and IPs `http://` – `shared/to-url.test.ts`
-- `getTabPage(id)` controls that tab whether shown or not, and is null once it is closed – `main.test.ts › exports page controls bound to one tab…`
 - `navigation:go` and `getPage().load` validate with `toUrl` in main – `main.test.ts › rejects invalid arguments…`, `› exports page controls that only load web addresses`
 - The page can't navigate itself to non-http(s) URLs – `main.test.ts › blocks page navigations to non-web URLs`
 - New-window requests (`target="_blank"`, `window.open`, Ctrl/middle-click) never create a window; http(s) ones open a tab with the same web preferences – `main.test.ts › opens new-window links in a new tab…`, `e2e/navigation.spec.ts`
@@ -30,7 +29,7 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 
 ## Security surface
 - IPC: `navigation:go` lets the chrome UI load any http(s) URL in the page view; `set-insets` only sizes it.
-- Main: `getPage()` gives other features' main code the active tab's `WebContents` (used by the agent, ADR 0004, history, ADR 0006, and menu), `getTabPage(id)` the same controls for a given tab, or null once it is closed (the agent's run stays on the tab it started on); `getTabs()` lets stacks create, prepare, switch, focus, load, mute and close tabs (ADR 0008, 0011); `onPageEvent()` tells them where the tabs go.
+- Main: `getPage()` gives other features' main code the active tab's `WebContents` (used by the agent, ADR 0004, history, ADR 0006, and menu); `getTabs()` lets stacks create, prepare, switch, focus, load, mute and close tabs (ADR 0008, 0011); `onPageEvent()` tells them where the tabs go.
 - Web content: sandboxed page views on the browsing session, no preload. `window.open` / `target="_blank"` to an http(s) URL opens a new tab without an opener, with or without a user gesture (also from cross-origin iframes); no window is ever created.
 
 ## Feature flags
@@ -38,4 +37,4 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 |---|---|---|---|
 | – | | | |
 
-Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, quiet-lens-c4n9tw · ADRs: 0003, 0004, 0006, 0008, 0011
+Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz · ADRs: 0003, 0004, 0006, 0008, 0011

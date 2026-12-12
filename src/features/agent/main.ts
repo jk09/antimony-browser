@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
-import { getPage, getTabPage, getTabs } from '../navigation/main'
+import { getPage } from '../navigation/main'
 import { channels } from './ipc'
 import { Agent, type Step } from './main/agent'
 import { pageBrowser } from './main/browser'
@@ -25,7 +25,7 @@ import {
   type StackPort,
 } from './main/tools'
 import { defaultSettings, parseSettings, parseUpdate } from './main/settings'
-import { isResultId, parseDecision, parseRunInput } from './main/validate'
+import { parseDecision, parseRunInput } from './main/validate'
 
 export type { Step } from './main/agent'
 export type {
@@ -76,11 +76,6 @@ export interface Completion {
 export function complete(request: CompletionRequest): Promise<Completion> {
   if (!completer) return Promise.reject(new Error('The assistant is not available.'))
   return completer(request)
-}
-
-/** A result page's stack was closed (stacks): its run stops and its conversation goes. */
-export function closeResult(id: number): void {
-  agent?.closeResult(id)
 }
 
 /** Lets the assistant search browsing history (search_history); called by the history feature. */
@@ -164,12 +159,10 @@ export function register({ ipc, fileMenu }: MainContext): void {
 
   const current = new Agent({
     runCli: (turn) => runCliTurn(cli(), turn),
-    // A run acts on the tab it was typed on, also once another stack is shown.
-    browser: (tabId) => {
-      const page = tabId === null || tabId === undefined ? getPage() : getTabPage(tabId)
+    browser: () => {
+      const page = getPage()
       return page ? pageBrowser(page) : null
     },
-    activeTab: () => getTabs()?.active() ?? null,
     history: () => historySearch,
     macros: () => macroStore,
     stacks: () => stackPort,
@@ -184,12 +177,6 @@ export function register({ ipc, fileMenu }: MainContext): void {
   ipc.handle(channels.run, (value) => {
     const input = parseRunInput(value)
     if (current.state().status !== 'idle') throw new Error('Stop the current run first')
-    if (
-      input.resultId !== undefined &&
-      !current.state().results.some((r) => r.id === input.resultId)
-    ) {
-      throw new Error('That result page was closed')
-    }
     void current.run(input)
   })
   ipc.handle(channels.stop, () => current.stop())
@@ -205,10 +192,6 @@ export function register({ ipc, fileMenu }: MainContext): void {
   })
   ipc.handle(channels.checkCli, () => checkCli(cli(), store.get().model))
   ipc.handle(channels.debugLog, () => current.debugLog())
-  ipc.handle(channels.resultSeen, (value) => {
-    if (!isResultId(value)) throw new TypeError(`${channels.resultSeen} expects a result id`)
-    current.resultSeen(value)
-  })
   ipc.handle(channels.toggleDebug, () => ipc.send(channels.debugToggled, null))
 
   fileMenu.push({

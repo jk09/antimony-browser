@@ -1,6 +1,6 @@
 # 0002. Organise code as feature slices across processes
 
-- Status: Accepted
+- Status: Proposed
 - Date: 2026-09-30
 - Features: – (whole app)
 - Spec: –

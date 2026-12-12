@@ -2,9 +2,14 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { newProfile } from './profile'
-import { badgeText, clickMenu, openPrompt, pageUrls, showPanel } from './ui'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -27,6 +32,16 @@ test.beforeAll(async () => {
 
 test.afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
+/** URLs of every WebContents except the chrome UI's. */
+const pageUrls = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow, webContents }) => {
+    const chromeUi = BrowserWindow.getAllWindows()[0]!.webContents
+    return webContents
+      .getAllWebContents()
+      .filter((contents) => contents !== chromeUi)
+      .map((contents) => contents.getURL())
+  })
+
 // No Claude Code CLI: these tests never reach a model.
 const env = { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') }
 
@@ -37,19 +52,30 @@ const launch = () =>
     env,
   })
 
+/** Clicks File → Prompt… until the prompt shows (the UI subscribes after it loads). */
+async function openLocation(app: ElectronApplication, window: Page) {
+  const location = window.getByRole('textbox', { name: 'Prompt' })
+  await expect(async () => {
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await expect(location).toBeFocused({ timeout: 1000 })
+  }).toPass()
+  return location
+}
+
 test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
-    // The prompt is a popup, opened on demand.
-    await expect(window.getByRole('textbox', { name: 'Prompt' })).toHaveCount(0)
+    await expect(window.getByRole('textbox', { name: 'Prompt' })).toBeVisible()
 
-    const location = await openPrompt(app, window)
+    const location = await openLocation(app, window)
     await location.fill(`${origin}/hello`)
     await location.press('Enter')
 
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
-    // The popup closes; like an address bar: the page gets the keyboard after Enter.
+    await expect(location).toHaveValue('')
+    await expect(location).toBeVisible()
+    // Like an address bar: the page gets the keyboard after Enter.
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) => {
@@ -59,12 +85,13 @@ test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () 
       )
       .toBe(true)
 
-    await expect(location).toHaveCount(0)
-
-    // Opened again, it is empty; Ctrl+L again (or Escape) closes it.
-    await expect(await openPrompt(app, window)).toHaveValue('')
-    await clickMenu(app, 'prompt')
-    await expect(location).toHaveCount(0)
+    // Ctrl+B hides the panel (it has no close button); Ctrl+L brings it back.
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-toggle')!.click(),
+    )
+    await expect(location).toBeHidden()
+    await openLocation(app, window)
+    await expect(location).toBeVisible()
   } finally {
     await app.close()
   }
@@ -74,19 +101,19 @@ test('text that is not a web address goes to the assistant, which needs the Clau
   const app = await launch()
   try {
     const window = await app.firstWindow()
-    const location = await openPrompt(app, window)
+    const location = await openLocation(app, window)
     await location.fill('file:///etc/passwd')
     await location.press('Enter')
 
-    // The run stays in place: the popup closes and the corner badge says how it ended.
-    await expect(location).toHaveCount(0)
-    await expect.poll(() => badgeText(app)).toContain('Claude Code CLI not found')
+    await expect(window.getByRole('region', { name: 'Conversation' })).toContainText(
+      'Claude Code CLI not found',
+    )
+    await expect(location).toBeVisible()
     // No tab is created until a page is loaded.
     expect(await pageUrls(app)).toEqual([])
 
-    // Escape closes the popup.
-    await (await openPrompt(app, window)).press('Escape')
-    await expect(location).toHaveCount(0)
+    await location.press('Escape')
+    await expect(location).toBeVisible()
   } finally {
     await app.close()
   }
@@ -96,7 +123,7 @@ test('links that open a new window open a new tab and stack', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
-    const location = await openPrompt(app, window)
+    const location = await openLocation(app, window)
     await location.fill(`${origin}/links`)
     await location.press('Enter')
     await expect.poll(() => pageUrls(app)).toEqual([`${origin}/links`])
@@ -112,7 +139,6 @@ test('links that open a new window open a new tab and stack', async () => {
       .poll(async () => (await pageUrls(app)).sort())
       .toEqual([`${origin}/hello`, `${origin}/links`])
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
-    await showPanel(app, window)
     await expect(window.getByRole('button', { name: /@test-page/ })).toBeVisible()
   } finally {
     await app.close()

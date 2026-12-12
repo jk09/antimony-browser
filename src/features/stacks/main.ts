@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
-import { closeResult, provideStacks, type StackInfo } from '../agent/main'
+import { provideStacks, type StackInfo } from '../agent/main'
 import { onHistoryCleared } from '../history/main'
 import { getTabs, onPageEvent, setHistoryResolver, type PageEvent } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
@@ -129,7 +129,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         name: stack.name ?? '',
         rows: rows(stack),
         activeId: stack.activeId,
-        ...(stack.result !== undefined && { result: stack.result }),
       },
       stacks: inOrder().map((s) => ({
         id: s.id,
@@ -137,7 +136,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         rootTitle: rootTitle(s),
         pages: nodeCount(s),
         audio: audioOf(s),
-        ...(s.result !== undefined && { result: s.result }),
       })),
       recent: byRecentUse().map((s) => s.id),
     }
@@ -151,16 +149,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     }, PUBLISH_DELAY_MS)
   }
   const changed = () => {
-    // Result pages live for the session: never stored, and never restored as the current stack.
-    const kept = [...stacks.values()].filter((stack) => stack.result === undefined)
-    const stored =
-      current()?.result === undefined
-        ? currentId
-        : (byRecentUse().find((s) => s.result === undefined)?.id ?? null)
     store.set({
       version: STACKS_FILE_VERSION,
-      current: stored,
-      stacks: kept,
+      current: currentId,
+      stacks: [...stacks.values()],
       home,
     })
     publish()
@@ -186,7 +178,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       tabs.close(tabId)
     }
     if (currentId === stack.id) currentId = null
-    if (stack.result !== undefined) closeResult(stack.result)
   }
 
   const addStack = (): Stack => {
@@ -229,8 +220,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   /** Loads a node in its stack's tab (created, and shown if current, when it isn't live). */
   const goToNode = (stack: Stack, nodeId: number) => {
     const node = stack.nodes[nodeId]
-    // A result page has nothing to load.
-    if (!node || stack.result !== undefined) return
+    if (!node) return
     targets.set(stack.id, nodeId)
     const tabId = tabOfStack.get(stack.id)
     if (tabId === undefined) {
@@ -259,13 +249,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
 
   const switchTo = (stack: Stack) => {
     makeCurrent(stack)
-    // A result page has no tab: the page area shows the chrome UI's result view instead.
-    if (stack.result !== undefined) {
-      tabs.activate(null)
-      window.webContents.focus()
-      changed()
-      return
-    }
     const tabId = tabOfStack.get(stack.id)
     if (tabId !== undefined) tabs.activate(tabId)
     else if (stack.activeId !== null) goToNode(stack, stack.activeId)
@@ -471,30 +454,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   /**
-   * A result page for the assistant's result `resultId`: a stack named after the request, on top
-   * of the order, not made current, with one page titled with the request and no tab.
-   */
-  const openResult = (resultId: number, title: string) => {
-    const stack = addStack()
-    const now = Date.now()
-    stack.result = resultId
-    stack.nodes[1] = {
-      id: 1,
-      url: '',
-      title,
-      parentId: null,
-      children: [],
-      lastVisitedAt: now,
-    }
-    stack.rootId = 1
-    stack.activeId = 1
-    stack.nextNodeId = 2
-    const words = title.split(/\s+/).slice(0, 5).join(' ')
-    stack.name = uniqueName(slug(words) || 'result', takenNames(stack))
-    changed()
-  }
-
-  /**
    * Starts a new stack in a new tab, or fills the empty current stack: at the home page (its root,
    * the stack named after the next page), else empty at the prompt.
    */
@@ -552,11 +511,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   // close_page act like the switcher's rows and × and the tree's ×.
   provideStacks({
     open: openNewStack,
-    openResult,
-    stackOfTab: (tabId) => {
-      const stack = stacks.get(stackOfTab.get(tabId) ?? '')
-      return stack ? { name: stack.name ?? '', current: stack.id === currentId } : null
-    },
     list: (): StackInfo[] =>
       inOrder().map((stack) => ({
         name: stack.name ?? '',
@@ -774,10 +728,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       throw new TypeError(
         `${channels.openPage} expects { stackId, nodeId } of an open stack's page`,
       )
-    }
-    if (stack.result !== undefined) {
-      switchTo(stack)
-      return
     }
     if (stack.id !== currentId) {
       makeCurrent(stack)

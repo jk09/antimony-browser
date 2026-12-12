@@ -1,15 +1,8 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
-import {
-  _electron as electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { newProfile } from './profile'
-import { badgeText, clickMenu, openPrompt } from './ui'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -52,34 +45,35 @@ const launch = () =>
     },
   })
 
-/** Enters text in the prompt popup (it closes after an entry that has nothing more to say). */
-async function enter(app: ElectronApplication, window: Page, text: string) {
-  const prompt = await openPrompt(app, window)
-  await prompt.fill(text)
-  await prompt.press('Enter')
+async function prompt(app: ElectronApplication) {
+  const window = await app.firstWindow()
+  const location = window.getByRole('textbox', { name: 'Prompt' })
+  await expect(async () => {
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await expect(location).toBeFocused({ timeout: 1000 })
+  }).toPass()
+  return { window, location }
 }
 
-test('/link-summaries lists the linked pages with summaries on a result page', async () => {
+test('/link-summaries lists the linked pages with summaries in the conversation', async () => {
   const app = await launch()
   try {
-    const window = await app.firstWindow()
+    const { window, location } = await prompt(app)
     const url = `${origin}/article`
-    await enter(app, window, url)
+    await location.fill(url)
+    await location.press('Enter')
     await expect.poll(() => app.windows().find((page) => page.url() === url)).toBeTruthy()
     const page = app.windows().find((candidate) => candidate.url() === url)!
     await page.waitForLoadState('load')
     const before = await page.evaluate(() => document.documentElement.outerHTML)
 
-    await enter(app, window, '/page-access on')
-    await enter(app, window, '/link-summaries')
+    await location.fill('/page-access on')
+    await location.press('Enter')
+    await location.fill('/link-summaries')
+    await location.press('Enter')
 
-    // A list to read: it goes to a background result page, and the badge says when it is ready.
-    await expect
-      .poll(() => badgeText(app), { timeout: 20_000 })
-      .toMatch(/Result ready: “\/link-summaries”/)
-    await clickMenu(app, 'prompt-show-result')
-    const conversation = window.getByRole('region', { name: 'Result' })
-    await expect(conversation).toContainText('Linked pages')
+    const conversation = window.getByRole('region', { name: 'Conversation' })
+    await expect(conversation).toContainText('Linked pages', { timeout: 20_000 })
     await expect(conversation).toContainText('Fake summary of Checkpoints.')
     await expect(conversation).toContainText('Fake summary of Recovery.')
     await expect(conversation).toContainText('No summary')

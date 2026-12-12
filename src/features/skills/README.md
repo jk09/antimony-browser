@@ -1,12 +1,12 @@
 # skills
 
-Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed on a background result page) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`, whose run goes to a result page as it changes stacks; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
+Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
 
 ## Entry points
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
 - UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page over the page area (the page view is hidden meanwhile): a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; skills carry a “macro” tag as they replay without the model) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
 - Main: `register` in `main.ts` – macro store, `provideMacros` (the agent's `save_macro`, `list_macros`, `delete_macro`), argument binding, replay through the agent
-- Shared: `shared/params.ts` (names, `{{params}}`, binding arguments), `shared/builtins.ts`
+- Shared: `shared/params.ts` (names, `{{params}}`, argument parsing, `argumentHint` for the prompt's faint hint), `shared/builtins.ts`
 
 ## Invariants
 - Macros are created and changed only through the assistant's tools – `main.test.ts › lists the built-in skills and offers no way to save from the UI`
@@ -20,7 +20,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 
 ## Dependencies
 - Features: agent (`replay`, `checkStep`, `provideMacros` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list)
-- App: `createJsonStore` (`src/app/main/json-store.ts`), `src/shared/macro-args.ts` (the argument syntax: `parseArgs`, `paramLabel`, and `argumentHint` for the prompt's faint hint)
+- App: `createJsonStore` (`src/app/main/json-store.ts`)
 - Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps }] }`)
 
 ## Security surface
@@ -33,4 +33,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, quiet-lens-c4n9tw · ADRs: 0004, 0013, 0017, 0018, 0023
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb · ADRs: 0004, 0013, 0017, 0018

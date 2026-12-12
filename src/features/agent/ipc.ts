@@ -9,8 +9,6 @@ export const channels = {
   checkCli: 'agent:check-cli',
   debugLog: 'agent:debug-log',
   toggleDebug: 'agent:toggle-debug',
-  // A result page was shown: it loses its ready mark.
-  resultSeen: 'agent:result-seen',
   // main → UI
   stateChanged: 'agent:state-changed',
   settingsChanged: 'agent:settings-changed',
@@ -92,8 +90,6 @@ export type Attachment =
 export interface RunInput {
   text: string
   attachments: Attachment[]
-  /** A follow-up typed on this result page: continues its conversation there. */
-  resultId?: number
 }
 
 export type Decision = 'allow' | 'allow-run' | 'deny'
@@ -127,43 +123,11 @@ export type ConversationItem =
 
 export type RunStatus = 'idle' | 'running' | 'awaiting-approval'
 
-/** A request that produced something to read, shown in a background result page (a stack). */
-export interface AgentResult {
-  id: number
-  /** The request that started it. */
-  title: string
-  /** running while its run is active; then ready, or error when the run failed. */
-  status: 'running' | 'ready' | 'error'
-  /** The user has shown its page since it became ready (or failed). */
-  seen: boolean
-  items: ConversationItem[]
-}
-
-/** What the corner badge says about the active or the last run. */
-export interface AgentActivity {
-  /** running: the step being done; done / error: the last line of a run that stayed on the page. */
-  state: 'running' | 'done' | 'error'
-  text: string
-  /** The request, for a run that moved to a result page. */
-  request: string
-  /** The result page the run moved to, or null while it acts on the page. */
-  resultId: number | null
-  /** Distinguishes one run's last line from the next (the badge shows it for a few seconds). */
-  runId: number
-}
-
 export interface AgentState {
   status: RunStatus
-  /** The conversation of requests that stayed on their page (in-place runs). */
   items: ConversationItem[]
-  /**
-   * Set while status is 'awaiting-approval'. `where`: the stack the run acts on when that isn't
-   * the one shown (`@name`), else null.
-   */
-  approval: { description: string; where: string | null } | null
-  activity: AgentActivity | null
-  /** The result pages of this session, oldest first. */
-  results: AgentResult[]
+  /** Set while status is 'awaiting-approval'. */
+  approval: { description: string } | null
 }
 
 export interface AgentSettings {
@@ -216,6 +180,4 @@ export interface AgentApi {
   /** Shows or hides the debug panel (same as the menu item). */
   toggleDebug(): Promise<void>
   onDebugToggled(listener: () => void): () => void
-  /** A result page was shown to the user: it is no longer marked ready. */
-  resultSeen(id: number): Promise<void>
 }
