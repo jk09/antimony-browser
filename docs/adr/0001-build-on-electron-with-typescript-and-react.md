@@ -1,6 +1,6 @@
 # 0001. Build on Electron with TypeScript and React
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-09-30
 - Features: – (whole app)
 - Spec: –
