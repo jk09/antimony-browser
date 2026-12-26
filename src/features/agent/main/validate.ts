@@ -50,3 +50,11 @@ export function parseDecision(value: unknown): Decision {
   if (value === 'allow' || value === 'allow-run' || value === 'deny') return value
   throw new TypeError('decision must be allow, allow-run or deny')
 }
+
+/** The name after /help; '' for the overview. */
+export function parseHelpName(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 100) {
+    throw new TypeError('help name must be a string of at most 100 characters')
+  }
+  return value
+}

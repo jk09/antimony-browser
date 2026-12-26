@@ -1117,6 +1117,21 @@ textarea {
   font-size: 12px;
 }
 
+.turn.help pre {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.turn.help span {
+  display: block;
+}
+
+.turn + .turn.help {
+  margin-top: 10px;
+}
+
 .turn.links {
   white-space: normal;
 }

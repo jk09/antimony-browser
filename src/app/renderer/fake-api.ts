@@ -113,6 +113,8 @@ export function fakeApi(
       settings: vi.fn(async () => currentSettings),
       updateSettings: vi.fn(async (update) => ({ ...currentSettings, ...update })),
       onSettingsChanged: settings.subscribe,
+      help: vi.fn(async (_name: string) => {}),
+      toolNames: vi.fn(async () => ['navigate', 'reload', 'search_history']),
       checkCli: vi.fn(async () => options.cliCheck ?? workingCli),
       debugLog: vi.fn(async () => []),
       onDebugEvent: (listener: (event: DebugEvent, label: string) => void) =>

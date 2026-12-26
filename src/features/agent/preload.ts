@@ -28,6 +28,8 @@ export const agentBridge: AgentApi = {
   updateSettings: (update) => ipcRenderer.invoke(channels.updateSettings, update),
   onSettingsChanged: subscribe<AgentSettings>(channels.settingsChanged),
   checkCli: () => ipcRenderer.invoke(channels.checkCli),
+  help: (name) => ipcRenderer.invoke(channels.help, name),
+  toolNames: () => ipcRenderer.invoke(channels.toolNames),
   debugLog: () => ipcRenderer.invoke(channels.debugLog),
   onDebugEvent: (listener) =>
     subscribe<{ event: DebugEvent; label: string }>(channels.debugLogChanged)(({ event, label }) =>

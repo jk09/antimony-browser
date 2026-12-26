@@ -1,6 +1,7 @@
 import type { PageControls } from '../../navigation/main'
 import { scriptSource } from '../shared/page-scripts'
-import { ToolError, type BrowserPort, type PageKey } from './tools'
+import type { PageKey } from '../shared/tool-specs'
+import { ToolError, type BrowserPort } from './tools'
 
 /** Isolated world for the agent's page scripts: the page's own scripts can't see or alter them. */
 const WORLD_ID = 1001

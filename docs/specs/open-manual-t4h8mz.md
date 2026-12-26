@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Every assistant tool is declared once with structured metadata (summary, description, arguments, returns, examples) that generates the model's tool definition, the argument validation and a `--help`-style listing, shown by `/help`, `/help <name>` and a `help` tool |
 | **Spec ID** | open-manual-t4h8mz |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-10-02 19:55 +00:00 |
-| **Last updated** | 2026-12-26 20:33 +00:00 |
+| **Last updated** | 2026-12-26 20:50 +00:00 |
 | **Affected features** | agent, prompt, skills |
 | **Target release** | 0.1.0 |
 | **Related links** | [violet-harbinger-p7w3kd](./violet-harbinger-p7w3kd.md) (assistant), [spoken-macro-m4q7zt](./spoken-macro-m4q7zt.md) (macros), [linked-digest-r5m2kw](./linked-digest-r5m2kw.md) (skill-only tools), ADR 0004, ADR 0012, ADR 0013, ADR 0015 |
@@ -116,17 +116,17 @@
 
 ## 11. Acceptance Criteria
 
-- [ ] Every tool the model gets comes from a `ToolSpec`, and every argument has a description – `tool-spec.test.ts`.
-- [ ] For the 27 existing tools, names, order, kinds, `replayable`, descriptions and schemas (argument descriptions aside) equal those before the change – `tool-spec.test.ts` against a recorded copy.
-- [ ] Every example in a spec passes `validateInput` – `tool-spec.test.ts`.
-- [ ] Existing tests in `tools.test.ts`, `agent.test.ts` and `mcp-server.test.ts` pass, changed only where they list the offered tools.
-- [ ] `/help` lists all tools except skill-only ones, all commands, built-in skills and macros, and marks groups whose access is off – `help.test.ts`.
-- [ ] `/help <name>` shows arguments and examples for a tool, and usage for a command, skill and macro; `reload` shows both; unknown names suggest close ones – `help.test.ts`.
-- [ ] `/help` makes no CLI call and later requests don't contain its text – `agent.test.ts`, `e2e/prompt.spec.ts`.
-- [ ] The `help` tool runs without a page, access or approval and shows the same text as `/help` – `agent.test.ts`.
-- [ ] `agent:help` refuses anything but a short string – `main.test.ts`.
-- [ ] A stored macro named `help` loads as `help-macro` and the others stay – `skills/main.test.ts`.
-- [ ] agent, prompt and skills READMEs and `docs/features.md` are updated.
+- [x] Every tool the model gets comes from a `ToolSpec`, and every argument has a description – `tool-spec.test.ts`.
+- [x] For the 27 existing tools, names, order, kinds, `replayable`, descriptions and schemas (argument descriptions aside) equal those before the change – `tool-spec.test.ts` against a recorded copy.
+- [x] Every example in a spec passes `validateInput` – `tool-spec.test.ts`.
+- [x] Existing tests in `tools.test.ts`, `agent.test.ts` and `mcp-server.test.ts` pass, changed only where they list the offered tools.
+- [x] `/help` lists all tools except skill-only ones, all commands, built-in skills and macros, and marks groups whose access is off – `help.test.ts`.
+- [x] `/help <name>` shows arguments and examples for a tool, and usage for a command, skill and macro; `reload` shows both; unknown names suggest close ones – `help.test.ts`.
+- [x] `/help` makes no CLI call and later requests don't contain its text – `agent.test.ts`, `e2e/prompt.spec.ts`.
+- [x] The `help` tool runs without a page, access or approval and shows the same text as `/help` – `agent.test.ts`.
+- [x] `agent:help` refuses anything but a short string – `main.test.ts`.
+- [x] A stored macro named `help` loads as `help-macro` and the others stay – `skills/main.test.ts`.
+- [x] agent, prompt and skills READMEs and `docs/features.md` are updated.
 
 ## 12. Testing / Verification
 
@@ -140,3 +140,11 @@
 - Follow-up work: full tool definitions in the debugger; `docs/tools.md` generated from the specs.
 
 ## 14. Changes during implementation
+
+- `ToolSpec` has an optional `approval` text (when the user is asked), because the approval rules for closing, importing, macros and leaving a site depend on the run and live in `Agent.callTool`.
+- The 27 definitions were compared once with those before the change: equal apart from the added argument descriptions. The committed test is a snapshot of what the model reads, so later wording changes show up in review instead of failing against an old copy.
+- "Examples pass `validateInput`" is tested in `tools.test.ts`, because shared code may not import main code.
+- An unknown name from the model is returned to it as an error with the close names, and isn't shown to the user.
+- In the overview, access that is off is noted on the heading when it holds for the whole group, else on the tool (`list_stacks` needs history access, the other stack tools don't).
+- A new help block is shown from its first line instead of its end, because it is longer than the panel.
+- Loading keeps a macro under `<name>-macro` for any name that became reserved, not only `help`.

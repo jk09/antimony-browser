@@ -24,10 +24,13 @@ import {
   type MacroPort,
   type StackPort,
 } from './main/tools'
+import type { HelpTopics } from './shared/help'
+import { toolSpecs } from './shared/tool-specs'
 import { defaultSettings, parseSettings, parseUpdate } from './main/settings'
-import { parseDecision, parseRunInput } from './main/validate'
+import { parseDecision, parseHelpName, parseRunInput } from './main/validate'
 
 export type { Step } from './main/agent'
+export type { HelpTopics } from './shared/help'
 export type {
   AttachedImage,
   HistoryHit,
@@ -50,6 +53,7 @@ let macroStore: MacroPort | null = null
 let stackPort: StackPort | null = null
 let importer: ImportPort | null = null
 let linkSummaries: LinkSummaryPort | null = null
+let helpTopics: () => HelpTopics = () => ({ commands: [], skills: [] })
 let completer: ((request: CompletionRequest) => Promise<Completion>) | null = null
 
 /** A single model request without tools or conversation (history summaries and search). */
@@ -107,6 +111,11 @@ export function provideImporter(port: ImportPort): void {
 /** Lets the /link-summaries skill summarise linked pages (summarize_links); called by link-summaries. */
 export function provideLinkSummaries(port: LinkSummaryPort): void {
   linkSummaries = port
+}
+
+/** The commands and skills /help and the help tool list; called by the skills feature. */
+export function provideHelpTopics(topics: () => HelpTopics): void {
+  helpTopics = topics
 }
 
 /** True for tools a skill may replay (navigation and page actions, not read-only tools). */
@@ -168,6 +177,7 @@ export function register({ ipc, fileMenu }: MainContext): void {
     stacks: () => stackPort,
     importer: () => importer,
     links: () => linkSummaries,
+    helpTopics: () => helpTopics(),
     settings: () => store.get(),
     onState: (state) => ipc.send(channels.stateChanged, state),
     onDebug: (event, label) => ipc.send(channels.debugLogChanged, { event, label }),
@@ -191,6 +201,10 @@ export function register({ ipc, fileMenu }: MainContext): void {
     return updated
   })
   ipc.handle(channels.checkCli, () => checkCli(cli(), store.get().model))
+  ipc.handle(channels.help, (value) => current.showHelp(parseHelpName(value)))
+  ipc.handle(channels.toolNames, () =>
+    toolSpecs.filter((tool) => !tool.skillOnly).map((tool) => tool.name),
+  )
   ipc.handle(channels.debugLog, () => current.debugLog())
   ipc.handle(channels.toggleDebug, () => ipc.send(channels.debugToggled, null))
 

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
-import { checkStep, provideMacros, replay } from '../agent/main'
+import { checkStep, provideHelpTopics, provideMacros, replay } from '../agent/main'
 import { promptCommands } from '../prompt/ipc'
 import { channels, type Skill, type SkillParam, type SkillStep } from './ipc'
 import { builtinSkills } from './shared/builtins'
@@ -60,12 +60,17 @@ function parseParam(value: unknown): SkillParam {
  * (macros stored by earlier versions) the parameters come from the steps, without hints.
  */
 export function parseMacro(value: unknown): MacroDefinition {
+  const macro = parseDefinition(value)
+  if (reserved.has(macro.name)) throw new TypeError(`/${macro.name} is a built-in command`)
+  return macro
+}
+
+function parseDefinition(value: unknown): MacroDefinition {
   if (!isRecord(value)) throw new TypeError('expected { name, description, params, steps }')
   const { name, description, steps } = value
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) {
     throw new TypeError('name: lowercase letters, digits and -, starting with a letter, up to 32')
   }
-  if (reserved.has(name)) throw new TypeError(`/${name} is a built-in command`)
   if (typeof description !== 'string' || description.length > 200) {
     throw new TypeError('description: up to 200 characters')
   }
@@ -99,9 +104,25 @@ interface StoredSkills {
   skills: MacroDefinition[]
 }
 
+/**
+ * A macro saved before its name became a built-in command (`help`) keeps working as `help-macro`;
+ * refusing it would drop the whole file.
+ */
+function freeNames(macros: MacroDefinition[]): MacroDefinition[] {
+  const taken = new Set([...reserved, ...macros.map((macro) => macro.name)])
+  return macros.map((macro) => {
+    if (!reserved.has(macro.name)) return macro
+    const base = `${macro.name.slice(0, 23)}-macro`
+    let name = base
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`
+    taken.add(name)
+    return { ...macro, name }
+  })
+}
+
 function parseStore(raw: unknown): StoredSkills {
   if (!isRecord(raw) || !Array.isArray(raw['skills'])) throw new TypeError('expected { skills }')
-  return { skills: raw['skills'].map(parseMacro) }
+  return { skills: freeNames(raw['skills'].map(parseDefinition)) }
 }
 
 export function register({ ipc }: MainContext): void {
@@ -142,6 +163,9 @@ export function register({ ipc }: MainContext): void {
     },
     delete: remove,
   })
+
+  // /help and the help tool list the commands, built-in skills and macros next to the tools.
+  provideHelpTopics(() => ({ commands: promptCommands, skills: list() }))
 
   ipc.handle(channels.list, () => list())
   ipc.handle(channels.delete, (name) => remove(name))

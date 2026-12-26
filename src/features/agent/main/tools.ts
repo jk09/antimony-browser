@@ -1,5 +1,6 @@
 import type { NavigationState } from '../../navigation/ipc'
 import type { LinkSummary } from '../ipc'
+import type { HelpText } from '../shared/help'
 import {
   findInPage,
   inspectElement,
@@ -10,6 +11,8 @@ import {
   type PageSnapshot,
   type ScrollResult,
 } from '../shared/page-scripts'
+import { needsPageAccess, type ToolSpec } from '../shared/tool-spec'
+import { toolSpecs, type PageKey } from '../shared/tool-specs'
 
 /** What the tools need from the browser; implemented over the navigation page view in browser.ts. */
 export interface BrowserPort {
@@ -31,23 +34,6 @@ export interface BrowserPort {
   insertText(text: string): Promise<void>
   pressKey(key: PageKey): Promise<void>
 }
-
-export const pageKeys = [
-  'Enter',
-  'Tab',
-  'Escape',
-  'Backspace',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-  'PageUp',
-  'PageDown',
-  'Home',
-  'End',
-  'Space',
-] as const
-export type PageKey = (typeof pageKeys)[number]
 
 /** One page of the user's browsing history, as the history feature hands it to the agent. */
 export interface HistoryHit {
@@ -193,339 +179,9 @@ export interface LinkSummaryPort {
   summarize(signal?: AbortSignal): Promise<LinkSummary[]>
 }
 
-/**
- * navigation: like the address bar, never needs approval.
- * history: reads the browsing history or the open stacks; no page access or approval, but like reading a page it
- * makes a later cross-site navigation in the run ask first.
- * macro: saves, lists or deletes macros; no page access, approval only after page or history
- * content was read in the run.
- * import: reads a file on the user's computer into history and stacks; no page access, needs no
- * browser; the user approves it when the model calls it (a typed skill is the user's own request).
- * stack: switches or closes stacks or their pages by name; no page access; closing asks the user
- * (like an action).
- * read: needs page access. action: needs page access and the user's approval.
- */
-export type ToolKind = 'navigation' | 'history' | 'macro' | 'import' | 'stack' | 'read' | 'action'
+const byName = new Map(toolSpecs.map((tool) => [tool.name, tool]))
 
-/** Read and action tools work on the page and need page access. */
-export function needsPageAccess(tool: ToolDefinition): boolean {
-  return tool.kind === 'read' || tool.kind === 'action'
-}
-
-export interface ToolDefinition {
-  name: string
-  kind: ToolKind
-  /** Replayed by skills (read tools only inform the model). */
-  replayable: boolean
-  /** Run only by built-in skills: never offered to the model, refused if it calls one. */
-  skillOnly?: boolean
-  description: string
-  input_schema: {
-    type: 'object'
-    properties: Record<string, unknown>
-    required: string[]
-    additionalProperties: false
-  }
-}
-
-const schema = (properties: Record<string, unknown> = {}, required: string[] = []) =>
-  ({ type: 'object', properties, required, additionalProperties: false }) as const
-const macroName = {
-  type: 'string',
-  description: 'Macro name without the slash: lowercase letters, digits and -, up to 32.',
-}
-const stackName = {
-  type: 'string',
-  description: 'The stack name, with or without the @ (e.g. @news).',
-}
-const selector = {
-  type: 'string',
-  description: 'CSS selector of the element, from read_page.',
-}
-
-export const toolDefinitions: ToolDefinition[] = [
-  {
-    name: 'navigate',
-    kind: 'navigation',
-    replayable: true,
-    description:
-      'Load a web address (http or https URL, or a host like example.com) in the page and wait for it to load.',
-    input_schema: schema({ url: { type: 'string' } }, ['url']),
-  },
-  {
-    name: 'go_back',
-    kind: 'navigation',
-    replayable: true,
-    description: 'Go back one page in history.',
-    input_schema: schema(),
-  },
-  {
-    name: 'go_forward',
-    kind: 'navigation',
-    replayable: true,
-    description: 'Go forward one page in history.',
-    input_schema: schema(),
-  },
-  {
-    name: 'reload',
-    kind: 'navigation',
-    replayable: true,
-    description: 'Reload the page.',
-    input_schema: schema(),
-  },
-  {
-    name: 'stop',
-    kind: 'navigation',
-    replayable: true,
-    description: 'Stop loading the page.',
-    input_schema: schema(),
-  },
-  {
-    name: 'new_stack',
-    kind: 'navigation',
-    replayable: true,
-    description:
-      'Open a new stack (the browser\'s tabs; like Ctrl/Cmd+N, "open a new window/tab") at the home page, or at url if given, and make it the current page.',
-    input_schema: schema({ url: { type: 'string' } }),
-  },
-  {
-    name: 'list_stacks',
-    kind: 'history',
-    replayable: false,
-    description:
-      "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page and number of pages; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
-    input_schema: schema({
-      stack: { type: 'string', description: 'A stack name, with or without the @.' },
-    }),
-  },
-  {
-    name: 'switch_stack',
-    kind: 'stack',
-    replayable: true,
-    description:
-      'Make an open stack (a browser tab) the current one, by its name from list_stacks or <browser_state>; the page tools then act on its page.',
-    input_schema: schema({ stack: stackName }, ['stack']),
-  },
-  {
-    name: 'close_stack',
-    kind: 'stack',
-    replayable: false,
-    description:
-      'Close an open stack (a browser tab) with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current stack makes the most recently used one current.',
-    input_schema: schema({ stack: stackName }, ['stack']),
-  },
-  {
-    name: 'rename_stack',
-    kind: 'stack',
-    replayable: false,
-    description:
-      'Rename an open stack. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another stack has it, -2, -3… is added. The user then refers to the stack by the new @name.',
-    input_schema: schema(
-      { stack: stackName, name: { type: 'string', description: 'The new name.' } },
-      ['stack', 'name'],
-    ),
-  },
-  {
-    name: 'move_stack',
-    kind: 'stack',
-    replayable: true,
-    description:
-      "Move an open stack to a position in the user's order of stacks (as list_stacks and the stack switcher show it): 1 is the top; a position past the end puts it last.",
-    input_schema: schema(
-      { stack: stackName, position: { type: 'integer', description: '1 = top.' } },
-      ['stack', 'position'],
-    ),
-  },
-  {
-    name: 'close_page',
-    kind: 'stack',
-    replayable: false,
-    description:
-      "Close one page of a stack together with the pages opened from it (its branch), like the page's × in the stack's tree, by its @stack/ref from list_stacks. Closing a stack's first page closes the whole stack; closing the page a stack shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
-    input_schema: schema(
-      { page: { type: 'string', description: 'The page as @stack/ref, e.g. @docs/manual.' } },
-      ['page'],
-    ),
-  },
-  {
-    name: 'get_page_state',
-    kind: 'navigation',
-    replayable: false,
-    description: 'Current URL, title, loading state and whether back / forward are possible.',
-    input_schema: schema(),
-  },
-  {
-    name: 'search_history',
-    kind: 'history',
-    replayable: false,
-    description:
-      "Search the user's browsing history (pages they visited before, with their notes). mode 'meaning' (default) finds pages about a topic even without the exact words; 'text' matches exact words in the pages' titles, addresses and text. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
-    input_schema: schema(
-      {
-        query: { type: 'string', description: 'What to look for, in a few words.' },
-        mode: { type: 'string', enum: ['meaning', 'text'] },
-        bookmarked: { type: 'boolean' },
-      },
-      ['query'],
-    ),
-  },
-  {
-    name: 'recall_history',
-    kind: 'history',
-    replayable: false,
-    description:
-      "Recall pages from the user's browsing history by a request and/or by an image the user attached to their current message (compared with screenshots of the pages, e.g. \"the page with a picture like this\"). Returns up to 20 pages with a relevance score (0–1) and keywords saying what each is about, and the overall keywords. Unless show is false it also opens the Recall page, where the user sees the result as a keyword cloud (view 'words') or a picture cloud (view 'images'). Use it to show the user what they read about a topic, or to find a page by a picture; use search_history for a quick list. Give query, image or both.",
-    input_schema: schema({
-      query: { type: 'string', description: "What to recall, in the user's words." },
-      image: {
-        type: 'integer',
-        description:
-          "Use the n-th image attached to the user's current message (1 = first) as the picture to look for.",
-      },
-      view: { type: 'string', enum: ['words', 'images'] },
-      show: {
-        type: 'boolean',
-        description: 'Open the Recall page with the cloud (default true).',
-      },
-    }),
-  },
-  {
-    name: 'save_macro',
-    kind: 'macro',
-    replayable: false,
-    description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_stack, switch_stack, move_stack, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @stack or @stack/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
-    input_schema: schema(
-      {
-        name: macroName,
-        description: { type: 'string', description: 'What the macro does, in a few words.' },
-        params: {
-          type: 'array',
-          description: 'Parameters in the order they are typed after /name.',
-          items: schema(
-            {
-              name: {
-                type: 'string',
-                description: 'Placeholder name: letters, digits and _ (used as {{name}}).',
-              },
-              hint: { type: 'string', description: 'What to type, e.g. "search term".' },
-            },
-            ['name', 'hint'],
-          ),
-        },
-        steps: {
-          type: 'array',
-          items: schema(
-            {
-              tool: { type: 'string', description: 'A replayable tool name.' },
-              input: { type: 'object', description: "The tool's input." },
-            },
-            ['tool', 'input'],
-          ),
-        },
-      },
-      ['name', 'description', 'params', 'steps'],
-    ),
-  },
-  {
-    name: 'list_macros',
-    kind: 'macro',
-    replayable: false,
-    description: 'List the saved macros with their parameters and steps.',
-    input_schema: schema(),
-  },
-  {
-    name: 'delete_macro',
-    kind: 'macro',
-    replayable: false,
-    description: 'Delete a saved macro.',
-    input_schema: schema({ name: macroName }, ['name']),
-  },
-  {
-    name: 'import_browsing_data',
-    kind: 'import',
-    replayable: true,
-    description:
-      'Import the file Edge\'s "Export browsing data" created (a .csv) into the user\'s history and stacks: pages are grouped into stacks by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.',
-    input_schema: schema({
-      path: {
-        type: 'string',
-        description:
-          'Path of the exported .csv file on this computer; omit to let the user choose it in a dialog.',
-      },
-    }),
-  },
-  {
-    name: 'summarize_links',
-    kind: 'read',
-    replayable: false,
-    skillOnly: true,
-    description:
-      "Fetch the pages the current page's main text links to (without cookies) and summarise each with the selected model; for /link-summaries only.",
-    input_schema: schema(),
-  },
-  {
-    name: 'read_page',
-    kind: 'read',
-    replayable: false,
-    description:
-      'Read the visible text of the page and a numbered list of its interactive elements (role, name, CSS selector). Use the selectors with click and type_text.',
-    input_schema: schema(),
-  },
-  {
-    name: 'find_in_page',
-    kind: 'read',
-    replayable: false,
-    description:
-      'Find text on the page (case-insensitive); returns the number of matches and snippets.',
-    input_schema: schema({ text: { type: 'string' } }, ['text']),
-  },
-  {
-    name: 'screenshot',
-    kind: 'read',
-    replayable: false,
-    description: 'Take a screenshot of the visible part of the page.',
-    input_schema: schema(),
-  },
-  {
-    name: 'click',
-    kind: 'action',
-    replayable: true,
-    description: 'Click an element. The user must approve each click.',
-    input_schema: schema({ selector }, ['selector']),
-  },
-  {
-    name: 'type_text',
-    kind: 'action',
-    replayable: true,
-    description:
-      'Replace the content of a text field with `text`, optionally pressing Enter afterwards. The user must approve it. Password and payment card fields are refused.',
-    input_schema: schema({ selector, text: { type: 'string' }, submit: { type: 'boolean' } }, [
-      'selector',
-      'text',
-    ]),
-  },
-  {
-    name: 'press_key',
-    kind: 'action',
-    replayable: true,
-    description: 'Press a key in the page (on the focused element). The user must approve it.',
-    input_schema: schema({ key: { type: 'string', enum: [...pageKeys] } }, ['key']),
-  },
-  {
-    name: 'scroll',
-    kind: 'read',
-    replayable: true,
-    description: 'Scroll the page by about a screen, or to the top or bottom.',
-    input_schema: schema({ direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] } }, [
-      'direction',
-    ]),
-  },
-]
-
-const byName = new Map(toolDefinitions.map((tool) => [tool.name, tool]))
-
-export function toolNamed(name: string): ToolDefinition | undefined {
+export function toolNamed(name: string): ToolSpec | undefined {
   return byName.get(name)
 }
 
@@ -533,11 +189,8 @@ export function toolNamed(name: string): ToolDefinition | undefined {
  * The tools offered to the model: without page access no page tools (Edge-style opt-in), without
  * history access no history search.
  */
-export function toolsFor(access: {
-  pageAccess: boolean
-  historyAccess: boolean
-}): ToolDefinition[] {
-  return toolDefinitions.filter(
+export function toolsFor(access: { pageAccess: boolean; historyAccess: boolean }): ToolSpec[] {
+  return toolSpecs.filter(
     (tool) =>
       !tool.skillOnly &&
       (access.pageAccess || !needsPageAccess(tool)) &&
@@ -549,7 +202,7 @@ export class ToolError extends Error {}
 
 type Input = Record<string, unknown>
 
-/** Checks a tool input against the tool's schema (the model or a skill file may send anything). */
+/** Checks a tool input against the tool's declaration (the model or a skill file may send anything). */
 export function validateInput(name: string, input: unknown): Input {
   const tool = byName.get(name)
   if (!tool) throw new ToolError(`Unknown tool ${name}`)
@@ -557,15 +210,17 @@ export function validateInput(name: string, input: unknown): Input {
     throw new ToolError(`${name} expects an object`)
   }
   const record = input as Input
-  const { properties, required } = tool.input_schema
+  const params = new Map(tool.params.map((param) => [param.name, param]))
   for (const key of Object.keys(record)) {
-    if (!(key in properties)) throw new ToolError(`${name}: unexpected argument ${key}`)
+    if (!params.has(key)) throw new ToolError(`${name}: unexpected argument ${key}`)
   }
-  for (const key of required) {
-    if (!(key in record)) throw new ToolError(`${name}: missing argument ${key}`)
+  for (const param of tool.params) {
+    if (param.required && !(param.name in record)) {
+      throw new ToolError(`${name}: missing argument ${param.name}`)
+    }
   }
   for (const [key, value] of Object.entries(record)) {
-    const spec = properties[key] as { type: string; enum?: string[] }
+    const spec = params.get(key)!
     // Arrays and objects are only checked for their shape here; the tool checks their content.
     const type = Array.isArray(value)
       ? 'array'
@@ -638,6 +293,8 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return typeof input['path'] === 'string' && input['path'].trim()
         ? `Import browsing data from ${input['path']}`
         : 'Import browsing data (you choose the file)'
+    case 'help':
+      return input['name'] ? `Show help for ${String(input['name'])}` : 'Show help'
     case 'summarize_links':
       return 'Summarise the linked pages'
     case 'read_page':
@@ -668,6 +325,8 @@ export interface ToolOutput {
   thumbnail?: string
   /** Linked pages to show in the conversation (summarize_links). */
   links?: LinkSummary[]
+  /** Help text to show in the conversation (help). */
+  help?: string
 }
 
 export const MAX_PAGE_TEXT = 20_000
@@ -1058,6 +717,17 @@ function manageStack(
   return { text: `Closed @${stack}. ${left} ${left === 1 ? 'stack is' : 'stacks are'} open.` }
 }
 
+/** Shows the help to the user and gives the model the same text (help). */
+function showHelp(help: ToolPorts['help'], input: Input): ToolOutput {
+  if (!help) throw new ToolError('Help is not available.')
+  const { found, text } = help(String(input['name'] ?? ''))
+  if (!found) throw new ToolError(text)
+  return {
+    text: `The user now sees this in the conversation; don't repeat it.\n\n${text}`,
+    help: text,
+  }
+}
+
 /** What the tools reach besides the page: history's search, the macro store, the stacks. */
 export interface ToolPorts {
   history?: HistoryPort | null
@@ -1065,6 +735,8 @@ export interface ToolPorts {
   stacks?: StackPort | null
   importer?: ImportPort | null
   links?: LinkSummaryPort | null
+  /** The help text for a name ('' for everything). */
+  help?: (name: string) => HelpText
   /** Images attached to the current request (recall_history). */
   images?: AttachedImage[]
   /** Aborted when the run stops (tools that wait on a model request). */
@@ -1081,6 +753,7 @@ export async function executeTool(
   input: Input,
   ports: ToolPorts = {},
 ): Promise<ToolOutput> {
+  if (name === 'help') return showHelp(ports.help, input)
   if (name === 'search_history') return searchHistory(ports.history ?? null, input)
   if (name === 'recall_history') return recallHistory(ports, input)
   if (name === 'list_stacks') return listStacks(ports.stacks ?? null, input)

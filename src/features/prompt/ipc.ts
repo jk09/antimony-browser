@@ -36,6 +36,11 @@ export interface CommandInfo {
 }
 
 export const promptCommands: CommandInfo[] = [
+  {
+    name: 'help',
+    usage: '[name]',
+    description: 'List what the browser can do, or show how to use one tool, command or skill',
+  },
   { name: 'new', usage: '', description: 'Start a new conversation' },
   { name: 'debug', usage: '', description: 'Show or hide the assistant debugger' },
   {

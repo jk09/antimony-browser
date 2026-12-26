@@ -10,6 +10,11 @@ const decisionText: Record<Decision | 'stopped', string> = {
   stopped: 'Stopped',
 }
 
+function hangingIndent(line: string) {
+  const indent = line.search(/\S|$/)
+  return { paddingLeft: `${indent}ch`, textIndent: `-${indent}ch` }
+}
+
 function Item({ item }: { item: ConversationItem }) {
   switch (item.kind) {
     case 'user':
@@ -49,6 +54,19 @@ function Item({ item }: { item: ConversationItem }) {
       return <li className="turn error">{item.message}</li>
     case 'notice':
       return <li className="turn notice">{item.text}</li>
+    case 'help':
+      return (
+        <li className="turn help">
+          <pre role="region" aria-label="Help">
+            {item.text.split('\n').map((line, index) => (
+              // Wrapped lines keep the line's indent.
+              <span key={index} style={hangingIndent(line)}>
+                {`${line}\n`}
+              </span>
+            ))}
+          </pre>
+        </li>
+      )
     case 'links':
       return (
         <li className="turn links">
@@ -84,18 +102,31 @@ const STICK_DISTANCE = 24
 
 /**
  * The assistant conversation, filling the assistant panel above the prompt, with approvals. It
- * follows new items unless the user has scrolled up; a new question follows again.
+ * follows new items unless the user has scrolled up; a new question follows again, and help is shown
+ * from its start.
  */
 export function Conversation() {
   const state = useAgentState()
   const list = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
+  const seen = useRef(0)
   const items = state?.items ?? []
 
   useEffect(() => {
     const element = list.current
     if (!element) return
-    if (state?.items.at(-1)?.kind === 'user') stick.current = true
+    const count = state?.items.length ?? 0
+    const added = count > seen.current
+    seen.current = count
+    const newest = state?.items.at(-1)?.kind
+    if (newest === 'user') stick.current = true
+    // Help is longer than the panel: show it from its start.
+    if (newest === 'help' && added && element.lastElementChild) {
+      stick.current = false
+      element.scrollTop +=
+        element.lastElementChild.getBoundingClientRect().top - element.getBoundingClientRect().top
+      return
+    }
     if (stick.current) element.scrollTop = element.scrollHeight
   }, [state])
 
