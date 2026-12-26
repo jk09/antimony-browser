@@ -36,7 +36,7 @@ The assistant panel docked on the right of the window, with a location bar shape
 
 ## Dependencies
 - Features: navigation (`navigation.go`, `toUrl`, state events via `window.antimony`; `getPage` in main to focus, capture and hide (`setHidden`) the active tab's page), agent, appearance, feedback, skills, history, menu, stacks and welcome (their `ipc.ts` types and bridges; their UI comes in as panel slots from `App.tsx`)
-- App: `createJsonStore` (`src/app/main/json-store.ts`), `ctx.fileMenu` (ADR 0003)
+- App: `createJsonStore` (`src/app/main/json-store.ts`), `ctx.fileMenu` (ADR 0003), `src/shared/macro-args.ts › argumentHint` (the faint hint of macro arguments, shared with skills)
 - Stored data: `userData/prompt-history.json` (URLs, queries, commands; `/forget-history` clears it)
 
 ## Security surface

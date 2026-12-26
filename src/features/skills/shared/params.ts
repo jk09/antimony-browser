@@ -1,4 +1,5 @@
 // Pure helpers for skill names, parameters and arguments (main and UI).
+import { parseArgs } from '../../../shared/macro-args'
 import type { Skill, SkillStep } from '../ipc'
 
 export const NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
@@ -35,15 +36,6 @@ export function fillParams(steps: SkillStep[], values: Record<string, string>): 
   }))
 }
 
-/** Splits an argument line on whitespace; "double" or 'single' quotes group words. */
-export function parseArgs(line: string): string[] {
-  const args: string[] = []
-  for (const [, double, single, plain] of line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
-    args.push(double ?? single ?? plain ?? '')
-  }
-  return args
-}
-
 /** Maps arguments to parameters; the last parameter takes the rest of the line. */
 export function bindArgs(
   params: Skill['params'],
@@ -69,26 +61,4 @@ export function signature(skill: Pick<Skill, 'name' | 'params'>): string {
     `/${skill.name}`,
     ...skill.params.map((param) => (param.optional ? `[${param.name}]` : `<${param.name}>`)),
   ].join(' ')
-}
-
-/** `<name: hint>`, or `<name>` without a hint; `[name: hint]` for an optional parameter. */
-export const paramLabel = (param: Skill['params'][number]) => {
-  const inside = `${param.name}${param.hint ? `: ${param.hint}` : ''}`
-  return param.optional ? `[${inside}]` : `<${inside}>`
-}
-
-/**
- * The faint hint shown after `/name …` while a macro is typed: the parameters not yet started,
- * e.g. `<term: search term>`; '' when nothing is missing. `args` is the text after `/name`
- * (with its leading space). An argument being typed (no space after it yet) counts as started.
- */
-export function argumentHint(params: Skill['params'], args: string): string {
-  if (params.length === 0) return ''
-  if (args !== '' && !/^\s/.test(args)) return ''
-  const typed = parseArgs(args).length
-  // The last parameter takes the rest of the line, so once it is started nothing is missing.
-  const missing = params.slice(typed)
-  if (missing.length === 0) return ''
-  const label = missing.map(paramLabel).join(' ')
-  return args === '' ? ` ${label}` : /\s$/.test(args) ? label : ` ${label}`
 }
