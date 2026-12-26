@@ -429,8 +429,9 @@ test('a question runs the assistant, which drives the browser and stores the act
 
     // The page sits left of the assistant panel and keeps its size while the conversation grows.
     await expect(window.getByRole('status')).toHaveCount(0)
+    // The page view follows the acting frame's removal a moment after the status line goes.
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 0, y: 0 })
     const before = (await pageBounds(app))!
-    expect(before).toMatchObject({ x: 0, y: 0 })
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')
     await prompt.press('Enter')
