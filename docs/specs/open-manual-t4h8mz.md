@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Every assistant tool is declared once with structured metadata (summary, description, arguments, returns, examples) that generates the model's tool definition, the argument validation and a `--help`-style listing, shown by `/help`, `/help <name>` and a `help` tool |
 | **Spec ID** | open-manual-t4h8mz |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-10-02 19:55 +00:00 |
-| **Last updated** | 2026-12-26 20:50 +00:00 |
+| **Last updated** | 2026-12-26 21:01 +00:00 |
 | **Affected features** | agent, prompt, skills |
 | **Target release** | 0.1.0 |
 | **Related links** | [violet-harbinger-p7w3kd](./violet-harbinger-p7w3kd.md) (assistant), [spoken-macro-m4q7zt](./spoken-macro-m4q7zt.md) (macros), [linked-digest-r5m2kw](./linked-digest-r5m2kw.md) (skill-only tools), ADR 0004, ADR 0012, ADR 0013, ADR 0015 |
