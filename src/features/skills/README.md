@@ -6,7 +6,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
 - UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page over the page area (the page view is hidden meanwhile): a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; skills carry a “macro” tag as they replay without the model) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
 - Main: `register` in `main.ts` – macro store, `provideMacros` (the agent's `save_macro`, `list_macros`, `delete_macro`), argument binding, replay through the agent
-- Shared: `shared/params.ts` (names, `{{params}}`, argument parsing, `argumentHint` for the prompt's faint hint), `shared/builtins.ts`
+- Shared: `shared/params.ts` (names, `{{params}}`, binding arguments), `shared/builtins.ts`
 
 ## Invariants
 - Macros are created and changed only through the assistant's tools – `main.test.ts › lists the built-in skills and offers no way to save from the UI`
@@ -20,7 +20,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 
 ## Dependencies
 - Features: agent (`replay`, `checkStep`, `provideMacros` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list)
-- App: `createJsonStore` (`src/app/main/json-store.ts`)
+- App: `createJsonStore` (`src/app/main/json-store.ts`), `src/shared/macro-args.ts` (the argument syntax: `parseArgs`, `paramLabel`, and `argumentHint` for the prompt's faint hint)
 - Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps }] }`)
 
 ## Security surface
