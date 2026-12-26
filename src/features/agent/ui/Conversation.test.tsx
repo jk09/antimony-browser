@@ -22,6 +22,14 @@ describe('Conversation', () => {
     expect(container.textContent).toBe('')
   })
 
+  it('shows help as a labelled block that keeps its lines', async () => {
+    const { emit } = fakeApi()
+    render(<Conversation />)
+    const text = 'reload\n  Reload the page.'
+    act(() => emit.state({ ...idleState, items: [{ kind: 'help', text }] }))
+    expect(screen.getByRole('region', { name: 'Help' }).textContent).toBe(`${text}\n`)
+  })
+
   it('lists linked pages with their summaries; a click loads the page in the page view', async () => {
     const { api, emit } = fakeApi()
     render(<Conversation />)

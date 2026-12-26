@@ -1,20 +1,20 @@
-# Feature Specification: Self-describing browser tools, history and stack tools, and `/help`
+# Feature Specification: One declaration per browser tool, and `/help`
 
 ## 1. Metadata
 
 | Field | Value |
 | --- | --- |
-| **Feature name** | Tool registry: every assistant tool is declared once with structured metadata (summary, arguments with descriptions, returns, permissions, examples) that generates both what the model receives and a `--help`-style listing; features contribute their own tools (first: `history_search`, `stack_list`, `stack_open`); `/help` and a `help` tool print the listing |
+| **Feature name** | Every assistant tool is declared once with structured metadata (summary, description, arguments, returns, examples) that generates the model's tool definition, the argument validation and a `--help`-style listing, shown by `/help`, `/help <name>` and a `help` tool |
 | **Spec ID** | open-manual-t4h8mz |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-10-02 19:55 +00:00 |
-| **Last updated** | 2026-10-02 19:55 +00:00 |
-| **Affected features** | agent, history, stacks, prompt |
+| **Last updated** | 2026-12-26 20:50 +00:00 |
+| **Affected features** | agent, prompt, skills |
 | **Target release** | 0.1.0 |
-| **Related links** | [violet-harbinger-p7w3kd](./violet-harbinger-p7w3kd.md) (assistant), [ember-ledger-h3x8vq](./ember-ledger-h3x8vq.md) (history), [branching-trail-k4w9zp](./branching-trail-k4w9zp.md) (stacks), [quartz-relay-c8m2vt](./quartz-relay-c8m2vt.md) (CLI provider), ADR 0004, ADR 0006, ADR 0008 |
+| **Related links** | [violet-harbinger-p7w3kd](./violet-harbinger-p7w3kd.md) (assistant), [spoken-macro-m4q7zt](./spoken-macro-m4q7zt.md) (macros), [linked-digest-r5m2kw](./linked-digest-r5m2kw.md) (skill-only tools), ADR 0004, ADR 0012, ADR 0013, ADR 0015 |
 
 **Status definitions:**
 - **Draft:** The spec is being written or reviewed. The scope may still change.
@@ -23,120 +23,128 @@
 
 ## 2. Summary
 
-- **Problem statement:** The assistant's 13 tools are hard-coded in `agent/main/tools.ts` with one-line descriptions and bare argument schemas (no per-argument descriptions, no return format, no examples). Browser features such as history and stacks have no tools at all, so a request like "open my three most recent history pages, each in its own stack" can't be carried out. Nobody can ask the browser which tools it supports and get a precise answer. The debugger shows only tool names, which makes it look as if the model gets nothing more.
-- **Desired outcome:** Each tool is declared once in the feature that owns it, as a structured `ToolSpec`. From that one declaration Antimony generates (a) the description and JSON schema sent to the model (API, Ollama and the CLI's MCP server alike), (b) a `--help`-style listing and per-tool detail, shown by `/help` without the model and returned by a `help` tool when the user asks in plain language, and (c) the argument validation. History and stacks contribute `history_search`, `stack_list` and `stack_open`.
+- **Problem statement:** The assistant has 27 tools, the prompt 19 commands, and there are built-in skills and macros, but nothing in the browser lists them together or says how to use one. The tools' texts exist only for the model, as a prose description and a hand-written JSON schema in which many arguments have no description.
+- **Desired outcome:** Each tool is declared once as a `ToolSpec`. That declaration generates what the model gets, the argument validation and the help text. `/help` lists tools, commands and skills, and `/help <name>` shows arguments and examples, both without a model call. Asked in plain language, the assistant shows the same listing through a `help` tool.
 
 ## 3. Background and Context
 
-- **Current behavior:** `toolsFor(pageAccess)` returns `ToolDefinition`s with `name`, `kind`, `replayable`, `description`, `input_schema`. `agent.ts` sends `description` and `input_schema` to the model but stores only the tool names in the debug log. `validateInput` knows `string` and `boolean` (with enums). `executeTool` is one switch over all tools. `/page-access` gates `read` and `action` tools; `action` tools need approval; after a `read` tool, navigating to another site needs approval (ADR 0004).
-- **Motivation:** The model uses a tool well when its description says when to use it, what each argument means, what comes back and shows an example, so the model doesn't have to guess from the name. Generating all of that from one structured declaration keeps descriptions consistent, testable and in sync with validation and help, and lets features add tools without editing the agent.
-- **Related issues or references:** Anthropic tool-use guidance (detailed descriptions, per-property descriptions, examples); MCP `tools/list` carries the same `description` and `inputSchema`.
+- **Current behavior:** `agent/main/tools.ts` holds `toolDefinitions` (name, kind, `replayable`, `skillOnly`, description, `input_schema`). `toolsFor({ pageAccess, historyAccess })` picks what the model is offered, `validateInput` checks calls against the schema, and `describeCall` and `executeTool` switch on the name. Commands are in `promptCommands` (`prompt/ipc.ts`), skills and macros in the skills feature. `/skills` opens a page with commands, skills and macros, but no tools.
+- **Motivation:** The user can ask the browser what it can do and get an exact answer, and a tool's help can't drift from what the tool accepts.
+- **Revision note (2026-12-26):** The first draft (2026-10-02) assumed 13 tools and several model providers. Since then history and stacks got their tools (`search_history`, `recall_history`, `list_stacks`, `new_stack` and others, through the `provide*` ports), history access got its own setting (ADR 0012), and the Claude Code CLI became the only provider (ADR 0015). The draft's `history_search`, `stack_list` and `stack_open`, its per-feature tool registry and its API and Ollama paths are dropped.
 
 ## 4. Goals
 
-- Goal 1: One declaration per tool drives the model's tool definition, validation, `/help` and the `help` tool; nothing about a tool is written twice.
-- Goal 2: Features register their own tools from their `register`; the agent owns the run loop, permissions and approvals for all of them.
-- Goal 3: The model can find pages in history (with filters) and open URLs in new stacks, so multi-step requests across history and stacks work.
-- Goal 4: `/help` and `/help <name>` answer "what can the browser do" like a CLI's `--help`, without a model call.
+- Goal 1: One `ToolSpec` drives a tool's model definition, validation and help, so its arguments are written once.
+- Goal 2: `/help` and `/help <name>` answer "what can the browser do" like a CLI's `--help`, without a model call.
+- Goal 3: The assistant answers the same question with the same text.
+- Goal 4: Existing tools keep their names, kinds, arguments, approvals, results and the wording the model reads.
 
 ## 5. Non-Goals
 
-- Non-goal 1: Closing, renaming or switching stacks from the model (only listing and opening), and editing or deleting history or notes.
-- Non-goal 2: Letting users or web pages define new tools at runtime; the registry is filled at startup from feature code only.
-- Non-goal 3: Changing the approval rules of ADR 0004 or the page-access tiers.
-- Non-goal 4: Per-tool help in other languages.
+- Non-goal 1: New browser capabilities, or renaming existing tools. `help` is the only new tool.
+- Non-goal 2: Features registering tools themselves. Tools stay declared in agent and reach other features through the existing ports.
+- Non-goal 3: Changing approvals, page access or history access.
+- Non-goal 4: Showing full tool definitions in the debugger (follow-up).
+- Non-goal 5: Replacing the `/skills` page, or help in other languages.
 
 ## 6. User Stories
 
-- As a user, I want to type "open the 3 most recent pages from my history, each in its own stack" and have the assistant search history and open each one in a new stack.
-- As a user, I want `/help` to list every tool, command and skill with its arguments, and `/help history_search` to show the full usage, like `--help` in a terminal.
-- As a user, I want to ask "what browser tools do you support?" and get the same listing from the assistant.
-- As a developer, I want to add a tool to my feature by declaring it in my feature folder, and see the exact definition sent to the model in the debugger.
+- As a user, I want `/help` to list every tool, command and skill, so that I know what I can ask for.
+- As a user, I want `/help search_history` to show its arguments and examples, like `--help` in a terminal.
+- As a user, I want to ask "what can you do in this browser?" and get the same listing.
+- As a developer, I want to declare a new tool once and have its schema, validation and help follow.
 
 ## 7. Functional Requirements
 
-1. **ToolSpec.** A tool is declared as `ToolSpec` in `agent/ipc.ts`-free shared types (`agent/shared/tool-spec.ts`, no runtime imports beyond pure code) with:
-   - `name` (`snake_case`, unique; tools from features other than agent/navigation are prefixed with the feature: `history_`, `stack_`),
-   - `group` (`navigation`, `page`, `actions`, `history`, `stacks`, `help`; orders the help listing),
-   - `kind` (`navigation` | `read` | `action`, unchanged meaning),
-   - `replayable`,
-   - `summary` (one line, ≤ 80 characters, imperative),
-   - `details` (optional: when to use it, what not to use it for),
-   - `params`: ordered list of `{ name, type: 'string'|'boolean'|'integer', description, required, enum?, min?, max?, maxLength?, default? }`,
-   - `returns` (what the result text contains),
-   - `examples`: 1–3 `{ input, explanation }`,
-   - and a main-process `run(input, ctx)` handler kept outside the shared spec.
-2. **Model definition.** `toModelTool(spec)` produces `{ name, description, input_schema }`. The description is, in this order and only from the spec: summary; details; `Returns: …`; `Requires: …` (page access / the user's approval / nothing, derived from `kind`); `Example: name {json} – explanation` per example. The schema has every param with `type`, `description`, `enum`, `minimum`/`maximum`, `maxLength`, `default`, the `required` list and `additionalProperties: false`. Output is deterministic (same specs → byte-identical tools) so prompt caching holds.
-3. **Same tools everywhere.** The API, Ollama and Claude Code CLI paths (MCP `tools/list`) all get `toModelTool` output from the same `toolsFor(pageAccess)`; tool order is fixed (registration order, grouped).
-4. **Validation from the spec.** `validateInput` checks unknown/missing args, types (`integer` = safe integer), enums, `min`/`max`, `maxLength` (default 10 000) and returns the input with defaults applied. Every error names the tool and argument.
-5. **Registry.** `agent/main.ts` exports `registerTools(specs)`; features call it in `register`. Duplicate names throw at startup. Registration after the first run starts throws (the tool list must stay stable). The 13 existing tools become specs in agent with the same names, kinds and behavior, and richer descriptions.
-6. **`history_search`** (history; kind `read`, not replayable). Params: `query` (string, ≤ 500; words from title, URL, text or note; empty or missing lists the most recent pages), `mode` (`text`|`semantic`, default `text`; semantic uses the selected model as the history view's Meaning search does), `bookmarked` (boolean, default false; only pages with a note), `since` (string, ISO 8601 date or date-time; only pages last visited at or after it), `limit` (integer 1–50, default 10). Returns one line per page, most recent first for an empty query, else by relevance: `[n] <title> – <url> · last visited <ISO time> · <k> visits[ · note: …]`, titles and notes inside `<untrusted_page_content>`; plus any search notice (e.g. semantic fell back to text). Zero results say so.
-7. **`stack_list`** (stacks; kind `read`, not replayable). Param: `name` (optional string). Without it: every open stack, most recently used first, as `@<name> – <root title> · <n> pages[ (current)]`. With it: that stack's outline (the same outline `@name` attaches today). Unknown name → error listing the names. Titles inside `<untrusted_page_content>`.
-8. **`stack_open`** (stacks; kind `navigation`, replayable). Param: `url` (string, required; http(s) URL or host). Opens a new stack (as the + button does), loads the URL in it, waits for it to load (same timeout as `navigate`), makes it current and returns its name and the page state. A non-web address is an error and creates no stack. The ADR 0004 rule applies: after a `read` tool in the run (including `history_search`), opening a page on another site than the current page needs approval like `navigate`. Respects the 50-stack limit (error when full).
-9. **The agent follows the current stack.** After `stack_open`, `get_page_state`, page tools and `navigate` act on the new current stack's tab.
-10. **`help` tool** (group `help`; kind `navigation`, not replayable). Param: `name` (optional string). Returns the same text as `/help` / `/help <name>` (requirement 12) for the tools offered in this run (tools hidden by page access are listed as unavailable with how to enable them). The system prompt says: when the user asks what the browser or assistant can do, call `help` and show its output unchanged.
-11. **Help text format** (`agent/shared/help.ts`, pure): overview = header with page-access state, then per group a heading with its requirement (`Page (needs page access)`, `Actions (needs page access and your approval)`), one line per tool `  <usage>  <summary>` aligned in columns, where usage is `name <required> [optional]` and enum params show `--mode=text|semantic`; then `Commands` (built-in `/commands` from `promptCommands`) and `Skills` (saved and built-in), and a last line `Run /help <tool or command> for details.` Detail = `name – summary`, `Usage:` line, details, `Arguments:` table (name, type, default, range/enum, description), `Returns:`, `Requires:`, `Examples:`. Unknown name → `No tool, command or skill named <x>.` plus close matches.
-12. **`/help` command** (prompt). `/help` shows the overview and `/help <name>` the detail (accepts `history_search`, `/history`, `history`). The text appears in the assistant panel's conversation as a local, monospaced block; it is not sent to the model and not part of the model history. No model call. Suggestions offer tool, command and skill names as the argument.
-13. **IPC for help.** New `agent:tools` (UI → main) returns `ToolHelp[]` (the specs without `run`, plus whether each is currently available) so the UI formats `/help` with the same `help.ts`. No arguments.
-14. **Debugger.** Each logged model request records the full tool definitions sent (`name`, `description`, `input_schema`). The panel keeps the names as the summary line; expanding it shows each definition as formatted JSON. Identical tool lists across requests in a run are stored once and referenced.
+1. **ToolSpec.** `agent/shared/tool-spec.ts` (pure) defines `ToolSpec`: `name`, `group` (`navigation`, `stacks`, `history`, `page`, `actions`, `macros`, `import`, `help`), `kind`, `replayable`, `skillOnly?`, `summary` (one line, ≤ 80 characters, for the user), `description` (when and how to use it, for the model), `params`, `returns`, `examples` (1–3 of `{ input, explanation }`).
+2. **Params.** An ordered list of `{ name, type, description, required?, enum? }`. `type` is `string`, `boolean`, `integer`, `array` or `object`; arrays and objects may carry nested params (`save_macro`'s `params` and `steps`). Every param has a description.
+3. **Model definition.** `toModelTool(spec)` returns `{ name, description, input_schema }`: the description as declared, the schema from `params` with `additionalProperties: false`. The existing tools' descriptions stay word for word; the only change the model sees in them is a description on arguments that had none. Summary, returns and examples are left out of the definition, so requests don't grow by them; the `help` tool gives them on demand. The output is the same on every call.
+4. **Validation.** `validateInput` reads the spec and accepts and rejects what it does today, with the same messages.
+5. **Existing tools.** All 27 are converted, in today's order. `toolsFor`, `describeCall`, `executeTool`, macro steps (`checkStep`) and skill-only handling behave as before.
+6. **`help` tool.** Group and kind `help`, not replayable, param `name` (optional string). It needs no page, page access, history access or approval, and doesn't count as reading content. It adds the help block to the conversation (requirement 8) and returns the same text to the model with a note that the user already sees it. The tool's description and one line in `SYSTEM_PROMPT` say to call it when the user asks what the browser or assistant can do or how a tool or command works.
+7. **Help text.** `agent/shared/help.ts` (pure):
+   - *Overview*: tools by group, one line each with usage and summary; then commands, built-in skills and macros with their usage and description; then `/help <name> shows arguments and examples.` A group that can't be used now says why and how to enable it (`Page – off, turn on with /page-access on`, the same for history access). Skill-only tools are left out, because their skill is listed.
+   - *Detail of a tool*: usage, summary, arguments (name, type, required or optional, allowed values, description), returns, what it needs (page access, history access, your approval), examples.
+   - *Detail of a command, skill or macro*: usage, description, and its options or parameters with hints. A tool's examples show its input; commands, skills and macros show how to type them.
+   - Usage is `name <required> [optional]`.
+8. **`/help` command.** `/help` and `/help <name>` add a `help` item with that text to the assistant's conversation. The model never receives it, and it works while a run is active. New conversation clears it.
+9. **Names.** `/help <name>` ignores case and accepts `search_history`, `history` and `/history`. If a name is both a tool and a command or skill (`reload`, `stop`), both are shown; with a leading `/` only the command or skill. An unknown name says so and suggests up to four close names. The prompt suggests tool, command and skill names after `/help `.
+10. **Reserved name.** `help` becomes a built-in command, so new macros can't use it. A macro the user already saved as `help` is kept as `help-macro`, and the other macros are unaffected. (Today a stored macro with a reserved name makes the whole `skills.json` fail to load.)
 
 ## 8. Non-Functional Requirements
 
-- Performance: building tool definitions happens once per page-access value and is cached; `history_search` text mode answers in < 100 ms on 100 000 pages (existing FTS and index paths); `/help` renders without IPC beyond one `agent:tools` call.
-- Reliability: a tool handler that throws reaches the model as an error result (as today); a stack that fails to load still exists and is reported with the load error.
-- Security: no new web-content capability; tools run in main only, through `Agent.callTool` (page access, approvals, refusals). `agent:tools` returns static metadata only. Feature tools get only what their handler closes over; they never get the browser port of another feature unless passed explicitly. `stack_open` URLs are checked like `navigate` (http/https only). New ADR records that the assistant may read browsing history and stacks when page access is on.
-- Privacy: with page access on, `history_search` and `stack_list` send titles, URLs, visit times and notes of matching pages to the selected model (Anthropic, the CLI, or local Ollama); `semantic` mode also sends candidates as Meaning search does (ADR 0006). With page access off these tools are neither offered nor runnable. The debugger shows this data only in memory, as today.
-- Accessibility: the `/help` block is selectable text with a heading per group; the debugger's expandable rows are buttons with `aria-expanded`.
+- Performance: `/help` is one IPC call and no network. The model's tool list grows by one tool and the missing argument descriptions.
+- Reliability: `/help` works without the Claude Code CLI installed or logged in.
+- Security: two new channels, chrome UI → main. `agent:help` takes one argument, checked as a string of at most 100 characters, returns nothing and only adds text to the conversation. `agent:tool-names` takes no arguments and returns the listed tools' names. `help` reads static metadata, the two access settings and the skill list. No web content gets anything new, so no ADR is needed.
+- Privacy: when the model calls `help`, it sees the names, parameters and descriptions of the user's macros, which every request already contains.
+- Accessibility: the block is selectable text under a labelled region and follows the conversation's text size.
 - Platforms: no differences.
 
 ## 9. UX / UI Notes
 
-- User flow: type `/help` → overview in the conversation; `/help stack_open` → detail. Ask "open my 3 latest history pages each in its own stack" → the assistant calls `history_search {"limit": 3}`, then `stack_open` three times (approval for each cross-site open, or Allow for this run), and answers with the three stack names.
-- Visual considerations: monospaced block, aligned columns, wraps at the panel width without horizontal scroll (long summaries wrap under their column).
-- Edge cases: page access off (history and stack tools listed as unavailable with `/page-access on`); empty history (`No pages in history.`); the current page is the most recent history item (the model decides; the tool doesn't hide it); 50-stack limit; `stack_open` while a stack is being cycled with Ctrl+Tab (cycle is cancelled as with the + button).
+- User flow: `/help` → overview in the conversation. `/help click` → detail. "What can you do here?" → the same overview, shown by the assistant.
+- Visual considerations: a monospaced block that wraps at the panel's width (300–720 px) without horizontal scrolling, with each summary on its own indented line rather than in columns. For example:
+
+  ```
+  search_history <query> [mode] [bookmarked]
+  Search the user's browsing history.
+
+  Arguments
+    query       string, required
+                What to look for, in a few words.
+    mode        meaning | text, optional
+    …
+  Needs: history access (on)
+
+  Examples
+    {"query": "rust async", "mode": "text"}
+      Pages that contain these exact words.
+  ```
+- Edge cases: page or history access off; no macros saved; unknown name; `/help` before any conversation (the panel shows the block alone); `/help` during a run or a pending approval.
 
 ## 10. Technical Notes
 
 - Proposed approach:
-  - `agent/shared/tool-spec.ts`: `ToolSpec` (serializable part), `toModelTool`, `usageLine`; `agent/shared/help.ts`: `formatOverview`, `formatDetail`. Both pure, unit-tested.
-  - `agent/main/tools.ts`: `MainTool = ToolSpec & { run(input, ctx): Promise<ToolOutput> }`; the registry (`registerTools`, `toolNamed`, `toolsFor`); `validateInput` from params; the 13 existing tools rewritten as `MainTool`s whose `run` holds today's switch branches; `describeCall` becomes an optional `describe(input, element?)` on the spec with today's texts.
-  - `ToolContext` passed to `run`: the `BrowserPort` for the current tab (looked up per call, so `stack_open` switching tabs is followed), `untrusted`, `formatState`, and the run's `signal`.
-  - `history/tools.ts` (main): `history_search` over `HistoryDb` (adds a `since` filter and a `limit` to the existing search/recent queries); registered in history's `register`.
-  - `stacks/tools.ts` (main): `stack_list`, `stack_open` reusing `openNewStack`, the outline builder and `getTabs`; registered in stacks' `register`.
-  - `help` tool in agent; it formats with `help.ts` from the registry and the prompt's command list passed in at registration by prompt (`registerHelpSources`) so agent doesn't import prompt.
-  - Prompt: `/help` in `promptCommands` and `runCommand`; result adds a local item to the conversation via a new `agent:local-note` path or a prompt-owned item (decide in implementation; must not enter the model history).
-  - Debug log: store `tools` definitions per request.
-- Process split: specs and help formatting in `shared/` (main and UI); handlers in main; `/help` formatting in the renderer from `agent:tools`. New channel `agent:tools` (UI → main, no args).
-- Dependencies: history and stacks import `registerTools` and the `MainTool` type from `agent/main.ts` (listed in their READMEs); stacks already depends on agent types. No npm packages.
-- Risks / unknowns: registration order across features must be deterministic (features register in the fixed order of `src/app/main/features.ts`); `pageBrowser` currently wraps one `PageControls` – verify `getPage()` returns the active tab's controls and switch to a per-call lookup if not; Ollama models may handle the longer descriptions less well (measure the token cost; descriptions stay ≤ ~120 words each).
-- Open questions: none blocking.
+  - `agent/shared/tool-specs.ts`: the 28 declarations. `agent/main/tools.ts` keeps validation, `describeCall` and `executeTool`, and builds its definitions with `toModelTool`.
+  - `help` formats in main for both `/help` and the tool, so the two texts can't differ. The item is a new `ConversationItem` kind, `{ kind: 'help', text }`.
+  - `provideHelpTopics` in `agent/main.ts`, called by skills with `promptCommands` and the current skill list (skills already imports both), so agent imports neither feature.
+  - The conversation shown in the panel is separate from the CLI session, so the block never reaches the model.
+- Process split: declarations and formatting in `shared/`, everything else in main; the UI sends the command and renders the item. Suggestions get the tool names from `agent:tool-names`, because a feature's UI may only use another feature's `ipc.ts`, which has no runtime imports.
+- Dependencies: skills → agent `main.ts` (`provideHelpTopics`). No npm packages.
+- Risks / unknowns: the model may call `help` for itself and show an unwanted block; its description limits it to questions from the user.
+- Open questions: none.
 
 ## 11. Acceptance Criteria
 
-- [ ] Every tool the model gets is generated from a `ToolSpec`: description contains summary, Returns, Requires and at least one Example; every schema property has a description – `tool-spec.test.ts`, `tools.test.ts`.
-- [ ] Generated tool definitions are deterministic across calls and identical for the API, Ollama and MCP paths – `tool-spec.test.ts`, `mcp-server.test.ts` / `claude-cli.test.ts`.
-- [ ] `validateInput` enforces integer, min/max, enum, maxLength and applies defaults; errors name tool and argument – `tools.test.ts`.
-- [ ] Registering a duplicate name or registering after the first run throws – `tools.test.ts`.
-- [ ] The 13 existing tools keep their names, kinds, approvals and behavior – existing `agent.test.ts` and e2e pass unchanged.
-- [ ] `history_search` filters by query, mode, bookmarked, since and limit, orders as specified, wraps titles and notes as untrusted, and is neither offered nor runnable without page access – `history/tools.test.ts`, `agent.test.ts`.
-- [ ] `stack_list` lists stacks (current marked) and a named stack's outline; unknown names list the valid ones – `stacks/tools.test.ts`.
-- [ ] `stack_open` creates a stack, loads the URL, makes it current; later page tools act on it; non-web addresses create nothing; after a read, a cross-site open needs approval – `stacks/tools.test.ts`, `agent.test.ts`.
-- [ ] With a fake model, "open the 2 most recent history pages each in its own stack" runs `history_search` then two `stack_open`s and ends with three stacks – `agent.test.ts` (fake model script), `e2e/prompt.spec.ts`.
-- [ ] `/help` shows grouped tools with usage lines, commands and skills, and marks page tools unavailable when page access is off; `/help history_search` shows usage, arguments, returns, requires and examples; unknown names suggest close matches; no model request is made – `help.test.ts`, `Prompt.test.tsx`.
-- [ ] The `help` tool returns the same text as `/help` for the same state – `help.test.ts`, `tools.test.ts`.
-- [ ] The debugger shows the full definitions sent with each request, collapsed by default – `DebugPanel.test.tsx`.
-- [ ] ADR 0010 records history and stack access for the assistant; agent, history, stacks and prompt READMEs and `docs/features.md` updated.
+- [x] Every tool the model gets comes from a `ToolSpec`, and every argument has a description – `tool-spec.test.ts`.
+- [x] For the 27 existing tools, names, order, kinds, `replayable`, descriptions and schemas (argument descriptions aside) equal those before the change – `tool-spec.test.ts` against a recorded copy.
+- [x] Every example in a spec passes `validateInput` – `tool-spec.test.ts`.
+- [x] Existing tests in `tools.test.ts`, `agent.test.ts` and `mcp-server.test.ts` pass, changed only where they list the offered tools.
+- [x] `/help` lists all tools except skill-only ones, all commands, built-in skills and macros, and marks groups whose access is off – `help.test.ts`.
+- [x] `/help <name>` shows arguments and examples for a tool, and usage for a command, skill and macro; `reload` shows both; unknown names suggest close ones – `help.test.ts`.
+- [x] `/help` makes no CLI call and later requests don't contain its text – `agent.test.ts`, `e2e/prompt.spec.ts`.
+- [x] The `help` tool runs without a page, access or approval and shows the same text as `/help` – `agent.test.ts`.
+- [x] `agent:help` refuses anything but a short string – `main.test.ts`.
+- [x] A stored macro named `help` loads as `help-macro` and the others stay – `skills/main.test.ts`.
+- [x] agent, prompt and skills READMEs and `docs/features.md` are updated.
 
 ## 12. Testing / Verification
 
-- Manual test plan: with page access on, visit three sites, ask "open my 3 most recent history pages each in its own stack", allow; check three new stacks. Ask "what browser tools do you support?" and compare with `/help`. Open the debugger and expand the tool list of a request. Turn page access off and repeat `/help`.
-- Automated test coverage: unit tests for spec → model tool, help formatting, validation, registry, each new tool against fakes; agent loop test with a scripted fake model; e2e in `e2e/prompt.spec.ts` for `/help` and one history → stack run with the local fake model server.
-- Regression considerations: prompt caching (tool list stable within and across runs); skills replay (`stack_open` replayable, `history_search` not); CLI MCP path lists the same tools.
+- Manual test plan: `/help`, `/help click`, `/help /history`, `/help reload`, `/help serch_history`; turn page access off and repeat `/help`; ask "what can you do in this browser?".
+- Automated test coverage: unit tests as listed in section 11; an e2e test of `/help` and `/help <name>` with the fake CLI, which must not be started.
+- Regression considerations: tool list and `SYSTEM_PROMPT` stay stable across requests; macros still accept the same steps.
 
 ## 13. Rollout / Follow-up
 
-- Rollout plan: ships unflagged; it changes only what the assistant can do with page access on and adds `/help`.
-- Follow-up work: `stack_switch` / `stack_close` (with approval), `history_note`, tools from `menu` (run a menu item); `/help` search across descriptions; generating `docs/tools.md` from the registry.
+- Rollout plan: ships unflagged.
+- Follow-up work: full tool definitions in the debugger; `docs/tools.md` generated from the specs.
 
 ## 14. Changes during implementation
 
+- `ToolSpec` has an optional `approval` text (when the user is asked), because the approval rules for closing, importing, macros and leaving a site depend on the run and live in `Agent.callTool`.
+- The 27 definitions were compared once with those before the change: equal apart from the added argument descriptions. The committed test is a snapshot of what the model reads, so later wording changes show up in review instead of failing against an old copy.
+- "Examples pass `validateInput`" is tested in `tools.test.ts`, because shared code may not import main code.
+- An unknown name from the model is returned to it as an error with the close names, and isn't shown to the user.
+- In the overview, access that is off is noted on the heading when it holds for the whole group, else on the tool (`list_stacks` needs history access, the other stack tools don't).
+- A new help block is shown from its first line instead of its end, because it is longer than the panel.
+- Loading keeps a macro under `<name>-macro` for any name that became reserved, not only `help`.

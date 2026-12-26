@@ -354,6 +354,21 @@ describe('Prompt', () => {
     expect(api.history.suggest).not.toHaveBeenCalled()
   })
 
+  it('/help asks for the help without the model and suggests tool, command and skill names', async () => {
+    const { api, box } = await openPrompt()
+    type(box, '/help search')
+    expect(optionNames()).toEqual([expect.stringContaining('/help search_history')])
+    type(box, '/help re')
+    expect(optionNames().filter((name) => name?.includes('/help reload'))).toHaveLength(1)
+    type(box, '/help search_history')
+    press(box, 'Enter')
+    await waitFor(() => expect(api.agent.help).toHaveBeenCalledWith('search_history'))
+    type(box, '/help')
+    press(box, 'Enter')
+    await waitFor(() => expect(api.agent.help).toHaveBeenCalledWith(''))
+    expect(api.agent.run).not.toHaveBeenCalled()
+  })
+
   it('/history opens the history view, /skills the skills page; /note notes the current page', async () => {
     const { api, box } = await openPrompt()
     type(box, '/history sqlite wal')

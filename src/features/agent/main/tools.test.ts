@@ -1,3 +1,4 @@
+import { toolSpecs } from '../shared/tool-specs'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from './fake-browser'
 import {
@@ -84,6 +85,7 @@ describe('toolsFor', () => {
       'list_macros',
       'delete_macro',
       'import_browsing_data',
+      'help',
     ])
   })
 
@@ -396,6 +398,12 @@ describe('list_stacks', () => {
 })
 
 describe('validateInput', () => {
+  it('accepts every example shown in the help', () => {
+    for (const tool of toolSpecs) {
+      for (const { input } of tool.examples) expect(validateInput(tool.name, input)).toBe(input)
+    }
+  })
+
   it('accepts inputs that match the schema', () => {
     expect(validateInput('type_text', { selector: '#q', text: 'hi', submit: true })).toEqual({
       selector: '#q',

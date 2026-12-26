@@ -117,6 +117,10 @@ function setup(
     stacks: () => options.stacks ?? null,
     importer: () => options.importer ?? null,
     links: () => options.links ?? null,
+    helpTopics: () => ({
+      commands: [{ name: 'model', usage: '<model>', description: 'Choose the model' }],
+      skills: [],
+    }),
     settings: () => settings,
     onState: (value) => states.push(structuredClone(value)),
     onDebug: (event) => events.push(event),
@@ -1249,5 +1253,70 @@ describe('Agent.run with the Claude Code CLI', () => {
       "Claude Code isn't logged in. Run `claude` in a terminal and log in.",
       CLI_NOT_FOUND,
     ])
+  })
+})
+
+describe('help', () => {
+  const helpItem = (agent: Agent) => agent.state().items.find((item) => item.kind === 'help')
+
+  it('/help shows in the conversation, also during a run, and never reaches the model', async () => {
+    const { agent, deps, requests } = setup([
+      async () => {
+        agent.showHelp('click')
+        return response([{ type: 'text', text: 'hi' }])
+      },
+      async () => response([{ type: 'text', text: 'again' }]),
+    ])
+    agent.showHelp('')
+    expect(deps.runCli).not.toHaveBeenCalled()
+    expect(helpItem(agent)).toMatchObject({ text: expect.stringContaining('search_history') })
+
+    await agent.run(input('hello'))
+    await agent.run(input('more'))
+    expect(agent.state().items.map((item) => item.kind)).toEqual([
+      'help',
+      'user',
+      'help',
+      'assistant',
+      'user',
+      'assistant',
+    ])
+    expect(JSON.stringify(requests.map((request) => request.messages))).not.toContain(
+      'Click an element',
+    )
+    agent.newConversation()
+    expect(agent.state().items).toEqual([])
+  })
+
+  it('the help tool shows the same text without a page, access or approval', async () => {
+    const { agent, deps, requests } = setup(
+      [
+        async () => response([toolUse('t1', 'help', { name: 'click' })], 'tool_use'),
+        async () => response([{ type: 'text', text: 'There you go.' }]),
+      ],
+      { historyAccess: false },
+    )
+    deps.browser = () => null
+    await agent.run(input('how does click work?'))
+    const shown = helpItem(agent) as { text: string }
+    expect(agent.state().items.some((item) => item.kind === 'approval')).toBe(false)
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('The user now sees this')
+
+    const typed = setup([], { historyAccess: false })
+    typed.agent.showHelp('click')
+    expect(helpItem(typed.agent)).toEqual({ kind: 'help', text: shown.text })
+  })
+
+  it('an unknown name from the model is an error it can correct, not shown as help', async () => {
+    const { agent, requests } = setup([
+      async () => response([toolUse('t1', 'help', { name: 'serch_history' })], 'tool_use'),
+      async () => response([{ type: 'text', text: 'ok' }]),
+    ])
+    await agent.run(input('help'))
+    expect(helpItem(agent)).toBeUndefined()
+    expect(requests[1]!.messages.at(-1)!.content[0]).toMatchObject({
+      is_error: true,
+      content: expect.stringContaining('Did you mean search_history'),
+    })
   })
 })

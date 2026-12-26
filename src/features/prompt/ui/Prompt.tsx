@@ -154,6 +154,7 @@ export function Prompt({
     [pageCache, stackState],
   )
   const [menu, setMenu] = useState<MenuEntry[]>([])
+  const [toolNames, setToolNames] = useState<string[]>([])
   const running = agent !== null && agent.status !== 'idle'
 
   // Load history and the menu, and focus, at start and on every request.
@@ -170,6 +171,14 @@ export function Prompt({
     input.current?.select()
   }, [api, focusRequest])
 
+  // The tools `/help` can explain; they don't change while the browser runs.
+  useEffect(() => {
+    api.agent
+      .toolNames()
+      .then(setToolNames)
+      .catch((reason: unknown) => console.error(reason))
+  }, [api])
+
   // Grow the text area with its content, up to a limit.
   useEffect(() => {
     const area = input.current
@@ -180,6 +189,14 @@ export function Prompt({
 
   const commands = useMemo<SuggestCommand[]>(() => {
     const saved = skills.filter((skill) => !skill.builtin).map((skill) => skill.name)
+    // `reload` and `stop` are tools and skills: suggested once, and /help shows both.
+    const helpNames = [
+      ...new Set([
+        ...toolNames,
+        ...promptCommands.map((command) => command.name),
+        ...skills.map((skill) => skill.name),
+      ]),
+    ]
     const all: SuggestCommand[] = [
       ...promptCommands.map((command) =>
         command.name === 'forget'
@@ -188,7 +205,9 @@ export function Prompt({
             ? { ...command, tree: menuOptions(menu) }
             : command.name === 'settings'
               ? { ...command, tree: settingsOptions }
-              : command,
+              : command.name === 'help'
+                ? { ...command, options: helpNames }
+                : command,
       ),
       ...skills.map((skill) => ({
         name: skill.name,
@@ -199,7 +218,7 @@ export function Prompt({
     ]
     // The user's own macros lead, so a bare `/` shows them instead of burying them below the system commands.
     return all.sort((a, b) => Number(!!b.macro) - Number(!!a.macro) || a.name.localeCompare(b.name))
-  }, [skills, menu])
+  }, [skills, menu, toolNames])
 
   // Pages from browsing history whose address starts with what's typed.
   useEffect(() => {

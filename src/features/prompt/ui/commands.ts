@@ -36,6 +36,9 @@ export async function runCommand(
     case 'new':
       await api.agent.newConversation()
       return info('Started a new conversation.')
+    case 'help':
+      await api.agent.help(args)
+      return {}
     case 'debug':
       await api.agent.toggleDebug()
       return {}

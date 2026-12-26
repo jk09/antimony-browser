@@ -24,7 +24,7 @@ const cliRuns = () =>
       (line) =>
         JSON.parse(line) as { args: string[]; hasApiKey: boolean; cwd: string; content: unknown },
     )
-const { register, complete } = await import('./main')
+const { register, complete, provideHelpTopics } = await import('./main')
 const { channels } = await import('./ipc')
 
 function setup() {
@@ -58,8 +58,25 @@ describe('agent main', () => {
     const { call } = setup()
     expect(() => call(channels.run, { text: 42, attachments: [] })).toThrow(TypeError)
     expect(() => call(channels.approve, 'maybe')).toThrow(TypeError)
+    expect(() => call(channels.help, undefined)).toThrow(TypeError)
+    expect(() => call(channels.help, 'x'.repeat(101))).toThrow(TypeError)
     expect(() => call(channels.updateSettings, { model: 'unknown' })).toThrow(TypeError)
     expect(() => call(channels.updateSettings, { model: 'ollama:qwen3:8b' })).toThrow(TypeError)
+  })
+
+  it('shows the help with the provided commands and skills, and names the listed tools', () => {
+    const { call } = setup()
+    provideHelpTopics(() => ({
+      commands: [{ name: 'model', usage: '<model>', description: 'Choose the model' }],
+      skills: [],
+    }))
+    call(channels.help, 'model')
+    expect(call(channels.state)).toMatchObject({
+      items: [{ kind: 'help', text: '/model <model>\nChoose the model' }],
+    })
+    const names = call(channels.toolNames)
+    expect(names).toEqual(expect.arrayContaining(['navigate', 'click', 'help']))
+    expect(names).not.toContain('summarize_links')
   })
 
   it('adds File → Toggle Assistant Debugger, which tells the UI to toggle the panel', () => {

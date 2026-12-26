@@ -7,6 +7,8 @@ export const channels = {
   settings: 'agent:settings',
   updateSettings: 'agent:update-settings',
   checkCli: 'agent:check-cli',
+  help: 'agent:help',
+  toolNames: 'agent:tool-names',
   debugLog: 'agent:debug-log',
   toggleDebug: 'agent:toggle-debug',
   // main → UI
@@ -120,6 +122,8 @@ export type ConversationItem =
   | { kind: 'notice'; text: string }
   /** The linked pages /link-summaries summarised, in page order. */
   | { kind: 'links'; links: LinkSummary[] }
+  /** What /help or the help tool shows; the model gets it only from the tool. */
+  | { kind: 'help'; text: string }
 
 export type RunStatus = 'idle' | 'running' | 'awaiting-approval'
 
@@ -175,6 +179,10 @@ export interface AgentApi {
   onSettingsChanged(listener: (settings: AgentSettings) => void): () => void
   /** Checks that the Claude Code CLI starts, is logged in and answers (the welcome page's test). */
   checkCli(): Promise<CliCheck>
+  /** Shows the help for a tool, command or skill ('' for everything) in the conversation. */
+  help(name: string): Promise<void>
+  /** The tools /help lists, for its suggestions. */
+  toolNames(): Promise<string[]>
   debugLog(): Promise<DebugRun[]>
   onDebugEvent(listener: (event: DebugEvent, label: string) => void): () => void
   /** Shows or hides the debug panel (same as the menu item). */

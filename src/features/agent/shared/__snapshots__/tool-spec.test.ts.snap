@@ -1,0 +1,528 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`toolSpecs > give the model these definitions 1`] = `
+[
+  {
+    "description": "Load a web address (http or https URL, or a host like example.com) in the page and wait for it to load.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The address to load.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "url",
+      ],
+      "type": "object",
+    },
+    "name": "navigate",
+  },
+  {
+    "description": "Go back one page in history.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "go_back",
+  },
+  {
+    "description": "Go forward one page in history.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "go_forward",
+  },
+  {
+    "description": "Reload the page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "reload",
+  },
+  {
+    "description": "Stop loading the page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "stop",
+  },
+  {
+    "description": "Open a new stack (the browser's tabs; like Ctrl/Cmd+N, "open a new window/tab") at the home page, or at url if given, and make it the current page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The address to open; the home page if left out.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "new_stack",
+  },
+  {
+    "description": "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page and number of pages; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "stack": {
+          "description": "A stack name, with or without the @.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "list_stacks",
+  },
+  {
+    "description": "Make an open stack (a browser tab) the current one, by its name from list_stacks or <browser_state>; the page tools then act on its page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "stack": {
+          "description": "The stack name, with or without the @ (e.g. @news).",
+          "type": "string",
+        },
+      },
+      "required": [
+        "stack",
+      ],
+      "type": "object",
+    },
+    "name": "switch_stack",
+  },
+  {
+    "description": "Close an open stack (a browser tab) with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current stack makes the most recently used one current.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "stack": {
+          "description": "The stack name, with or without the @ (e.g. @news).",
+          "type": "string",
+        },
+      },
+      "required": [
+        "stack",
+      ],
+      "type": "object",
+    },
+    "name": "close_stack",
+  },
+  {
+    "description": "Rename an open stack. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another stack has it, -2, -3… is added. The user then refers to the stack by the new @name.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The new name.",
+          "type": "string",
+        },
+        "stack": {
+          "description": "The stack name, with or without the @ (e.g. @news).",
+          "type": "string",
+        },
+      },
+      "required": [
+        "stack",
+        "name",
+      ],
+      "type": "object",
+    },
+    "name": "rename_stack",
+  },
+  {
+    "description": "Move an open stack to a position in the user's order of stacks (as list_stacks and the stack switcher show it): 1 is the top; a position past the end puts it last.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "description": "1 = top.",
+          "type": "integer",
+        },
+        "stack": {
+          "description": "The stack name, with or without the @ (e.g. @news).",
+          "type": "string",
+        },
+      },
+      "required": [
+        "stack",
+        "position",
+      ],
+      "type": "object",
+    },
+    "name": "move_stack",
+  },
+  {
+    "description": "Close one page of a stack together with the pages opened from it (its branch), like the page's × in the stack's tree, by its @stack/ref from list_stacks. Closing a stack's first page closes the whole stack; closing the page a stack shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "description": "The page as @stack/ref, e.g. @docs/manual.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "page",
+      ],
+      "type": "object",
+    },
+    "name": "close_page",
+  },
+  {
+    "description": "Current URL, title, loading state and whether back / forward are possible.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "get_page_state",
+  },
+  {
+    "description": "Search the user's browsing history (pages they visited before, with their notes). mode 'meaning' (default) finds pages about a topic even without the exact words; 'text' matches exact words in the pages' titles, addresses and text. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "bookmarked": {
+          "description": "Only pages the user noted (default false).",
+          "type": "boolean",
+        },
+        "mode": {
+          "description": "How to search (default meaning).",
+          "enum": [
+            "meaning",
+            "text",
+          ],
+          "type": "string",
+        },
+        "query": {
+          "description": "What to look for, in a few words.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search_history",
+  },
+  {
+    "description": "Recall pages from the user's browsing history by a request and/or by an image the user attached to their current message (compared with screenshots of the pages, e.g. "the page with a picture like this"). Returns up to 20 pages with a relevance score (0–1) and keywords saying what each is about, and the overall keywords. Unless show is false it also opens the Recall page, where the user sees the result as a keyword cloud (view 'words') or a picture cloud (view 'images'). Use it to show the user what they read about a topic, or to find a page by a picture; use search_history for a quick list. Give query, image or both.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "description": "Use the n-th image attached to the user's current message (1 = first) as the picture to look for.",
+          "type": "integer",
+        },
+        "query": {
+          "description": "What to recall, in the user's words.",
+          "type": "string",
+        },
+        "show": {
+          "description": "Open the Recall page with the cloud (default true).",
+          "type": "boolean",
+        },
+        "view": {
+          "description": "Show a keyword cloud (words) or a picture cloud (images).",
+          "enum": [
+            "words",
+            "images",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "recall_history",
+  },
+  {
+    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_stack, switch_stack, move_stack, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @stack or @stack/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "What the macro does, in a few words.",
+          "type": "string",
+        },
+        "name": {
+          "description": "Macro name without the slash: lowercase letters, digits and -, up to 32.",
+          "type": "string",
+        },
+        "params": {
+          "description": "Parameters in the order they are typed after /name.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "hint": {
+                "description": "What to type, e.g. "search term".",
+                "type": "string",
+              },
+              "name": {
+                "description": "Placeholder name: letters, digits and _ (used as {{name}}).",
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+              "hint",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "steps": {
+          "description": "The tool calls to replay, in order.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "input": {
+                "description": "The tool's input.",
+                "type": "object",
+              },
+              "tool": {
+                "description": "A replayable tool name.",
+                "type": "string",
+              },
+            },
+            "required": [
+              "tool",
+              "input",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "name",
+        "description",
+        "params",
+        "steps",
+      ],
+      "type": "object",
+    },
+    "name": "save_macro",
+  },
+  {
+    "description": "List the saved macros with their parameters and steps.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "list_macros",
+  },
+  {
+    "description": "Delete a saved macro.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Macro name without the slash: lowercase letters, digits and -, up to 32.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "name",
+      ],
+      "type": "object",
+    },
+    "name": "delete_macro",
+  },
+  {
+    "description": "Import the file Edge's "Export browsing data" created (a .csv) into the user's history and stacks: pages are grouped into stacks by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Path of the exported .csv file on this computer; omit to let the user choose it in a dialog.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "import_browsing_data",
+  },
+  {
+    "description": "Fetch the pages the current page's main text links to (without cookies) and summarise each with the selected model; for /link-summaries only.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "summarize_links",
+  },
+  {
+    "description": "Read the visible text of the page and a numbered list of its interactive elements (role, name, CSS selector). Use the selectors with click and type_text.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "read_page",
+  },
+  {
+    "description": "Find text on the page (case-insensitive); returns the number of matches and snippets.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "description": "The text to find.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "text",
+      ],
+      "type": "object",
+    },
+    "name": "find_in_page",
+  },
+  {
+    "description": "Take a screenshot of the visible part of the page.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "screenshot",
+  },
+  {
+    "description": "Click an element. The user must approve each click.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "selector": {
+          "description": "CSS selector of the element, from read_page.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "selector",
+      ],
+      "type": "object",
+    },
+    "name": "click",
+  },
+  {
+    "description": "Replace the content of a text field with \`text\`, optionally pressing Enter afterwards. The user must approve it. Password and payment card fields are refused.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "selector": {
+          "description": "CSS selector of the element, from read_page.",
+          "type": "string",
+        },
+        "submit": {
+          "description": "Press Enter afterwards (default false).",
+          "type": "boolean",
+        },
+        "text": {
+          "description": "The text to type.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "selector",
+        "text",
+      ],
+      "type": "object",
+    },
+    "name": "type_text",
+  },
+  {
+    "description": "Press a key in the page (on the focused element). The user must approve it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The key to press.",
+          "enum": [
+            "Enter",
+            "Tab",
+            "Escape",
+            "Backspace",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            "Space",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "key",
+      ],
+      "type": "object",
+    },
+    "name": "press_key",
+  },
+  {
+    "description": "Scroll the page by about a screen, or to the top or bottom.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "description": "Where to scroll.",
+          "enum": [
+            "up",
+            "down",
+            "top",
+            "bottom",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "direction",
+      ],
+      "type": "object",
+    },
+    "name": "scroll",
+  },
+  {
+    "description": "Show the user the browser's help in the conversation: every tool, /command, skill and macro, or with name the arguments and examples of one. Call it when the user asks what you or the browser can do, or how a tool or command works; not to look something up for yourself. The user sees the text, so don't repeat it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "A tool, command, skill or macro, e.g. search_history or /model; everything if left out.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "help",
+  },
+]
+`;

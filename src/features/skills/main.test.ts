@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
-import type { MacroPort } from '../agent/main'
+import type { HelpTopics, MacroPort } from '../agent/main'
 
 const userData = mkdtempSync(join(tmpdir(), 'antimony-skills-'))
 const quitListeners: (() => void)[] = []
@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
 }))
 const replay = vi.fn(async (_label: string, _steps: unknown) => ({ ok: true }))
 let macros: MacroPort | null = null
+let helpTopics: (() => HelpTopics) | null = null
 const replayable = [
   'import_browsing_data',
   'navigate',
@@ -29,6 +30,9 @@ vi.mock('../agent/main', () => ({
   replay: (label: string, steps: unknown) => replay(label, steps),
   provideMacros: (port: MacroPort) => {
     macros = port
+  },
+  provideHelpTopics: (topics: () => HelpTopics) => {
+    helpTopics = topics
   },
   checkStep: (step: { tool: string; input: Record<string, unknown> }) => {
     if (!replayable.includes(step.tool)) throw new TypeError(`${step.tool} can't be a macro step`)
@@ -134,6 +138,29 @@ describe('skills main', () => {
     ])
     port.delete('old')
     quitListeners.forEach((flush) => flush())
+  })
+
+  it('keeps a macro saved as /help, now a command, as /help-macro, and the others', () => {
+    const stored = (name: string) => ({ ...macro, name })
+    writeFileSync(
+      join(userData, 'skills.json'),
+      JSON.stringify({ skills: [stored('help'), stored('dash'), stored('help-macro')] }),
+    )
+    const { macros: port } = setup()
+    expect(port.list().map((m) => m.name)).toEqual(['help-macro-2', 'dash', 'help-macro'])
+    expect(() => port.save(stored('help'))).toThrow('built-in command')
+    for (const { name } of port.list()) port.delete(name)
+    quitListeners.forEach((flush) => flush())
+  })
+
+  it('gives the help the commands, built-in skills and current macros', () => {
+    const { macros: port } = setup()
+    port.save(macro)
+    const { commands, skills } = helpTopics!()
+    expect(commands.map((c) => c.name)).toContain('help')
+    expect(skills.map((s) => s.name)).toEqual(expect.arrayContaining(['reload', 'dash']))
+    port.delete('dash')
+    expect(helpTopics!().skills.map((s) => s.name)).not.toContain('dash')
   })
 
   it('runs a macro with its arguments through the agent replay', async () => {
