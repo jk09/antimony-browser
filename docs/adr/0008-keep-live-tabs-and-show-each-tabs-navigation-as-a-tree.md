@@ -1,6 +1,6 @@
 # 0008. Keep live tabs and show each tab's navigation as a tree
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-01
 - Features: navigation, stacks, history, prompt
 - Spec: branching-trail-k4w9zp

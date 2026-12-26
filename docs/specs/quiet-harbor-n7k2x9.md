@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-09-30 14:38 +00:00 |
-| **Last updated** | 2026-09-30 14:38 +00:00 |
+| **Last updated** | 2026-12-26 20:45 +00:00 |
 | **Affected features** | navigation (new) |
 | **Target release** | 0.1.0 |
 | **Related links** | [docs/architecture.md](../architecture.md) |
@@ -84,13 +84,13 @@
 
 ## 11. Acceptance Criteria
 
-- [ ] `toUrl` covers URLs, bare hosts, `localhost:port`, search terms and blocked schemes (unit tests).
+- [x] `toUrl` covers URLs, bare hosts, `localhost:port`, search terms and blocked schemes (unit tests).
 - [ ] E2E: typing a URL of a local test server and pressing Enter shows that page and its title in the window title.
 - [ ] E2E: back and forward return to the previous and next page; the buttons' disabled state matches.
 - [ ] E2E: reload reloads; stop is shown while loading.
-- [ ] Page view resizes with the window and never covers the toolbar.
-- [ ] IPC handlers reject invalid arguments (unit tests).
-- [ ] Feature README and docs/features.md updated.
+- [x] Page view resizes with the window and never covers the toolbar.
+- [x] IPC handlers reject invalid arguments (unit tests).
+- [x] Feature README and docs/features.md updated.
 
 ## 12. Testing / Verification
 
@@ -105,4 +105,17 @@
 
 ## 14. Changes during implementation
 
-Note any deviations from the original spec during implementation.
+Checked against the code on 2026-12-26. Navigation shipped through later specs, so parts of this one were replaced and parts were never built. It stays Draft until the owner builds or drops what is missing.
+
+**Replaced by later specs**
+- Address bar: the prompt loads URLs (violet-harbinger-p7w3kd). Text that isn't a web address goes to the assistant, not a search engine, so `toUrl` returns null for it (`shared/to-url.test.ts`).
+- Back and forward buttons: the stack tree in the panel header (branching-trail-k4w9zp), `/back`, `/forward` and, on Windows, the mouse buttons. `e2e/stacks.spec.ts` covers going back by a click.
+- Toolbar: removed. The page view fills the window minus the insets the chrome UI reports (`main.test.ts › lays the page view out inside the insets…`, `› resizes the page view with the window`).
+- Blank page at start: a stack opens at the home page (stacks).
+
+**Missing (unticked criteria and requirements)**
+- Window title `<page title> – Antimony` (req. 6): the title is always `Antimony - <commit>` (`src/shared/build-info.ts`).
+- Stop shown while loading (req. 5): only `/stop` exists; the header shows a loading indicator and the Reload button stays Reload.
+- Shortcuts (req. 7): Alt+Left / Alt+Right (Cmd+[ / ]) and F5 are not mapped. Ctrl/Cmd+L and Ctrl/Cmd+R are.
+- End-to-end tests for forward and for reload; both have unit tests only.
+- An error message in the window when a page's renderer crashes (section 8): feedback only offers to send a crash report.
