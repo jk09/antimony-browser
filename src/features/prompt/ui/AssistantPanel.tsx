@@ -46,10 +46,12 @@ export function AssistantPanel({
   // The field of view: its page snapshot while open, and the last entry it handed to the prompt.
   const [fov, setFov] = useState<{ snapshot: string | null } | null>(null)
   const [handoff, setHandoff] = useState<Handoff | null>(null)
-  const [navigation, setNavigation] = useState<NavigationState | null>(null)
+  const navigation = useSubscription<NavigationState>(
+    api.navigation.state,
+    api.navigation.onStateChanged,
+  )
   const agent = useSubscription<AgentState>(api.agent.state, api.agent.onStateChanged)
 
-  useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
   useEffect(
     () =>
       api.prompt.onOpen(() => {

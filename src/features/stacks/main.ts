@@ -194,7 +194,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     new Set([...stacks.values()].flatMap((s) => (s !== except && s.name !== null ? [s.name] : [])))
 
   /**
-   * A new name the user asked for (the switcher or the assistant): slugged like derived names, made
+   * A new name the user asked for (the stack list or the assistant): slugged like derived names, made
    * unique with -2, -3…; nothing changes when it has no letters or digits.
    */
   const rename = (stack: Stack, wanted: string) => {
@@ -336,7 +336,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         if (stack && deriveName(stack, takenNames(stack), true)) changed()
         return
       }
-      // Sound isn't stored: only the switcher's indicators change.
+      // Sound isn't stored: only the stack list's indicators change.
       case 'audio': {
         if (stackOfTab.has(event.tabId)) publish()
         return
@@ -404,7 +404,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     }
     return rename(parseStackId(channels.rename, stackId), name).name
   })
-  // Drag-and-drop and Alt+↑/↓ in the switcher's list; the same order move_stack changes.
+  // Drag-and-drop and Alt+↑/↓ in the stack list; the same order move_stack changes.
   ipc.handle(channels.move, (value) => {
     const { stackId, index } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
@@ -508,7 +508,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   ipc.handle(channels.create, openNewStack)
   // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
   // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
-  // close_page act like the switcher's rows and × and the tree's ×.
+  // close_page act like the stack list's rows and × and the tree's ×.
   provideStacks({
     open: openNewStack,
     list: (): StackInfo[] =>

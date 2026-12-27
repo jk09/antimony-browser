@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Stack } from '../ipc'
 import {
   backTarget,
-  collapse,
   deriveName,
   forwardTarget,
   navigated,
@@ -16,7 +15,6 @@ import {
   slug,
   trimToActive,
   uniqueName,
-  type CollapsedItem,
 } from './tree'
 
 const A = 'https://a.example/'
@@ -172,20 +170,6 @@ describe('stack tree', () => {
     // Trimmed to its active page, the stack is an ordinary one.
     trimToActive(stack)
     expect(stack.startRoot).toBeUndefined()
-  })
-
-  it('collapses long trees around the active row', () => {
-    const show = (items: CollapsedItem[]) =>
-      items.map((item) => (item.kind === 'row' ? item.index : `…${item.from}-${item.to}`))
-    expect(show(collapse(5, 4, 8))).toEqual([0, 1, 2, 3, 4])
-    // Active in the tail: root, ellipsis, the last rows.
-    expect(show(collapse(20, 19, 8))).toEqual([0, '…1-13', 14, 15, 16, 17, 18, 19])
-    expect(show(collapse(20, 0, 8))).toEqual([0, '…1-13', 14, 15, 16, 17, 18, 19])
-    // Active in the middle: rows up to it, then a second ellipsis.
-    expect(show(collapse(20, 10, 8))).toEqual([0, '…1-5', 6, 7, 8, 9, 10, '…11-19'])
-    // Active near the top: no first ellipsis.
-    expect(show(collapse(20, 3, 8))).toEqual([0, 1, 2, 3, 4, 5, 6, '…7-19'])
-    expect(show(collapse(20, 10, 2))).toEqual([0, '…1-9', 10, '…11-19'])
   })
 
   it('outlines the stack for the model, keeping the path to the active page', () => {

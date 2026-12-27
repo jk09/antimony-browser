@@ -20,22 +20,21 @@ import type {
   StackSummary,
 } from '../ipc'
 import { shortcutLabel } from '../shared/keys'
-import { collapse, slug, uniqueName, type CollapsedItem } from '../shared/tree'
+import { guides, type Guide } from '../shared/guides'
+import { slug, uniqueName } from '../shared/tree'
 import { matchRanges, queryWords, searchPages, urlPrefixLength } from '../shared/search'
+import { ResizeEdge } from './ResizeEdge'
 
-/** A tree row's height, and what the panel shows besides them (paddings, switcher row, URL line). */
-export const ROW_HEIGHT = 23
-export const CHROME_HEIGHT = 80
+/** Limits of the stacks column; the pages take the rest of the panel. */
+export const COLUMN_WIDTH = { min: 120, max: 600 }
+export const DEFAULT_COLUMN_WIDTH = 180
 /** Pages of all stacks the stack list's search shows at most. */
 export const MAX_PAGE_HITS = 50
 /** How long a mouse click on a stack waits for a second click (rename) before switching. */
 export const RENAME_CLICK_MS = 250
-const INDENT_PX = 12
-const MAX_INDENT_DEPTH = 8
-
-/** Lines of the tree that fit the panel in a window `height` px high, at least 4. */
-export const maxRowsFor = (height: number) =>
-  Math.max(4, Math.floor((height - CHROME_HEIGHT) / ROW_HEIGHT))
+const LANE_PX = 12
+/** Deeper branches share the last lane, so titles keep their room. */
+const MAX_LANE = 8
 
 function useLive<T>(load: () => Promise<T>, subscribe: (fn: (value: T) => void) => () => void) {
   const [value, setValue] = useState<T | null>(null)
@@ -55,16 +54,6 @@ function useLive<T>(load: () => Promise<T>, subscribe: (fn: (value: T) => void) 
   return value
 }
 
-function useWindowHeight() {
-  const [height, setHeight] = useState(window.innerHeight)
-  useEffect(() => {
-    const update = () => setHeight(window.innerHeight)
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [])
-  return height
-}
-
 const platform = () => (/Mac/.test(navigator.userAgent) ? 'darwin' : 'other')
 /** `Ctrl+R` (`Cmd+R` on macOS) as a hint, and `Control+R` (`Meta+R`) for aria-keyshortcuts. */
 const hint = (command: StackCommand) => shortcutLabel(command, platform())
@@ -77,7 +66,7 @@ interface Cycle {
   index: number
 }
 
-/** Moves focus between the tree's rows and ellipsis buttons with ↑ ↓ Home End. */
+/** Moves focus between the tree's rows with ↑ ↓ Home End. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-tree-item]'))
   const at = items.indexOf(document.activeElement as HTMLElement)
@@ -92,14 +81,36 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   items[next]?.focus()
 }
 
+/** The lines from the pages above to this page's dot, and on to the pages opened from it. */
+function GuideLines({ guide }: { guide: Guide }) {
+  const x = (lane: number) => Math.min(lane, MAX_LANE) * LANE_PX + LANE_PX / 2
+  const at = x(guide.lane)
+  const fromLeft = guide.from === 'left' ? x(guide.lane - 1) : at
+  return (
+    <span className="stack-guides" style={{ width: at + LANE_PX / 2 + 2 }} aria-hidden="true">
+      {[...new Set(guide.through.map(x))].map((left) => (
+        <span key={left} className="stack-guide" style={{ left }} />
+      ))}
+      {guide.from === 'above' && <span className="stack-guide up" style={{ left: at }} />}
+      {fromLeft < at && (
+        <span className="stack-guide branch" style={{ left: fromLeft, width: at - fromLeft }} />
+      )}
+      {guide.down && <span className="stack-guide down" style={{ left: at }} />}
+      <span className="stack-dot" style={{ left: at }} />
+    </span>
+  )
+}
+
 function Row({
   row,
+  guide,
   active,
   loading,
   onPick,
   onClose,
 }: {
   row: StackRow
+  guide: Guide
   active: boolean
   loading: boolean
   onPick: (row: StackRow) => void
@@ -114,7 +125,6 @@ function Row({
       aria-selected={active}
       aria-current={active ? 'page' : undefined}
       className={`stack-row${active ? ' active' : ''}`}
-      style={{ paddingLeft: Math.min(row.depth, MAX_INDENT_DEPTH) * INDENT_PX }}
       title={row.url}
       tabIndex={active ? 0 : -1}
       data-tree-item=""
@@ -131,11 +141,7 @@ function Row({
         }
       }}
     >
-      {row.depth > 0 && (
-        <span className="stack-connector" aria-hidden="true">
-          {row.last ? '└' : '├'}
-        </span>
-      )}
+      <GuideLines guide={guide} />
       <span className="stack-row-text">
         <span className="stack-row-title">
           {label}
@@ -210,7 +216,7 @@ function AudioButton({ stack, label }: { stack: StackSummary; label: string }) {
  * Keys in a tree that leave it: Escape returns to the page (`onLeave`), and a printable character
  * (no Ctrl/Cmd/Alt; Space still opens the row) starts a search with it (`onType`).
  */
-function treeKeys(onLeave: (() => void) | undefined, onType: ((text: string) => void) | undefined) {
+function treeKeys(onLeave: () => void, onType: (text: string) => void) {
   return (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement
     if (!target.hasAttribute('data-tree-item') || event.nativeEvent.isComposing) return
@@ -218,11 +224,10 @@ function treeKeys(onLeave: (() => void) | undefined, onType: ((text: string) => 
       event.preventDefault()
       event.stopPropagation()
     }
-    if (event.key === 'Escape' && onLeave) {
+    if (event.key === 'Escape') {
       consume()
       onLeave()
     } else if (
-      onType &&
       event.key.length === 1 &&
       event.key !== ' ' &&
       !event.ctrlKey &&
@@ -235,16 +240,14 @@ function treeKeys(onLeave: (() => void) | undefined, onType: ((text: string) => 
   }
 }
 
-/** Rows, or the collapsed form of them (root, ellipses, the rows around the active one). */
+/** The stack's pages with their guide lines. */
 function Tree({
   label,
   rows,
   activeId,
   loading,
-  items,
   onPick,
   onClose,
-  onMore,
   onLeave,
   onType,
 }: {
@@ -252,15 +255,14 @@ function Tree({
   rows: StackRow[]
   activeId: number | null
   loading: boolean
-  items: CollapsedItem[]
   onPick: (row: StackRow) => void
   onClose: ((row: StackRow) => void) | undefined
-  onMore?: (button: HTMLButtonElement) => void
-  /** Escape in the tree (the full stack closes itself instead). */
-  onLeave?: () => void
+  /** Escape in the tree. */
+  onLeave: () => void
   /** A character typed in the tree: search with it. */
-  onType?: (text: string) => void
+  onType: (text: string) => void
 }) {
+  const lines = useMemo(() => guides(rows), [rows])
   return (
     <ul
       role="tree"
@@ -269,36 +271,17 @@ function Tree({
       onKeyDownCapture={treeKeys(onLeave, onType)}
       onKeyDown={moveFocus}
     >
-      {items.map((item): ReactNode => {
-        if (item.kind === 'row') {
-          const row = rows[item.index]!
-          return (
-            <Row
-              key={row.id}
-              row={row}
-              active={row.id === activeId}
-              loading={loading}
-              onPick={onPick}
-              onClose={onClose}
-            />
-          )
-        }
-        const hidden = item.to - item.from + 1
-        return (
-          <li role="none" key={`more-${item.from}`} className="stack-more-item">
-            <button
-              type="button"
-              className="stack-more"
-              data-tree-item=""
-              tabIndex={-1}
-              aria-label={`Show ${hidden} more pages`}
-              onClick={(event) => onMore?.(event.currentTarget)}
-            >
-              ⋯ {hidden} more
-            </button>
-          </li>
-        )
-      })}
+      {rows.map((row, index) => (
+        <Row
+          key={row.id}
+          row={row}
+          guide={lines[index]!}
+          active={row.id === activeId}
+          loading={loading}
+          onPick={onPick}
+          onClose={onClose}
+        />
+      ))}
     </ul>
   )
 }
@@ -391,19 +374,17 @@ function Results({
 }
 
 /**
- * The stacks panel's content for the current tab: the stack switcher and the navigation tree.
- * Clicking a row goes to that page and leaves the tree as it is; a tree taller than the panel
- * collapses its middle into ellipses that open the full stack. `onReveal` shows the panel, before
+ * The stacks panel's content, two columns side by side: all stacks, and the current stack's pages
+ * with guide lines from each page to the ones opened from it. Clicking a stack switches to it;
+ * clicking a page goes to it and leaves the tree as it is. `onReveal` shows the panel, before
  * Ctrl/Cmd+E focuses something in it.
  */
-export function StackHeader({ onReveal }: { onReveal?: () => void }) {
+export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   const api = window.antimony
   const stacks = useLive<StacksState>(api.stacks.state, api.stacks.onChanged)
   const agent = useLive<AgentState>(api.agent.state, api.agent.onStateChanged)
   const [navigation, setNavigation] = useState<NavigationState | null>(null)
-  const [listOpen, setListOpen] = useState(false)
-  const [overlayOpen, setOverlayOpen] = useState(false)
-  const opener = useRef<HTMLButtonElement | null>(null)
+  const [columnWidth, setColumnWidth] = useState(DEFAULT_COLUMN_WIDTH)
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -412,10 +393,7 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const [selected, setSelected] = useState(0)
   // Set when the search closes: the active row takes focus once the tree is back.
   const refocusTree = useRef(false)
-  const overlay = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const switcher = useRef<HTMLButtonElement>(null)
-  const listSearch = useRef<HTMLInputElement>(null)
   const listId = useId()
   const [listQuery, setListQuery] = useState('')
   const [listSelected, setListSelected] = useState(0)
@@ -428,15 +406,13 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   /** A stack moved with Alt+↑/↓: its row's button takes focus again once the list re-renders. */
   const refocusStack = useRef<string | null>(null)
   const [allPages, setAllPages] = useState<StackPages[]>([])
-  const height = useWindowHeight()
 
   useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
 
   const running = agent !== null && agent.status !== 'idle'
   const current = stacks?.current ?? null
-  const rows = current?.rows ?? []
+  const rows = useMemo(() => current?.rows ?? [], [current])
   const activeId = current?.activeId ?? null
-  const activeIndex = rows.findIndex((row) => row.id === activeId)
   const loading = navigation?.loading ?? false
   const report = (reason: unknown) => console.error(reason)
 
@@ -446,7 +422,6 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const focusActiveRow = () =>
     tree.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
   const startSearch = (text: string) => {
-    setOverlayOpen(false)
     setQuery(text)
     setSelected(0)
     search.current?.focus()
@@ -463,38 +438,21 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
     refocusTree.current = false
     focusActiveRow()
   })
-  const closeOverlay = () => {
-    setOverlayOpen(false)
-    opener.current?.focus()
-  }
-
-  // The overlay and the stack list close on a click outside them.
+  // The active page and the current stack stay in view.
+  const currentStackId = current?.id
   useEffect(() => {
-    if (!overlayOpen && !listOpen) return
-    const onDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (overlayOpen && !overlay.current?.contains(target)) setOverlayOpen(false)
-      if (listOpen && !list.current?.contains(target)) setListOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [overlayOpen, listOpen])
-
-  // The full stack opens scrolled to the active row, with focus on it.
+    tree.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
+  }, [currentStackId, activeId, searching])
   useEffect(() => {
-    if (!overlayOpen) return
-    const row = overlay.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    row?.scrollIntoView?.({ block: 'center' })
-    row?.focus()
-  }, [overlayOpen])
+    list.current?.querySelector<HTMLElement>('li.current')?.scrollIntoView?.({ block: 'nearest' })
+  }, [currentStackId])
 
   const pick = (row: StackRow) => {
-    setOverlayOpen(false)
     if (row.id !== activeId) api.stacks.goToNode(row.id).catch(report)
   }
 
-  const name = current?.name || (current && rows.length > 0 ? rows[0]!.title || 'Untitled' : '')
-  const currentSummary = stacks?.stacks.find((stack) => stack.id === current?.id)
   const blocked = running ? 'Stop the assistant first to switch stacks' : undefined
 
   const reload = () => {
@@ -502,14 +460,12 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   }
   const newStack = () => {
     if (running) return
-    setListOpen(false)
     api.stacks.create().catch(report)
   }
   // Ctrl/Cmd+T: the home page as a new branch of the current stack (nothing without a home page);
   // an empty or missing stack is New stack's business.
   const newPage = () => {
     if (running) return
-    setListOpen(false)
     if (activeId === null) return newStack()
     api.stacks
       .home()
@@ -519,7 +475,6 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const closeRow = running
     ? undefined
     : (row: StackRow) => {
-        setOverlayOpen(false)
         api.stacks.closeNode(row.id).catch(report)
       }
   const closeActive = () => {
@@ -533,7 +488,6 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const setCycle = (next: Cycle | null) => {
     cycleRef.current = next
     setCycleState(next)
-    setListOpen(next !== null)
   }
   const cycleStep = (step: 1 | -1) => {
     const open = cycleRef.current
@@ -620,7 +574,7 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const target = cycle ? cycle.order[cycle.index] : undefined
 
   // The stack list's search: stacks whose name or root title has every word, then pages of any
-  // stack (title or URL). Opened by click it takes focus; opened by Ctrl+Tab focus stays put.
+  // stack (title or URL). Ctrl+Tab shows the whole list while it highlights a stack.
   const listWords = queryWords(listQuery)
   const allStacks = stacks?.stacks ?? []
   const shownStacks =
@@ -644,15 +598,12 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const listCount = shownStacks.length + pageHits.length
   const listIndex = listCount === 0 ? -1 : Math.min(listSelected, listCount - 1)
   const listOptionId = (index: number) => `${listId}-${index}`
-  const openList = () => {
-    setListQuery('')
-    setListSelected(0)
-    setListOpen(true)
+  const loadPages = () => {
     api.stacks.pages().then(setAllPages).catch(report)
   }
-  const closeList = () => {
-    setListOpen(false)
-    switcher.current?.focus()
+  const clearListSearch = () => {
+    setListQuery('')
+    setListSelected(0)
   }
   // Reordering (drag-and-drop, Alt+↑/↓) works on the whole list: not while it is filtered or
   // while Ctrl+Tab highlights a stack. It stays on while the assistant runs: moving loses nothing.
@@ -680,7 +631,21 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   }
   const onRowKey = (event: KeyboardEvent<HTMLButtonElement>, stack: StackSummary, n: number) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
-    if (!canReorder || !event.altKey || step === undefined) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      void api.prompt.focusPage()
+      return
+    }
+    if (step === undefined) return
+    if (!event.altKey) {
+      event.preventDefault()
+      const buttons = list.current?.querySelectorAll<HTMLElement>(
+        '[data-stack-id] .stack-list-item',
+      )
+      buttons?.[n + step]?.focus()
+      return
+    }
+    if (!canReorder) return
     event.preventDefault()
     const to = n + step
     if (to < 0 || to >= allStacks.length) return
@@ -700,7 +665,7 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
 
   const switchStack = (stack: StackSummary) => {
     if (running) return
-    setListOpen(false)
+    clearListSearch()
     api.stacks.switch(stack.id).catch(report)
   }
   const cancelPendingSwitch = () => {
@@ -740,18 +705,21 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   }
   const openStackPage = (stackId: string, row: StackPageRow) => {
     if (running) return
-    setListOpen(false)
+    clearListSearch()
     api.stacks.openPage(stackId, row.id).catch(report)
   }
+  const focusCurrentStack = () =>
+    list.current?.querySelector<HTMLElement>('li.current .stack-list-item')?.focus()
   const onListSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step !== undefined) {
       event.preventDefault()
-      if (listCount > 0) setListSelected((listIndex + step + listCount) % listCount)
+      if (listWords.length === 0) focusCurrentStack()
+      else if (listCount > 0) setListSelected((listIndex + step + listCount) % listCount)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      if (listIndex < 0) return
+      if (listIndex < 0 || listWords.length === 0) return
       if (listIndex < shownStacks.length) switchStack(shownStacks[listIndex]!)
       else {
         const hit = pageHits[listIndex - shownStacks.length]!
@@ -760,91 +728,50 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (listQuery !== '') {
-        setListQuery('')
-        setListSelected(0)
-      } else closeList()
+      if (listQuery !== '') clearListSearch()
+      else void api.prompt.focusPage()
     }
   }
 
-  // The stack list opened by click or key takes focus in its search box (not during Ctrl+Tab).
-  useEffect(() => {
-    if (listOpen && !cycleRef.current) listSearch.current?.focus()
-  }, [listOpen])
+  // The search's selection and the stack Ctrl+Tab highlights are scrolled into view.
   useEffect(() => {
     list.current
-      ?.querySelector<HTMLElement>('.stack-list .selected')
+      ?.querySelector<HTMLElement>('.selected, .target')
       ?.scrollIntoView?.({ block: 'nearest' })
-  }, [listIndex])
+  }, [listIndex, target])
 
   return (
-    <div className="stack-header" ref={panel}>
-      <div className="stack-switcher" ref={list}>
-        <button
-          ref={switcher}
-          type="button"
-          className="stack-name"
-          aria-haspopup="dialog"
-          aria-expanded={listOpen}
-          title={
-            blocked ?? `All stacks (${allStacks.length}): click to switch or search (Ctrl+Tab)`
-          }
-          aria-keyshortcuts="Control+Tab"
-          onClick={() => (listOpen ? setListOpen(false) : openList())}
-        >
-          <span className="stack-name-text">{name ? `@${name}` : 'New tab'}</span>
-          <span className="stack-count">
-            {allStacks.length}
-            <span className="visually-hidden">
-              {` ${allStacks.length === 1 ? 'stack' : 'stacks'}`}
-            </span>
-          </span>
-          <span className="stack-chevron" aria-hidden="true">
-            ▾
-          </span>
-        </button>
-        {currentSummary && (
-          <AudioButton stack={currentSummary} label={name ? `@${name}` : 'New tab'} />
-        )}
-        {rows.length > 0 && (
+    <div className="stack-columns" ref={panel}>
+      <section
+        className="stack-column stack-list"
+        aria-label="All stacks"
+        style={{ width: columnWidth }}
+        ref={list}
+      >
+        <div className="stack-toolbar">
           <input
-            ref={search}
             className="stack-search"
             type="text"
             role="combobox"
-            aria-label="Search pages in this stack"
+            aria-label="Search stacks and pages"
             aria-autocomplete="list"
-            aria-expanded={searching && hits.length > 0}
-            aria-controls={searching && hits.length > 0 ? resultsId : undefined}
+            aria-expanded={listCount > 0}
+            aria-controls={`${listId}-options`}
             aria-activedescendant={
-              searching && hits[selectedHit] !== undefined
-                ? `${resultsId}-${rows[hits[selectedHit]]!.id}`
-                : undefined
+              listWords.length > 0 && listIndex >= 0 ? listOptionId(listIndex) : undefined
             }
-            placeholder="Search pages"
-            title="Search this stack's pages by title or URL (or start typing in the tree)"
+            placeholder={`Search ${allStacks.length} ${allStacks.length === 1 ? 'stack' : 'stacks'}`}
+            title="Search all stacks and their pages (Ctrl+Tab switches stacks)"
             spellCheck={false}
             autoComplete="off"
-            value={query}
+            value={listQuery}
+            onFocus={loadPages}
             onChange={(event) => {
-              setQuery(event.target.value)
-              setSelected(0)
+              setListQuery(event.target.value)
+              setListSelected(0)
             }}
-            onKeyDown={onSearchKey}
+            onKeyDown={onListSearchKey}
           />
-        )}
-        <span className="stack-actions">
-          <button
-            type="button"
-            className="stack-action"
-            aria-label="Reload page"
-            title={`Reload page (${hint('reload')})`}
-            aria-keyshortcuts={ariaShortcut('reload')}
-            disabled={activeId === null}
-            onClick={reload}
-          >
-            ↻
-          </button>
           <button
             type="button"
             className="stack-action"
@@ -858,295 +785,274 @@ export function StackHeader({ onReveal }: { onReveal?: () => void }) {
           >
             +
           </button>
-        </span>
-        {listOpen && (
-          <div
-            className="stack-list"
-            role="dialog"
-            aria-label="Stacks"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') closeList()
-            }}
-          >
-            <input
-              ref={listSearch}
-              className="stack-list-search"
-              type="text"
-              role="combobox"
-              aria-label="Search stacks and pages"
-              aria-autocomplete="list"
-              aria-expanded={listCount > 0}
-              aria-controls={`${listId}-options`}
-              aria-activedescendant={
-                listWords.length > 0 && listIndex >= 0 ? listOptionId(listIndex) : undefined
-              }
-              placeholder="Search stacks and pages"
-              spellCheck={false}
-              autoComplete="off"
-              value={listQuery}
-              onChange={(event) => {
-                setListQuery(event.target.value)
-                setListSelected(0)
-              }}
-              onKeyDown={onListSearchKey}
-            />
-            {blocked && <p className="stack-list-note">{blocked}</p>}
-            <span className="visually-hidden" role="status">
-              {listWords.length > 0 &&
-                `${shownStacks.length} ${shownStacks.length === 1 ? 'stack' : 'stacks'}, ${pageHits.length} ${pageHits.length === 1 ? 'page' : 'pages'}`}
-            </span>
-            {listWords.length > 0 && listCount === 0 && (
-              <p className="stack-list-note">No matching stacks or pages</p>
-            )}
-            <ul id={`${listId}-options`}>
-              {shownStacks.map((stack, n) => (
-                <li
-                  key={stack.id}
-                  id={listOptionId(n)}
-                  data-stack-id={stack.id}
-                  draggable={canReorder}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = 'move'
-                    event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
-                    setDrag({ id: stack.id, gap: null })
-                  }}
-                  onDragOver={(event) => onRowDragOver(event, n)}
-                  onDrop={onRowDrop}
-                  onDragEnd={() => setDrag(null)}
-                  className={
-                    [
-                      stack.id === current?.id && 'current',
-                      stack.id === target && 'target',
-                      listWords.length > 0 && n === listIndex && 'selected',
-                      drag?.id === stack.id && 'dragging',
-                      drag?.gap === n && 'drop-before',
-                      drag?.gap === n + 1 && n === shownStacks.length - 1 && 'drop-after',
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  }
-                  aria-selected={
-                    target !== undefined
-                      ? stack.id === target
-                      : listWords.length > 0
-                        ? n === listIndex
-                        : undefined
-                  }
-                  onMouseMove={() => listWords.length > 0 && n !== listIndex && setListSelected(n)}
-                >
-                  {renaming?.id === stack.id ? (
-                    <span className="stack-list-item stack-rename">
-                      <input
-                        className="stack-rename-input"
-                        aria-label={`New name for ${stack.name ? `@${stack.name}` : 'New tab'}`}
-                        aria-describedby={`${listId}-rename-note`}
-                        value={renaming.text}
-                        spellCheck={false}
-                        autoComplete="off"
-                        // Takes focus with the name selected, ready to be typed over.
-                        ref={(input) => {
-                          if (input && document.activeElement !== input) {
-                            input.focus()
-                            input.select()
-                          }
-                        }}
-                        onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
-                        onKeyDown={(event) => {
-                          event.stopPropagation()
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            endRename(true)
-                          } else if (event.key === 'Escape') {
-                            event.preventDefault()
-                            endRename(false)
-                          }
-                        }}
-                        onBlur={() => endRename(false)}
-                      />
-                      <span id={`${listId}-rename-note`} className="stack-list-detail">
-                        {renamePreview(renaming)
-                          ? `Enter: @${renamePreview(renaming)} · Escape: cancel`
-                          : 'Use letters or digits · Escape: cancel'}
-                      </span>
+        </div>
+        {listWords.length > 0 && (
+          <span className="visually-hidden" role="status">
+            {`${shownStacks.length} ${shownStacks.length === 1 ? 'stack' : 'stacks'}, ${pageHits.length} ${pageHits.length === 1 ? 'page' : 'pages'}`}
+          </span>
+        )}
+        <div className="stack-scroll">
+          {listWords.length > 0 && listCount === 0 && (
+            <p className="stack-list-note">No matching stacks or pages</p>
+          )}
+          <ul id={`${listId}-options`}>
+            {shownStacks.map((stack, n) => (
+              <li
+                key={stack.id}
+                id={listOptionId(n)}
+                data-stack-id={stack.id}
+                draggable={canReorder}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
+                  setDrag({ id: stack.id, gap: null })
+                }}
+                onDragOver={(event) => onRowDragOver(event, n)}
+                onDrop={onRowDrop}
+                onDragEnd={() => setDrag(null)}
+                className={
+                  [
+                    stack.id === current?.id && 'current',
+                    stack.id === target && 'target',
+                    listWords.length > 0 && n === listIndex && 'selected',
+                    drag?.id === stack.id && 'dragging',
+                    drag?.gap === n && 'drop-before',
+                    drag?.gap === n + 1 && n === shownStacks.length - 1 && 'drop-after',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                aria-selected={
+                  target !== undefined
+                    ? stack.id === target
+                    : listWords.length > 0
+                      ? n === listIndex
+                      : undefined
+                }
+                onMouseMove={() => listWords.length > 0 && n !== listIndex && setListSelected(n)}
+              >
+                {renaming?.id === stack.id ? (
+                  <span className="stack-list-item stack-rename">
+                    <input
+                      className="stack-rename-input"
+                      aria-label={`New name for ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                      aria-describedby={`${listId}-rename-note`}
+                      value={renaming.text}
+                      spellCheck={false}
+                      autoComplete="off"
+                      // Takes focus with the name selected, ready to be typed over.
+                      ref={(input) => {
+                        if (input && document.activeElement !== input) {
+                          input.focus()
+                          input.select()
+                        }
+                      }}
+                      onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
+                      onKeyDown={(event) => {
+                        event.stopPropagation()
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          endRename(true)
+                        } else if (event.key === 'Escape') {
+                          event.preventDefault()
+                          endRename(false)
+                        }
+                      }}
+                      onBlur={() => endRename(false)}
+                    />
+                    <span id={`${listId}-rename-note`} className="stack-list-detail">
+                      {renamePreview(renaming)
+                        ? `Enter: @${renamePreview(renaming)} · Escape: cancel`
+                        : 'Use letters or digits · Escape: cancel'}
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="stack-list-item"
-                      aria-current={stack.id === current?.id ? 'true' : undefined}
-                      disabled={running}
-                      title={
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="stack-list-item"
+                    aria-current={stack.id === current?.id ? 'true' : undefined}
+                    disabled={running}
+                    title={
+                      (blocked ??
                         [
                           canRename && 'Double-click or F2 to rename',
                           canReorder && 'drag or Alt+↑/↓ to reorder',
                         ]
                           .filter(Boolean)
-                          .join('; ') || undefined
-                      }
-                      aria-keyshortcuts={
-                        [canRename && 'F2', canReorder && 'Alt+ArrowUp Alt+ArrowDown']
-                          .filter(Boolean)
-                          .join(' ') || undefined
-                      }
-                      onClick={(event) => onRowClick(event, stack)}
-                      onDoubleClick={() => startRename(stack)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'F2') {
-                          event.preventDefault()
-                          startRename(stack)
-                        } else onRowKey(event, stack, n)
-                      }}
-                    >
-                      <span className="stack-list-name">
-                        <Highlight
-                          text={stack.name ? `@${stack.name}` : 'New tab'}
-                          query={listQuery}
-                        />
-                      </span>
-                      <span className="stack-list-detail">
-                        <Highlight text={stack.rootTitle} query={listQuery} /> · {stack.pages}{' '}
-                        {stack.pages === 1 ? 'page' : 'pages'}
-                      </span>
-                    </button>
-                  )}
-                  <AudioButton stack={stack} label={stack.name ? `@${stack.name}` : 'New tab'} />
-                  {renaming?.id !== stack.id && (
-                    <button
-                      type="button"
-                      className="stack-list-rename"
-                      aria-label={`Rename ${stack.name ? `@${stack.name}` : 'New tab'}`}
-                      title="Rename (F2)"
-                      disabled={!canRename}
-                      // Keeps the click from reaching the row: it would switch to the stack.
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => startRename(stack)}
-                    >
-                      ✎
-                    </button>
-                  )}
+                          .join('; ')) ||
+                      undefined
+                    }
+                    aria-keyshortcuts={
+                      [canRename && 'F2', canReorder && 'Alt+ArrowUp Alt+ArrowDown']
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
+                    onClick={(event) => onRowClick(event, stack)}
+                    onDoubleClick={() => startRename(stack)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'F2') {
+                        event.preventDefault()
+                        startRename(stack)
+                      } else onRowKey(event, stack, n)
+                    }}
+                  >
+                    <span className="stack-list-name">
+                      <Highlight
+                        text={stack.name ? `@${stack.name}` : 'New tab'}
+                        query={listQuery}
+                      />
+                    </span>
+                    <span className="stack-list-detail">
+                      {stack.pages} {stack.pages === 1 ? 'page' : 'pages'} ·{' '}
+                      <Highlight text={stack.rootTitle} query={listQuery} />
+                    </span>
+                  </button>
+                )}
+                <AudioButton stack={stack} label={stack.name ? `@${stack.name}` : 'New tab'} />
+                {renaming?.id !== stack.id && (
                   <button
                     type="button"
-                    className="stack-list-close"
-                    aria-label={`Close ${stack.name ? `@${stack.name}` : 'New tab'}`}
-                    disabled={running}
-                    onClick={() => api.stacks.close(stack.id).catch(report)}
+                    className="stack-list-rename"
+                    aria-label={`Rename ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                    title="Rename (F2)"
+                    disabled={!canRename}
+                    // Keeps the click from reaching the row: it would switch to the stack.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => startRename(stack)}
                   >
-                    ×
+                    ✎
                   </button>
-                </li>
-              ))}
-            </ul>
-            {pageHits.length > 0 && (
-              <>
-                <p className="stack-list-heading">Pages</p>
-                <ul aria-label="Matching pages">
-                  {pageHits.map(({ stack, row }, i) => {
-                    const n = shownStacks.length + i
-                    return (
-                      <li
-                        key={`${stack.id}-${row.id}`}
-                        id={listOptionId(n)}
-                        className={n === listIndex ? 'selected' : undefined}
-                        aria-selected={n === listIndex}
-                        onMouseMove={() => n !== listIndex && setListSelected(n)}
+                )}
+                <button
+                  type="button"
+                  className="stack-list-close"
+                  aria-label={`Close ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                  disabled={running}
+                  onClick={() => api.stacks.close(stack.id).catch(report)}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          {pageHits.length > 0 && (
+            <>
+              <p className="stack-list-heading">Pages</p>
+              <ul aria-label="Matching pages">
+                {pageHits.map(({ stack, row }, i) => {
+                  const n = shownStacks.length + i
+                  return (
+                    <li
+                      key={`${stack.id}-${row.id}`}
+                      id={listOptionId(n)}
+                      className={n === listIndex ? 'selected' : undefined}
+                      aria-selected={n === listIndex}
+                      onMouseMove={() => n !== listIndex && setListSelected(n)}
+                    >
+                      <button
+                        type="button"
+                        className="stack-list-item"
+                        title={row.url}
+                        disabled={running}
+                        onClick={() => openStackPage(stack.id, row)}
                       >
-                        <button
-                          type="button"
-                          className="stack-list-item"
-                          title={row.url}
-                          disabled={running}
-                          onClick={() => openStackPage(stack.id, row)}
-                        >
-                          <span className="stack-list-name">
-                            <Highlight text={row.title || row.url} query={listQuery} />
-                          </span>
-                          <span className="stack-list-detail">
-                            @{stack.name} · {row.url.slice(0, urlPrefixLength(row.url))}
-                            <Highlight
-                              text={row.url.slice(urlPrefixLength(row.url))}
-                              query={listQuery}
-                            />
-                          </span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
-            )}
-            <button type="button" className="stack-list-new" disabled={running} onClick={newStack}>
-              + New stack
-            </button>
+                        <span className="stack-list-name">
+                          <Highlight text={row.title || row.url} query={listQuery} />
+                        </span>
+                        <span className="stack-list-detail">
+                          @{stack.name} · {row.url.slice(0, urlPrefixLength(row.url))}
+                          <Highlight
+                            text={row.url.slice(urlPrefixLength(row.url))}
+                            query={listQuery}
+                          />
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
+        </div>
+        <ResizeEdge
+          label="Resize stack list"
+          width={columnWidth}
+          limits={COLUMN_WIDTH}
+          onResize={setColumnWidth}
+        />
+      </section>
+      <section className="stack-column stack-pages" aria-label="Pages of the stack">
+        <div className="stack-toolbar">
+          {rows.length > 0 && (
+            <input
+              ref={search}
+              className="stack-search"
+              type="text"
+              role="combobox"
+              aria-label="Search pages in this stack"
+              aria-autocomplete="list"
+              aria-expanded={searching && hits.length > 0}
+              aria-controls={searching && hits.length > 0 ? resultsId : undefined}
+              aria-activedescendant={
+                searching && hits[selectedHit] !== undefined
+                  ? `${resultsId}-${rows[hits[selectedHit]]!.id}`
+                  : undefined
+              }
+              placeholder="Search pages"
+              title="Search this stack's pages by title or URL (or start typing in the tree)"
+              spellCheck={false}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setSelected(0)
+              }}
+              onKeyDown={onSearchKey}
+            />
+          )}
+          <button
+            type="button"
+            className="stack-action"
+            aria-label="Reload page"
+            title={`Reload page (${hint('reload')})`}
+            aria-keyshortcuts={ariaShortcut('reload')}
+            disabled={activeId === null}
+            onClick={reload}
+          >
+            ↻
+          </button>
+        </div>
+        {rows.length === 0 && <p className="stack-list-note">No pages yet</p>}
+        {rows.length > 0 && searching && (
+          <Results
+            id={resultsId}
+            rows={rows}
+            hits={hits}
+            selected={selectedHit}
+            query={query}
+            activeId={activeId}
+            onPick={(row) => {
+              pick(row)
+              endSearch()
+            }}
+            onSelect={setSelected}
+          />
+        )}
+        {rows.length > 0 && !searching && (
+          <div ref={tree} className="stack-scroll">
+            <Tree
+              label="Navigation stack"
+              rows={rows}
+              activeId={activeId}
+              loading={loading}
+              onPick={pick}
+              onClose={closeRow}
+              onLeave={() => void api.prompt.focusPage()}
+              onType={startSearch}
+            />
           </div>
         )}
-      </div>
-      {rows.length > 0 && searching && (
-        <Results
-          id={resultsId}
-          rows={rows}
-          hits={hits}
-          selected={selectedHit}
-          query={query}
-          activeId={activeId}
-          onPick={(row) => {
-            pick(row)
-            endSearch()
-          }}
-          onSelect={setSelected}
-        />
-      )}
-      {rows.length > 0 && !searching && (
-        <div ref={tree} className="stack-tree-wrap">
-          <Tree
-            label="Navigation stack"
-            rows={rows}
-            activeId={activeId}
-            loading={loading}
-            items={collapse(rows.length, activeIndex, maxRowsFor(height))}
-            onPick={pick}
-            onClose={closeRow}
-            onMore={(button) => {
-              opener.current = button
-              setOverlayOpen(true)
-            }}
-            onLeave={() => void api.prompt.focusPage()}
-            onType={startSearch}
-          />
-        </div>
-      )}
-      {overlayOpen && (
-        <div
-          ref={overlay}
-          className="stack-overlay"
-          role="dialog"
-          aria-label="Full stack"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.stopPropagation()
-              closeOverlay()
-            }
-          }}
-        >
-          <div className="stack-overlay-head">
-            <span>
-              {name ? `@${name}` : 'Stack'} · {rows.length} pages
-            </span>
-            <button type="button" aria-label="Close full stack" onClick={closeOverlay}>
-              ×
-            </button>
-          </div>
-          <Tree
-            label="Full navigation stack"
-            rows={rows}
-            activeId={activeId}
-            loading={loading}
-            items={rows.map((_, index) => ({ kind: 'row', index }))}
-            onPick={pick}
-            onClose={closeRow}
-            onType={startSearch}
-          />
-        </div>
-      )}
+      </section>
     </div>
   )
 }
