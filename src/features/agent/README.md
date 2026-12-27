@@ -21,6 +21,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - History search and recall results are untrusted and, like reading a page, make leaving the site later in the run need approval – `main/tools.test.ts › search_history`, `› recall_history`, `main/agent.test.ts › also after a history search…`, `› recalls by an attached image…`
 - `recall_history` only uses images attached to the current request (by number) and is aborted when the run stops – `main/tools.test.ts › uses the n-th attached image…`, `main/agent.test.ts › aborts a recall…`
 - Every click, key press and typing, and any navigation to another site after page content was read, waits for Allow / Allow for this run; Deny reaches the model as a denied result – `main/agent.test.ts › waits for approval…`, `› tells the model when the user denies…`, `› cross-site navigation after reading a page`, `e2e/prompt.spec.ts › with page access…`
+- Never takes a screenshot while a password Antimony filled shows as plain text – `main/browser.test.ts › takes no screenshot…`
 - Never types into password or payment card fields – `main/agent.test.ts › refuses typing into sensitive fields…`, `shared/page-scripts.test.ts › flags password…`
 - Macro tools need no page access; after page or history content was read in the run, saving or deleting a macro waits for approval; `<browser_state>` lists the saved macros – `main/agent.test.ts › macros`
 - Page content reaches the model inside `<untrusted_page_content>` – `main/tools.test.ts › untrusted`, `e2e/prompt.spec.ts`
@@ -32,7 +33,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - A run ends after 25 model steps (`--max-turns`) – `main/agent.test.ts › ends with an error after the step limit`
 
 ## Dependencies
-- Features: navigation (`getPage` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them)
+- Features: navigation (`getPage` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`), passwords (`filledPassword`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them)
 - App: `createJsonStore` (`src/app/main/json-store.ts`)
 - Electron: `webContents.executeJavaScriptInIsolatedWorld`, `sendInputEvent`, `insertText`, `capturePage`
 - Network: none of its own; the CLI talks to Anthropic

@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | Fill and save logins from an encrypted Windows store and from Bitwarden; passkeys through Windows |
 | **Spec ID** | guarded-cedar-k7p3xw |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:45 +00:00 |
-| **Last updated** | 2026-12-27 18:45 +00:00 |
+| **Last updated** | 2026-12-27 19:00 +00:00 |
 | **Affected features** | passwords (new), navigation, agent, prompt, history |
 | **Target release** | – |
-| **Related links** | ADRs 0004, 0009, 0015, 0019; PR #121 (address bar over the page) |
+| **Related links** | ADRs 0004, 0009, 0015, 0019; ADRs 0025–0027; PRs #121 (address bar over the page), #123 |
 
 ## 2. Summary
 
@@ -103,14 +103,14 @@ What each source offers today (checked 2026-12-27):
 
 ## 11. Acceptance Criteria
 
-- [ ] The key menu lists only logins matching the page and fills the chosen one; other hosts, iframes, `http:` pages and pages that navigated get nothing.
-- [ ] A submitted new or changed login is offered once and stored only after a choice; "Never" is remembered.
-- [ ] `passwords.json` contains no plain-text password; saving is refused with `basic_text`.
+- [x] The key menu lists only logins matching the page and fills the chosen one; other hosts, iframes, `http:` pages and pages that navigated get nothing.
+- [x] A submitted new or changed login is offered once and stored only after a choice; "Never" is remembered.
+- [x] `passwords.json` contains no plain-text password; saving is refused with `basic_text`.
 - [ ] On Windows, filling from this PC asks Windows Hello, and a cancelled prompt fills nothing.
-- [ ] With a fake `bw`, unlock, list, fill, create, update and lock work, and no secret appears in arguments, logs or errors.
-- [ ] No password reaches a model request: checked in tool results, screenshots and the conversation.
-- [ ] A filled page leaves no text, summary, screenshot or thumbnail in history.
-- [ ] Creating and using a passkey works with a virtual authenticator.
+- [x] With a fake `bw`, unlock, list, fill, create, update and lock work, and no secret appears in arguments, logs or errors.
+- [x] No password reaches a model request: checked in tool results, screenshots and the conversation.
+- [x] A filled page leaves no text, summary, screenshot or thumbnail in history.
+- [x] Creating and using a passkey works with a virtual authenticator.
 
 ## 12. Testing / Verification
 
@@ -127,3 +127,10 @@ What each source offers today (checked 2026-12-27):
 - Follow-up work: importing password exports, one-time codes from Bitwarden, filling in iframes.
 
 ## 14. Changes during implementation
+
+- One pull request instead of two: the submit script proved reliable (8 of 8 submits in the e2e test), so the offer to save ships with the rest.
+- The key shows on every https or localhost page, not only where a password field was found. Two-page sign-ins ask for the username first, and forms added late would have been missed.
+- The Windows Hello acceptance criterion stays open: it needs the manual check on Windows in section 12.
+- The conversation has nothing to filter: passwords are handled only by the Passwords page, the save bar and native dialogs, none of which the assistant can read.
+- An unanswered offer to save is dropped after 5 minutes. The assistant panel shows itself for an offer, as it does for approvals.
+- Bitwarden items set to ask for the master password again are not filled; Antimony points to Bitwarden's app.

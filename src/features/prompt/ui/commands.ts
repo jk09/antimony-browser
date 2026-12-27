@@ -145,6 +145,9 @@ export async function runCommand(
     case 'skills':
       await api.skills.requestOpen()
       return { close: true }
+    case 'passwords':
+      await api.passwords.requestOpen()
+      return { close: true }
     case 'feedback': {
       if (!args.trim()) return error('Type your feedback after /feedback, then press Enter.')
       const sent = await api.feedback.send(args)
