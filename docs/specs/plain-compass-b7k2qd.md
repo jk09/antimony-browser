@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | The prompt explains itself: examples, plain help, fixed or AI results marked, one language; checked by an agent that plays a first-time user |
 | **Spec ID** | plain-compass-b7k2qd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:10 +00:00 |
-| **Last updated** | 2026-12-27 19:20 +00:00 |
+| **Last updated** | 2026-12-27 19:54 +00:00 |
 | **Affected features** | agent, appearance, history, link-summaries, prompt, skills, welcome |
 | **Target release** | 0.1.0 |
-| **Related links** | [open-manual-t4h8mz](./open-manual-t4h8mz.md) (help), ADR 0013, ADR 0023 |
+| **Related links** | [open-manual-t4h8mz](./open-manual-t4h8mz.md) (help), ADR 0013, ADR 0028 |
 
 ## 2. Summary
 
