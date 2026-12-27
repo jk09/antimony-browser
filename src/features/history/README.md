@@ -17,6 +17,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Only the active tab is recorded; a tab switch is a back/forward visit – `main.test.ts › records only the active tab…`
 - Dwell counts only while the window is focused and shown and the user isn't idle; reloads continue a visit – `main/recorder.test.ts`
 - Every visited page gets a thumbnail unless it has password or card fields, never one of the page that came next; thumbnails never go to a model – `main.test.ts › takes a thumbnail…`, `› never stores a thumbnail…`, `main/db.test.ts › keeps a thumbnail…`
+- A page holding a password Antimony filled counts as sensitive, also when its field shows plain text – `main.test.ts › keeps no text or picture of a page holding a password…`
 - Screenshots and summaries exist only for pages with a visit of ≥ 30 s active time (CHECK constraints) and never for pages with password or card fields – `main/db.test.ts`, `main.test.ts`
 - Summaries only with `/history-summaries on`; page content goes to the model as untrusted – `main.test.ts`, `main/summarize.test.ts`
 - URL suggestions are index range scans; FTS input can't carry FTS syntax – `main/db.test.ts › uses the bare and domain indexes…`, `shared/fts-query.test.ts`
@@ -26,7 +27,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - The map is built locally from the 300 most recent matching pages: pages of one domain or with keyword overlap ≥ 0.3 form a group, link edges come from `visits.referrer_page_id`, keyword edges need ≥ 2 shared keywords and no link, and each page keeps at most 3 of them (strongest first); its layout never overlaps and a routed link never runs over a page or another group – `main/map.test.ts`, `shared/map-layout.test.ts`, `shared/map-routing.test.ts`, `main.test.ts › relays /history-map…`
 
 ## Dependencies
-- Features: navigation (`onPageEvent`, `getPage`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`); stacks listens to `onHistoryCleared`; import calls `importVisits`
+- Features: navigation (`onPageEvent`, `getPage`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`; import calls `importVisits`
 - App: `createJsonStore`, `ctx.fileMenu` (ADR 0003)
 - Electron: `powerMonitor`, `executeJavaScriptInIsolatedWorld` (world 1002), `capturePage`, `nativeImage` (scaling screenshots for Recall); `node:sqlite` with FTS5
 - Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `pages_fts`), `userData/history-settings.json` (`summaries`)

@@ -32,9 +32,12 @@ export function clampWidth(requested: number): number {
  * has no close button: it is only ever hidden, never removed); it also shows itself for an approval.
  */
 export function AssistantPanel({
+  notice,
   conversation,
   overlay,
 }: {
+  /** Above the conversation, under the page's title (passwords' offer to save a login). */
+  notice?: ReactNode
   conversation?: ReactNode
   /** Laid over the conversation when it renders anything (history's view). */
   overlay?: ReactNode
@@ -93,6 +96,14 @@ export function AssistantPanel({
   // Showing the sidebar prompt (Ctrl/Cmd+L, Ctrl/Cmd+Alt+I) closes the field of view.
   useEffect(() => api.prompt.onOpen(closeFov), [api, closeFov])
   useEffect(() => api.history.onOpen(() => setShown(true)), [api])
+  // The offer to save a login is asked in the panel.
+  useEffect(
+    () =>
+      api.passwords.onOfferChanged((offer) => {
+        if (offer) setShown(true)
+      }),
+    [api],
+  )
   // An approval is asked in the conversation: show the panel, and keep it shown while pending.
   useEffect(
     () =>
@@ -174,6 +185,7 @@ export function AssistantPanel({
             {navigation?.title && <span className="assistant-page-url">{navigation.url}</span>}
           </div>
         </header>
+        {notice}
         <div className="assistant-body">
           {hasConversation && conversation}
           {overlay}

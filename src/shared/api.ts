@@ -5,6 +5,7 @@ import type { HistoryApi } from '../features/history/ipc'
 import type { ImportApi } from '../features/import/ipc'
 import type { MenuApi } from '../features/menu/ipc'
 import type { NavigationApi } from '../features/navigation/ipc'
+import type { PasswordsApi } from '../features/passwords/ipc'
 import type { PromptApi } from '../features/prompt/ipc'
 import type { SkillsApi } from '../features/skills/ipc'
 import type { StacksApi } from '../features/stacks/ipc'
@@ -24,6 +25,7 @@ export interface AntimonyApi {
   import: ImportApi
   menu: MenuApi
   navigation: NavigationApi
+  passwords: PasswordsApi
   prompt: PromptApi
   skills: SkillsApi
   stacks: StacksApi

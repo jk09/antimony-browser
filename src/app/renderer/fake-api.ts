@@ -20,6 +20,17 @@ import type {
 import type { SendResult } from '../../features/feedback/ipc'
 import type { MenuEntry, RunResult } from '../../features/menu/ipc'
 import type { NavigationState } from '../../features/navigation/ipc'
+import type {
+  Login,
+  LoginInput,
+  LoginRef,
+  OpenRequest as PasswordsOpen,
+  PasswordsStatus,
+  OfferAnswer,
+  SaveOffer,
+  Result,
+  Secret,
+} from '../../features/passwords/ipc'
 import { toUrl } from '../../features/navigation/shared/to-url'
 import type { Skill } from '../../features/skills/ipc'
 import type { StackCommand, StackPages, StacksState } from '../../features/stacks/ipc'
@@ -74,6 +85,8 @@ export function fakeApi(
     menu?: MenuEntry[]
     stacks?: StacksState
     stackPages?: StackPages[]
+    logins?: Login[]
+    passwordsStatus?: PasswordsStatus
   } = {},
 ) {
   const open = channel<void>()
@@ -95,6 +108,9 @@ export function fakeApi(
   const stacks = channel<StacksState>()
   const stackCommand = channel<StackCommand>()
   const welcomeOpen = channel<void>()
+  const passwordsOpen = channel<PasswordsOpen>()
+  const passwordsOffer = channel<SaveOffer | null>()
+  const passwordsChanged = channel<void>()
   const themeChanged = channel<Theme | null>()
   const appearanceOpen = channel<AppearanceOpen>()
   let theme: Theme | null = options.theme ?? null
@@ -174,6 +190,31 @@ export function fakeApi(
       setInsets: vi.fn(async () => {}),
       onStateChanged: navigation.subscribe,
       toUrl,
+    },
+    passwords: {
+      menu: vi.fn(async () => {}),
+      status: vi.fn(
+        async (): Promise<PasswordsStatus> =>
+          options.passwordsStatus ?? {
+            local: { available: true, reason: '' },
+            bitwarden: { state: 'missing', email: '' },
+          },
+      ),
+      list: vi.fn(async () => options.logins ?? []),
+      save: vi.fn(async (_login: LoginInput): Promise<Result> => ({ ok: true })),
+      delete: vi.fn(async (_id: string): Promise<Result> => ({ ok: true })),
+      reveal: vi.fn(async (_ref: LoginRef): Promise<Secret> => ({ ok: true, password: 'hunter2' })),
+      copy: vi.fn(async (_ref: LoginRef): Promise<Result> => ({ ok: true })),
+      generate: vi.fn(async () => 'Generated-1'),
+      unlock: vi.fn(async (_master: string): Promise<Result> => ({ ok: true })),
+      lock: vi.fn(async () => {}),
+      requestOpen: vi.fn(async () => passwordsOpen.emit({})),
+      onOpen: passwordsOpen.subscribe,
+      onListChanged: passwordsChanged.subscribe,
+      answerOffer: vi.fn(async (_id: number, _answer: OfferAnswer): Promise<Result> => ({
+        ok: true,
+      })),
+      onOfferChanged: passwordsOffer.subscribe,
     },
     prompt: {
       history: vi.fn(async () => []),
@@ -284,6 +325,9 @@ export function fakeApi(
       recallOpen: recallOpen.emit,
       mapOpen: () => mapOpen.emit(),
       recallShown: recallShown.emit,
+      passwordsOpen: passwordsOpen.emit,
+      passwordsOffer: passwordsOffer.emit,
+      passwordsChanged: () => passwordsChanged.emit(),
       stacks: stacks.emit,
       stackCommand: stackCommand.emit,
       welcomeOpen: () => welcomeOpen.emit(),

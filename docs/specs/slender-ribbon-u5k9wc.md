@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A thin bar over the page shows its address and becomes a text box with a Copy button when clicked |
 | **Spec ID** | slender-ribbon-u5k9wc |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:35 +00:00 |
-| **Last updated** | 2026-12-27 18:50 +00:00 |
+| **Last updated** | 2026-12-27 18:42 +00:00 |
 | **Affected features** | navigation, stacks, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [paired-column-j6w3rk](./paired-column-j6w3rk.md) (stack list and pages) |

@@ -11,6 +11,7 @@ import {
   type HistoryRecall,
 } from '../agent/main'
 import { getPage, getTabs, onPageEvent } from '../navigation/main'
+import { filledPassword } from '../passwords/main'
 import {
   channels,
   MAX_NOTE,
@@ -298,7 +299,12 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
       const meta = (await contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
         { code: scriptSource(readPageMeta, { maxText: MAX_TEXT, maxField: 1000 }) },
       ])) as PageMeta
-      // The page may have changed while the script ran.
+      // A sign-in page stays sensitive when its password field is switched to plain text.
+      if (!meta.sensitive && (await filledPassword(contents)).held) {
+        meta.sensitive = true
+        meta.text = ''
+      }
+      // The page may have changed while the scripts ran.
       return recorder.visit()?.visitId === visit.visitId ? meta : null
     } catch (error) {
       console.warn('Could not read page metadata', error)
