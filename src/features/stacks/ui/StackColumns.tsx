@@ -927,6 +927,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                   type="button"
                   className="stack-list-close"
                   aria-label={`Close ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                  title="Close stack"
                   disabled={running}
                   onClick={() => api.stacks.close(stack.id).catch(report)}
                 >

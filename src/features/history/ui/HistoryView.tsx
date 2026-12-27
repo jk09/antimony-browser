@@ -162,6 +162,7 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
             </button>
             <button
               type="button"
+              className="history-delete"
               aria-label={`Delete ${title} from history`}
               onClick={() =>
                 void api.history
@@ -295,7 +296,13 @@ export function HistoryView() {
     <section className="history-view" aria-label="History" onKeyDown={onKeyDown}>
       <header className="history-header">
         <h2>{bookmarked ? 'Bookmarks' : 'History'}</h2>
-        <button type="button" className="assistant-hide" aria-label="Close history" onClick={close}>
+        <button
+          type="button"
+          className="assistant-hide"
+          aria-label="Close history"
+          title="Close history (Esc)"
+          onClick={close}
+        >
           ×
         </button>
       </header>

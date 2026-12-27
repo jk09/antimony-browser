@@ -607,6 +607,7 @@ export function Prompt({
                 type="button"
                 className="prompt-chip-remove"
                 aria-label={`Remove ${attachment.name}`}
+                title="Remove attachment"
                 onClick={() => {
                   setAttachments((current) => current.filter((_, i) => i !== index))
                   setPreview(null)

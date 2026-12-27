@@ -46,4 +46,4 @@ Shows each tab's navigation in a panel on the left of the window (Ctrl/Cmd+B sho
 |---|---|---|---|
 | – | | | |
 
-Spec: branching-trail-k4w9zp, nimble-anchor-w3p8kd, swift-carousel-t6m2xa, fresh-anchor-w6p3jd, silent-orchid-x2m7pd, copper-beacon-k5r8tw, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, nested-mention-r6q4zd, spoken-macro-m4q7zt, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, grab-handle-w2r9cq, fresh-label-n5j8ve, inline-tag-k3v7mb, quick-quill-p6d2xs, keen-pennant-t5r8bn, twin-harbor-c4n8vy, paired-column-j6w3rk · ADRs: 0008, 0011, 0013, 0018
+Spec: branching-trail-k4w9zp, nimble-anchor-w3p8kd, swift-carousel-t6m2xa, fresh-anchor-w6p3jd, silent-orchid-x2m7pd, copper-beacon-k5r8tw, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, nested-mention-r6q4zd, spoken-macro-m4q7zt, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, grab-handle-w2r9cq, fresh-label-n5j8ve, inline-tag-k3v7mb, quick-quill-p6d2xs, keen-pennant-t5r8bn, twin-harbor-c4n8vy, paired-column-j6w3rk, even-focus-n4r7wd · ADRs: 0008, 0011, 0013, 0018

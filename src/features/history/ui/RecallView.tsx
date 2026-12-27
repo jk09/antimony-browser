@@ -273,7 +273,13 @@ export function RecallView() {
     <section className="recall-view" aria-label="Recall" onKeyDown={onKeyDown}>
       <header className="recall-header">
         <h2>Recall</h2>
-        <button type="button" className="assistant-hide" aria-label="Close recall" onClick={close}>
+        <button
+          type="button"
+          className="assistant-hide"
+          aria-label="Close recall"
+          title="Close recall (Esc)"
+          onClick={close}
+        >
           ×
         </button>
       </header>
