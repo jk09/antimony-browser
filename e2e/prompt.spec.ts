@@ -210,6 +210,19 @@ test('zooming the chrome UI keeps the page view next to the assistant panel', as
     await expect.poll(meets).toBe(true)
     expect(await zoom('Actual Size')).toBe(1)
     await expect.poll(meets).toBe(true)
+
+    // In and back out before the chrome UI has drawn: it ends as it was and reports nothing new,
+    // so main has to lay the page out again by itself.
+    await app.evaluate(({ BrowserWindow, Menu }) => {
+      const view = Menu.getApplicationMenu()!.items.find((item) => item.label === 'View')!
+      const click = (label: string) =>
+        view.submenu!.items.find((item) => item.label === label && item.visible)!.click()
+      click('Zoom In')
+      BrowserWindow.getAllWindows()[0]!.emit('resize')
+      click('Actual Size')
+    })
+    await window.waitForTimeout(300)
+    expect(await meets()).toBe(true)
   } finally {
     await app.close()
   }
