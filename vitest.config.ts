@@ -9,5 +9,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
     restoreMocks: true,
+    // Vitest empties stylesheets by default; styles.test.ts reads the palettes.
+    css: true,
   },
 })
