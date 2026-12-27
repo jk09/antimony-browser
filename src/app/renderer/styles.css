@@ -11,12 +11,12 @@
   --accent: #b43719;
   --accent-text: #ffffff;
   --hover: rgba(22, 24, 27, 0.07);
-  --focus: #1a5fd0;
+  --focus: #195dcb;
   --error: #b3261e;
   --ok: #287246;
   --code-bg: #eceef0;
   --cloud-0: #b43719;
-  --cloud-1: #1a5fd0;
+  --cloud-1: #195dcb;
   --cloud-2: #287246;
   --cloud-3: #8e44ad;
   --cloud-4: #9a5400;
@@ -32,7 +32,7 @@
     --text: #e8eaec;
     --muted: #9aa1a9;
     --field-bg: #17191c;
-    --field-border: #5c6671;
+    --field-border: #65707c;
     --card-bg: #17191c;
     --card-border: rgba(255, 255, 255, 0.14);
     --accent: #ff7a52;

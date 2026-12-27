@@ -1,6 +1,6 @@
 // The built-in palettes follow the contrast rules generated themes must meet (WCAG 2.2 AA).
 import { describe, expect, it } from 'vitest'
-import { contrast, type Hex } from '../../features/appearance/shared/contrast'
+import { contrast } from '../../features/appearance/shared/contrast'
 import {
   checkTheme,
   colorTokens,
@@ -30,10 +30,15 @@ describe.each([
     expect(checkTheme(theme)?.theme.colors).toEqual(theme.colors)
   })
 
-  it('has field borders of at least 3:1 on every ground', () => {
-    for (const ground of ['toolbar-bg', 'panel-bg', 'card-bg', 'field-bg'] as const) {
-      const ratio = contrast(theme.colors['field-border'], theme.colors[ground] as Hex)
-      expect(ratio, ground).toBeGreaterThanOrEqual(3)
+  it.each([
+    ['field-border', 3],
+    // Focus is also the text colour of page-title links.
+    ['focus', 4.5],
+  ] as const)('has %s of at least %f:1 on every ground', (token, min) => {
+    for (const ground of ['toolbar-bg', 'panel-bg', 'card-bg', 'field-bg', 'code-bg'] as const) {
+      expect(contrast(theme.colors[token], theme.colors[ground]), ground).toBeGreaterThanOrEqual(
+        min,
+      )
     }
   })
 })
