@@ -1,6 +1,6 @@
 # 0024. Keep a thumbnail of every visited page
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: history
 - Spec: joined-lookup-u4k9vd
