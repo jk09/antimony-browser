@@ -1,6 +1,6 @@
 // The built-in palettes follow the contrast rules generated themes must meet (WCAG 2.2 AA).
 import { describe, expect, it } from 'vitest'
-import { contrast } from '../../features/appearance/shared/contrast'
+import { contrast, type Hex } from '../../features/appearance/shared/contrast'
 import {
   checkTheme,
   colorTokens,
@@ -20,6 +20,22 @@ function palette(scheme: Theme['scheme'], block: string): Theme {
   return parseTheme({ name: scheme, rationale: '', scheme, colors })
 }
 
+/** `share` of colour `a` over `b`, as CSS color-mix with transparent paints it. */
+function mix(a: Hex, b: Hex, share: number): Hex {
+  const channel = (hex: Hex, at: number) => parseInt(hex.slice(at, at + 2), 16)
+  return `#${[1, 3, 5]
+    .map((at) => Math.round(channel(a, at) * share + channel(b, at) * (1 - share)))
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+describe('shared control styles', () => {
+  it('gives every control the same focus ring and every placeholder the muted colour', () => {
+    expect(css).toMatch(/^:focus-visible \{\s+outline: 2px solid var\(--focus\);/m)
+    expect(css).toMatch(/^::placeholder \{\s+color: var\(--muted\);/m)
+  })
+})
+
 describe.each([
   ['light', light],
   ['dark', dark],
@@ -30,15 +46,21 @@ describe.each([
     expect(checkTheme(theme)?.theme.colors).toEqual(theme.colors)
   })
 
-  it.each([
-    ['field-border', 3],
-    // Focus is also the text colour of page-title links.
-    ['focus', 4.5],
-  ] as const)('has %s of at least %f:1 on every ground', (token, min) => {
+  it('has field borders of at least 3:1 on every ground', () => {
     for (const ground of ['toolbar-bg', 'panel-bg', 'card-bg', 'field-bg', 'code-bg'] as const) {
-      expect(contrast(theme.colors[token], theme.colors[ground]), ground).toBeGreaterThanOrEqual(
-        min,
-      )
+      expect(
+        contrast(theme.colors['field-border'], theme.colors[ground]),
+        ground,
+      ).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  // `text` carries the active page's address in the focused stacks panel; `muted` is too faint there.
+  it.each([
+    ['muted', 0.18],
+    ['text', 0.3],
+  ] as const)('has %s of at least 4.5:1 on an accent tint of %f', (token, share) => {
+    const tint = mix(theme.colors.accent, theme.colors['panel-bg'], share)
+    expect(contrast(theme.colors[token], tint)).toBeGreaterThanOrEqual(4.5)
   })
 })

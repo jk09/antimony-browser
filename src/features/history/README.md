@@ -39,4 +39,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq · ADRs: 0003, 0006, 0008, 0010, 0012, 0014
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014

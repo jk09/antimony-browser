@@ -41,6 +41,7 @@ export function AppearanceView() {
           type="button"
           className="assistant-hide"
           aria-label="Close appearance"
+          title="Close appearance (Esc)"
           onClick={() => setRequest(null)}
         >
           ×

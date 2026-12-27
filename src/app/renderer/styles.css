@@ -67,6 +67,17 @@ textarea {
   font: inherit;
 }
 
+/* One focus ring for every control; rows set a negative offset to keep it inside their edge. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .shell {
   display: flex;
   height: 100%;
@@ -214,10 +225,6 @@ textarea {
   border-radius: 6px;
   background: var(--toolbar-bg);
   font-size: 12px;
-}
-
-.stack-search::placeholder {
-  color: var(--muted);
 }
 
 .stack-search:focus {
@@ -526,6 +533,11 @@ textarea {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
+/* Muted text is too faint on that tint. */
+.stacks-panel:focus-within .stack-row.active :is(.stack-row-url, .stack-row-close) {
+  color: var(--text);
+}
+
 .stack-row:focus-visible,
 .stack-list-item:focus-visible {
   outline: 2px solid var(--focus);
@@ -685,10 +697,6 @@ textarea {
   font-size: 15px;
   line-height: 1.45;
   resize: none;
-}
-
-.prompt-input::placeholder {
-  color: var(--muted);
 }
 
 /* A macro's missing arguments, drawn faintly after the typed text (same box as the input). */
@@ -1371,6 +1379,10 @@ textarea {
   cursor: pointer;
   font: inherit;
   font-size: 12px;
+}
+
+.history-actions .history-delete {
+  color: var(--error);
 }
 
 .history-filters [role='radio'][aria-checked='true'],

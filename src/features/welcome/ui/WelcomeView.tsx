@@ -250,6 +250,7 @@ export function WelcomeView({
           type="button"
           className="assistant-hide"
           aria-label="Close welcome page"
+          title="Close welcome page (Esc)"
           onClick={close}
         >
           ×

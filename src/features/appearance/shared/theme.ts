@@ -77,8 +77,9 @@ const rules: { token: ColorToken; on: ColorToken[]; min: number; text: boolean }
   { token: 'ok', on: backgrounds, min: 4.5, text: true },
   { token: 'accent', on: backgrounds, min: 4.5, text: true },
   { token: 'accent-text', on: ['accent'], min: 4.5, text: true },
-  // SC 1.4.11 non-text contrast: focus rings and field borders.
-  { token: 'focus', on: ['panel-bg', 'card-bg', 'field-bg'], min: 3, text: false },
+  // Also the text colour of page-title links, so it follows the text rule, not the 3:1 of a ring.
+  { token: 'focus', on: [...backgrounds, 'code-bg'], min: 4.5, text: true },
+  // SC 1.4.11 non-text contrast: field borders.
   { token: 'field-border', on: ['field-bg', 'panel-bg'], min: 3, text: false },
   ...(['cloud-0', 'cloud-1', 'cloud-2', 'cloud-3', 'cloud-4'] as const).map((token) => ({
     token,
