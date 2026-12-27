@@ -41,7 +41,7 @@ function parseNode(key: string, raw: unknown): StackNode {
   return { id, url, title, parentId, children: [...children], lastVisitedAt }
 }
 
-function parseStack(raw: unknown): Stack {
+export function parseStack(raw: unknown): Stack {
   if (!isRecord(raw)) fail('a stack is not an object')
   const { id, name, nodes, rootId, activeId, nextNodeId, lastUsedAt, startRoot, imported } = raw
   if (typeof id !== 'string' || !id) fail('a stack has no id')

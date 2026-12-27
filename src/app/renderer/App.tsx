@@ -11,6 +11,7 @@ import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
+import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
@@ -38,6 +39,7 @@ export function App() {
         </ActingFrame>
         <RecallView />
         <MapView />
+        <StackHistoryView />
         <SkillsView />
         <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
         <AppearanceView />

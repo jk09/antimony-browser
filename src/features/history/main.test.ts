@@ -60,7 +60,15 @@ vi.mock('../navigation/main', () => ({
   },
 }))
 
-const { register, parseOpen, parseRecallRequest, parseSearch } = await import('./main')
+const {
+  register,
+  onPageDeleted,
+  onPageMoved,
+  pagePicture,
+  parseOpen,
+  parseRecallRequest,
+  parseSearch,
+} = await import('./main')
 const { channels, HIGH_DWELL_MS } = await import('./ipc')
 
 const meta = (overrides: Partial<PageMeta> = {}): PageMeta => ({
@@ -627,6 +635,26 @@ describe('history main', () => {
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.openRecall, '')
     call(channels.requestRecall, 'lions')
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.openRecall, 'lions')
+  })
+
+  it('tells stacks a page’s picture, its canonical address and its deletion', async () => {
+    const { call, page } = setup()
+    const heard: string[] = []
+    const stop = [
+      onPageMoved((from, to) => heard.push(`${from} → ${to}`)),
+      onPageDeleted((key) => heard.push(`deleted ${key}`)),
+    ]
+    pageMeta = meta({ canonicalLink: 'https://example.com/a' })
+    page({ type: 'navigated', url: 'https://example.com/a?x=1', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://example.com/a?x=1' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(new Set(heard)).toEqual(new Set(['https://example.com/a?x=1 → https://example.com/a']))
+    expect(pagePicture('https://example.com/a')).toMatch(/^data:image\/jpeg;base64,/)
+    expect(pagePicture('https://example.com/other')).toBeNull()
+    call(channels.delete, (call(channels.current) as { id: number }).id)
+    expect(heard.at(-1)).toBe('deleted https://example.com/a')
+    expect(pagePicture('https://example.com/a')).toBeNull()
+    stop.forEach((unsubscribe) => unsubscribe())
   })
 
   it('relays /history-map to the chrome UI and builds the map from history', () => {

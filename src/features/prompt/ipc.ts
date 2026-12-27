@@ -104,6 +104,11 @@ export const promptCommands: CommandInfo[] = [
     description: 'Show visited pages as a map of groups and relations',
   },
   {
+    name: 'history-stacks',
+    usage: '<search>',
+    description: 'Show every stack, closed ones too, with pictures of its pages; restore them',
+  },
+  {
     name: 'note',
     usage: '<text>',
     description: 'Note this page (makes it a bookmark); /note clear removes it',

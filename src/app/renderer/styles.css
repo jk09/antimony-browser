@@ -1214,7 +1214,9 @@ textarea {
 }
 
 /* A page that takes the workspace over squeezes the bar to no width: keep focus out of it too. */
-.workspace:has(> :is(.recall-view, .map-view, .skills-view, .welcome-view, .appearance-view))
+.workspace:has(
+    > :is(.recall-view, .map-view, .stack-history, .skills-view, .welcome-view, .appearance-view)
+  )
   .address-bar {
   display: none;
 }
@@ -1451,6 +1453,28 @@ textarea {
 .history-header h2 {
   margin: 0;
   font-size: 14px;
+}
+
+/* Switch between the pages and the stacks view, in both. */
+.history-views {
+  display: flex;
+  gap: 4px;
+  margin: 0 auto 0 12px;
+}
+
+.history-views button {
+  padding: 2px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.history-views button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 
 .history-search {
@@ -1899,6 +1923,174 @@ textarea {
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Stack history (stacks): all stacks ever open beside the pictures of the selected one's pages.
+   It shares the frame of the Recall page, so the page area shrinks to nothing as there. */
+
+.stack-history > input[type='search'] {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+}
+
+.stack-history-body {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+.stack-history-list {
+  flex: 0 1 260px;
+  min-width: 140px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.stack-history-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.stack-history-list button:hover {
+  background: var(--hover);
+}
+
+.stack-history-list button[aria-current='true'] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.stack-history-name,
+.stack-history-meta,
+.stack-page-title,
+.stack-page-url {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-history-name {
+  font-weight: 600;
+}
+
+.stack-history-meta,
+.stack-page-url {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stack-history-list [aria-current='true'] .stack-history-meta {
+  color: var(--text);
+}
+
+.stack-history-detail {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stack-history-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stack-history-title h3 {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.stack-history-title button {
+  padding: 3px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  cursor: pointer;
+}
+
+.stack-history-title .stack-history-restore {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.stack-history-title .stack-history-delete {
+  color: var(--error);
+}
+
+.stack-history button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.stack-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-content: start;
+  gap: 12px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.stack-pages > li {
+  min-width: 0;
+}
+
+.stack-page {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.stack-page:hover:not(:disabled) {
+  border-color: var(--field-border);
+}
+
+.stack-page-picture {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.stack-page-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
 }
 
 /* Field of view (prompt): the prompt card over the middle of the page, which is hidden meanwhile

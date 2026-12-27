@@ -172,6 +172,9 @@ export async function runCommand(
     case 'history-map':
       await api.history.requestMap()
       return { close: true }
+    case 'history-stacks':
+      await api.stacks.requestHistory(args)
+      return { close: true }
     case 'note': {
       const page = await api.history.current()
       if (!args) {
