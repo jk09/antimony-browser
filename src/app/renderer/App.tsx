@@ -7,6 +7,7 @@ import { ThemePicker } from '../../features/appearance/ui/ThemePicker'
 import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
 import { RecallView } from '../../features/history/ui/RecallView'
+import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
@@ -15,8 +16,8 @@ import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 
 /**
- * The chrome UI: the stacks panel on the left, the page area (the page view is laid over it), then
- * the debugger, then the assistant panel on the right. Features mount their UI here.
+ * The chrome UI: the stacks panel on the left, the address bar over the page area (the page
+ * view is laid over the area), then the debugger, then the assistant panel on the right. Features mount their UI here.
  */
 export function App() {
   const { chrome, electron } = window.antimony.versions
@@ -26,11 +27,14 @@ export function App() {
       <StacksPanel />
       <div className="workspace">
         <ActingFrame>
-          <PageArea>
-            <p>
-              Chromium {chrome} · Electron {electron}
-            </p>
-          </PageArea>
+          <div className="page-column">
+            <AddressBar />
+            <PageArea>
+              <p>
+                Chromium {chrome} · Electron {electron}
+              </p>
+            </PageArea>
+          </div>
         </ActingFrame>
         <RecallView />
         <MapView />

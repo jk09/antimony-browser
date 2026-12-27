@@ -266,7 +266,7 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
         const [view] = window.contentView.children
         return {
           menuBar: window.isMenuBarVisible(),
-          fits: view!.getBounds().height === window.getContentSize()[1],
+          fits: view!.getBounds().y + view!.getBounds().height === window.getContentSize()[1],
         }
       })
     if (process.platform !== 'darwin') {
@@ -466,7 +466,8 @@ test('a question runs the assistant, which drives the browser and stores the act
     // The page sits between the stacks and the assistant panel and keeps its size while the conversation grows.
     await expect(window.getByRole('status')).toHaveCount(0)
     // The page view follows the acting frame's removal a moment after the status line goes.
-    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 400, y: 0 })
+    // Below the 26 px address bar.
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 400, y: 26 })
     const before = (await pageBounds(app))!
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')

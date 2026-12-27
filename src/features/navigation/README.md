@@ -1,8 +1,9 @@
 # navigation
 
-Owns the tabs: one page view per tab, only the active one laid out in the page area the chrome UI reports. Loads web pages (from the prompt or the assistant), opens links that ask for a new window in a new tab, and tells the UI the active tab's URL, title and loading state.
+Owns the tabs: one page view per tab, only the active one laid out in the page area the chrome UI reports. Loads web pages (from the prompt or the assistant), opens links that ask for a new window in a new tab, and tells the UI the active tab's URL, title and loading state. A thin bar over the page shows its address, which a click makes editable and copyable.
 
 ## Entry points
+- UI: `ui/AddressBar.tsx` – mounted over `PageArea` in `App.tsx`: a 26 px bar with the active tab's address; a click turns it into a text box (address selected) with a Copy button
 - UI: `ui/PageArea.tsx` – mounted in `App.tsx`; reports its box to main as page insets (CSS pixels), again on every zoom of the chrome UI and every change of its viewport (the menu bar shown with Alt changes the content size without a window `resize`) or of the panels beside it (in a window too narrow for all of them they move the page area without resizing it)
 - IPC: `navigation:go|back|forward|reload|stop|state|set-insets` (UI → main; `state`: the active tab's state, for UI that starts after a restored page), `navigation:state-changed` (main → UI) – `ipc.ts`; the bridge's `toUrl` runs in the preload, without IPC
 - Main: `register` in `main.ts` – owns one `WebContentsView` per tab (the first is created on the first load), keeps only the active tab's view in the window once it has a page, lays it out on `resize` and inset changes (none until the UI reports them), scaling the insets by the chrome UI's zoom factor, focuses it after `navigation:go`, and opens window-open requests in a new tab (`background-tab` stays in the background). Exports `getPage()` (the active tab's controls, incl. `setHidden` to hide the page view without resizing it; agent, history, menu, prompt), `getTabs()` (create, activate, close, load, session history, focus, `audio`/`setMuted` for a tab's sound, and `prepare`: a tab loaded in the background whose page events are held until it is first shown; stacks), `setHistoryResolver()` (who decides what back/forward mean; stacks) and `onPageEvent()` (per tab: committed navigations with how they started – typed, link, back/forward, assistant, reload – and how they changed the session history – new, replaced, back, forward –, in-page navigations with the time since the last click or key press, failed loads, title changes, load stops, tabs opened by a page, tab activation, a tab starting or stopping sound or being muted)
@@ -21,6 +22,9 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 - A tab reports Chromium's audibility and its mute as `audio` events; `setMuted` changes only a known tab and reports it – `main.test.ts › reports and mutes each tab’s sound`
 - At any zoom of the chrome UI the page view meets the page area's edges (insets × zoom factor) – `main.test.ts › scales the insets…`, `App.test.tsx › reports the page area again…`, `e2e/prompt.spec.ts › zooming the chrome UI…`
 
+- In the address bar Enter loads a web address through `navigation:go`; anything else stays in the box with "Not a web address" and is never sent to the assistant; Escape or focus leaving the bar puts the page's address back – `ui/AddressBar.test.tsx`
+- The page view keeps its size while the address is edited and however long the address is – `e2e/navigation.spec.ts › the address bar over the page…`
+
 ## Dependencies
 - Features: – (stacks registers a history resolver)
 - App: `secureWebPreferences` (`src/app/main/security.ts`)
@@ -37,4 +41,4 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 |---|---|---|---|
 | – | | | |
 
-Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk · ADRs: 0003, 0004, 0006, 0008, 0011
+Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk, slender-ribbon-u5k9wc · ADRs: 0003, 0004, 0006, 0008, 0011

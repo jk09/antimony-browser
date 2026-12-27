@@ -544,7 +544,7 @@ textarea {
 }
 
 /* Muted text is too faint on that tint. */
-.stacks-panel:focus-within .stack-row.active :is(.stack-row-url, .stack-row-close) {
+.stacks-panel:focus-within .stack-row.active .stack-row-close {
   color: var(--text);
 }
 
@@ -1184,6 +1184,107 @@ textarea {
 .acting-frame.acting {
   padding: 2px;
   background: var(--accent);
+}
+
+.page-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The page's address over the page: a button that turns into a text box with a Copy button. Both
+   have the same height, and a long address never widens the page area (contain), so the page keeps
+   its size. */
+.address-bar {
+  contain: inline-size;
+  display: flex;
+  flex: 0 0 26px;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--panel-bg);
+  font-size: 12px;
+}
+
+/* A page that takes the workspace over squeezes the bar to no width: keep focus out of it too. */
+.workspace:has(> :is(.recall-view, .map-view, .skills-view, .welcome-view, .appearance-view))
+  .address-bar {
+  display: none;
+}
+
+.address-display {
+  color: var(--muted);
+  text-align: left;
+  cursor: text;
+}
+
+.address-display:hover {
+  color: var(--text);
+}
+
+/* Inside the bar: the page view covers anything past its edge. */
+.address-display:focus-visible {
+  outline-offset: -2px;
+}
+
+.address-display span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address-bar input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 20px;
+  margin-left: -7px;
+  padding: 0 6px;
+  border: 1px solid var(--focus);
+  border-radius: 4px;
+  outline: none;
+  background: var(--field-bg);
+}
+
+.address-bar input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.address-error {
+  flex-shrink: 0;
+  color: var(--error);
+}
+
+.address-copy {
+  flex-shrink: 0;
+  min-width: 52px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  background: var(--field-bg);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.address-copy:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.address-copy:focus-visible {
+  outline-offset: 0;
+}
+
+.address-copy:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .page-area {

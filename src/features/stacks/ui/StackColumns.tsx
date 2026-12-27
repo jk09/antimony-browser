@@ -150,7 +150,6 @@ function Row({
           {label}
           {active && loading && <span className="stack-loading" aria-label="Loading" />}
         </span>
-        {active && row.title && <span className="stack-row-url">{row.url}</span>}
       </span>
       {active && stack && <AudioButton stack={stack} label={label} />}
       <button

@@ -387,8 +387,9 @@ export function WelcomeView({
           <section aria-labelledby="welcome-prompt">
             <h3 id="welcome-prompt">Using the prompt</h3>
             <p>
-              The prompt at the bottom of the assistant panel on the right is your address bar and
-              your assistant in one.
+              The prompt at the bottom of the assistant panel on the right opens addresses and is
+              your assistant in one. The bar over the page shows its address: click it to change or
+              copy it.
             </p>
             <ul className="welcome-list">
               <li>

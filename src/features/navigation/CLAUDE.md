@@ -7,3 +7,5 @@
 - Per-tab state (pending transition, input time, session-history index) lives on the `Tab` record; every `PageEvent` carries its `tabId`, and listeners that care about the visible page check `getTabs().active()`.
 - Back/forward go through the history resolver when one is set (stacks); don't call `navigationHistory.goBack/goForward` elsewhere.
 - A `prepare`d tab's events are held until it is first activated: listeners see its whole load at once, after `activated`.
+- Text of any length above the page area (the address bar) needs `contain: inline-size`, or it widens the page area and squeezes the panels.
+- Playwright emulates focus: moving focus from the chrome UI to the page view blurs nothing in e2e tests, though it does in the app.
