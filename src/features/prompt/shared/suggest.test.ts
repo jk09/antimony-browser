@@ -220,12 +220,12 @@ describe('suggestMentions', () => {
 
   it('lists every named stack with its pages as a tree for @ alone', () => {
     expect(labels('@')).toEqual([
-      '@hacker-news',
+      'hacker-news',
       '  └Hacker News',
       '    ├Rust 2.0 released',
       '      └Comments',
       '    └Kent Beck interview',
-      '@news-today',
+      'news-today',
       '  └Today',
     ])
     const [stack, root, rust] = suggestMentions('@', stacks).items
@@ -247,9 +247,9 @@ describe('suggestMentions', () => {
 
   it('matches stacks by name (prefix first) and other stacks’ pages with their ancestors', () => {
     expect(labels('read @news')).toEqual([
-      '@news-today',
+      'news-today',
       '  └Today',
-      '@hacker-news',
+      'hacker-news',
       '  └Hacker News',
       '    ├Rust 2.0 released',
       '      └Comments',
@@ -257,18 +257,18 @@ describe('suggestMentions', () => {
     ])
     expect(suggestMentions('read @news', stacks).items[0]!.text).toBe('read @news-today ')
     expect(labels('@comm')).toEqual([
-      '@hacker-news',
+      'hacker-news',
       '  └Hacker News',
       '    └Rust 2.0 released',
       '      └Comments',
     ])
     // Titles and addresses match too.
-    expect(labels('@kent')).toEqual(['@hacker-news', '  └Hacker News', '    └Kent Beck interview'])
+    expect(labels('@kent')).toEqual(['hacker-news', '  └Hacker News', '    └Kent Beck interview'])
   })
 
   it('searches one stack after @name/ and leaves out the reference already typed', () => {
     expect(labels('@hacker-news/k')).toEqual([
-      '@hacker-news',
+      'hacker-news',
       '  └Hacker News',
       '    └Kent Beck interview',
     ])
@@ -276,7 +276,7 @@ describe('suggestMentions', () => {
     expect(labels('@nope/x')).toEqual([])
     // The typed stack itself isn't suggested again, its pages are.
     expect(labels('@news-today')).toEqual(['  └Today'])
-    expect(labels('@news-today/today')).toEqual(['@news-today'])
+    expect(labels('@news-today/today')).toEqual(['news-today'])
   })
 
   it('needs an @word at the end, outside /commands', () => {

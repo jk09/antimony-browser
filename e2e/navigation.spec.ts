@@ -196,7 +196,7 @@ test('links that open a new window open a new tab and stack', async () => {
       .poll(async () => (await pageUrls(app)).sort())
       .toEqual([`${origin}/hello`, `${origin}/links`])
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
-    await expect(window.getByRole('button', { name: /^@test-page/ })).toBeVisible()
+    await expect(window.getByRole('button', { name: /^test-page/ })).toBeVisible()
   } finally {
     await app.close()
   }

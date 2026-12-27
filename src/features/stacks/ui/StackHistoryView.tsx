@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { AgentState } from '../../agent/ipc'
 import { MAX_STACK_QUERY, type RecordedPage, type RecordedStack } from '../ipc'
 import { searchPages } from '../shared/search'
+import { StackBadge } from './StackBadge'
 
 const SEARCH_DELAY_MS = 150
 
@@ -9,6 +10,9 @@ const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '')
 const pagesText = (count: number) => (count === 1 ? '1 page' : `${count} pages`)
 const report = (reason: unknown) => console.error(reason)
 const nameOf = (stack: RecordedStack) => stack.name || stack.title
+
+const badgeOf = ({ color, icon }: RecordedStack) =>
+  color && icon ? <StackBadge color={color} icon={icon} /> : null
 
 /** A page's picture, asked for when its card first comes into view; its site's letter without one. */
 function Picture({ stackId, page }: { stackId: string; page: RecordedPage }) {
@@ -221,12 +225,15 @@ export function StackHistoryView() {
                 title={nameOf(stack)}
                 onClick={() => setSelectedId(stack.id)}
               >
-                <span className="stack-history-name">{nameOf(stack)}</span>
-                <span className="stack-history-meta">
-                  {pagesText(stack.pages)} ·{' '}
-                  {stack.closedAt === null
-                    ? 'open'
-                    : `closed ${new Date(stack.closedAt).toLocaleString()}`}
+                {badgeOf(stack)}
+                <span className="stack-history-entry">
+                  <span className="stack-history-name">{nameOf(stack)}</span>
+                  <span className="stack-history-meta">
+                    {pagesText(stack.pages)} ·{' '}
+                    {stack.closedAt === null
+                      ? 'open'
+                      : `closed ${new Date(stack.closedAt).toLocaleString()}`}
+                  </span>
                 </span>
               </button>
             </li>
@@ -235,6 +242,7 @@ export function StackHistoryView() {
         {selected && (
           <div className="stack-history-detail">
             <div className="stack-history-title">
+              {badgeOf(selected)}
               <h3>{nameOf(selected)}</h3>
               <button
                 type="button"

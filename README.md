@@ -17,6 +17,7 @@ Antimony is a desktop web browser organised around an AI assistant instead of a 
 - **Claude through your own Claude Code login.** The assistant runs on the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) installed on your computer; pick Haiku, Sonnet or Opus for speed or strength. A welcome page on first launch checks the CLI is installed and answering, and shows how to use the prompt and skills.
 - **A look that suits your eyes.** Describe what you need ("a light theme suitable for astigmatism") and pick from screenshots of themes that meet WCAG 2.2 AA contrast; change it any time with `/settings theme`.
 - **Memory you can search.** Every page you visit is stored once in a local database. Find it again by address, by the words it contained or by what it was about, and turn any page into a bookmark by adding a note.
+- **Passwords.** Fill and save logins from your Bitwarden vault or encrypted on your computer behind Windows Hello, and use passkeys through Windows. The assistant never gets a password.
 - **Macros.** Ask the assistant to store a sequence of browser actions as a `/name` command, then replay it instantly, without calling the model.
 - **Tabs as a tree.** Each tab's navigation is shown as a branching tree of breadcrumbs, so you can go back to any earlier page and follow a different link without losing the path you were on.
 
@@ -29,6 +30,8 @@ The assistant works in the open: it says what it is doing, and every action on a
 `/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; a note turns a page into a bookmark.
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
+
+`/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, with pictures of all its pages; **Restore stack** brings one back with every page.
 
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 

@@ -9,6 +9,9 @@ import { MapView } from '../../features/history/ui/MapView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
+import { KeyButton } from '../../features/passwords/ui/KeyButton'
+import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
+import { SaveBar } from '../../features/passwords/ui/SaveBar'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
@@ -29,7 +32,10 @@ export function App() {
       <div className="workspace">
         <ActingFrame>
           <div className="page-column">
-            <AddressBar />
+            <div className="address-row">
+              <AddressBar />
+              <KeyButton />
+            </div>
             <PageArea>
               <p>
                 Chromium {chrome} · Electron {electron}
@@ -41,11 +47,16 @@ export function App() {
         <MapView />
         <StackHistoryView />
         <SkillsView />
+        <PasswordsView />
         <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
         <AppearanceView />
         <DebugPanel />
       </div>
-      <AssistantPanel conversation={<Conversation />} overlay={<HistoryView />} />
+      <AssistantPanel
+        notice={<SaveBar />}
+        conversation={<Conversation />}
+        overlay={<HistoryView />}
+      />
     </div>
   )
 }

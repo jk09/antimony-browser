@@ -20,6 +20,14 @@
   --cloud-2: #287246;
   --cloud-3: #8e44ad;
   --cloud-4: #9a5400;
+  --stack-blue: #1c5ccc;
+  --stack-orange: #a04600;
+  --stack-green: #287246;
+  --stack-purple: #7a3db8;
+  --stack-red: #bd2538;
+  --stack-teal: #0b6e80;
+  --stack-gold: #7a5f00;
+  --stack-pink: #ad2a76;
   --card-radius: 0;
   font-family: system-ui, sans-serif;
   font-size: 13px;
@@ -47,6 +55,14 @@
     --cloud-2: #6fd09a;
     --cloud-3: #c58af9;
     --cloud-4: #fdd663;
+    --stack-blue: #8ab4f8;
+    --stack-orange: #ffa45c;
+    --stack-green: #6fd09a;
+    --stack-purple: #c49bff;
+    --stack-red: #ff8585;
+    --stack-teal: #5ccfe0;
+    --stack-gold: #e3c04c;
+    --stack-pink: #ff8ec7;
   }
 }
 
@@ -405,6 +421,87 @@ textarea {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Stacks stand out from pages: a coloured icon and a semibold name against a dot and plain text. */
+.stack-list-name {
+  font-weight: 600;
+}
+
+.stack-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--stack-color);
+  color: var(--panel-bg);
+}
+
+.stack-look {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stack-look + .stack-list-item {
+  padding-left: 6px;
+}
+
+.stack-look-picker {
+  position: absolute;
+  left: 8px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 274px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+.stack-look-picker fieldset {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stack-look-picker legend {
+  padding: 4px 0;
+  color: var(--muted);
+}
+
+.stack-look-picker label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.stack-look-picker label:hover {
+  background: var(--hover);
+}
+
+.stack-look-picker label:has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.stack-look-picker label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .stack-list-name,
@@ -1213,11 +1310,43 @@ textarea {
   font-size: 12px;
 }
 
+/* The address and the key (passwords) beside it. */
+.address-row {
+  display: flex;
+  flex: 0 0 26px;
+  min-width: 0;
+}
+
+.address-row .address-bar {
+  flex: 1;
+}
+
+.key-button {
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--panel-bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.key-button:hover {
+  color: var(--text);
+}
+
+/* Inside the bar: the page view covers anything past its edge. */
+.key-button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* A page that takes the workspace over squeezes the bar to no width: keep focus out of it too. */
 .workspace:has(
-    > :is(.recall-view, .map-view, .stack-history, .skills-view, .welcome-view, .appearance-view)
+    > :is(.recall-view, .map-view, .skills-view, .passwords-view, .welcome-view, .appearance-view)
   )
-  .address-bar {
+  .address-row {
   display: none;
 }
 
@@ -1956,8 +2085,8 @@ textarea {
 
 .stack-history-list button {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
@@ -1966,6 +2095,13 @@ textarea {
   background: none;
   cursor: pointer;
   text-align: left;
+}
+
+.stack-history-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .stack-history-list button:hover {
@@ -2167,14 +2303,15 @@ textarea {
 
 /* Skills (skills): every /command, skill and macro with its script, over the page area. */
 
-.workspace:has(> .skills-view) > .acting-frame {
+.workspace:has(> :is(.skills-view, .passwords-view)) > .acting-frame {
   flex: 0 0 0;
   min-width: 0;
   padding: 0;
   overflow: hidden;
 }
 
-.skills-view {
+.skills-view,
+.passwords-view {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -2338,6 +2475,125 @@ textarea {
   background: none;
   color: var(--focus);
   font-weight: 600;
+}
+
+.save-bar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.save-bar p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Passwords (passwords): saved logins over the page area; shares the skills page's frame. */
+
+.passwords-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.passwords-notice.error {
+  color: var(--error);
+}
+
+.passwords-toolbar,
+.passwords-actions,
+.passwords-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.passwords-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:is(.passwords-view, .save-bar) button:not(.assistant-hide) {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+:is(.passwords-view, .save-bar) button.primary:not(.assistant-hide) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.passwords-view button.danger:not(.assistant-hide) {
+  color: var(--error);
+}
+
+:is(.passwords-view, .save-bar) button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.passwords-form,
+.passwords-unlock {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.passwords-unlock {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+}
+
+.passwords-unlock .passwords-notice {
+  grid-column: 1 / -1;
+}
+
+.passwords-view label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.passwords-view label :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--text);
+}
+
+.passwords-item {
+  padding: 8px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.passwords-who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.passwords-who span {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 /* History map: groups of pages, link arrows and keyword lines over the page area. */

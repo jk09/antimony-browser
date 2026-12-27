@@ -1,4 +1,5 @@
 import type { PageControls } from '../../navigation/main'
+import { filledPassword } from '../../passwords/main'
 import { scriptSource } from '../shared/page-scripts'
 import type { PageKey } from '../shared/tool-specs'
 import { ToolError, type BrowserPort } from './tools'
@@ -43,7 +44,13 @@ export function pageBrowser(page: PageControls): BrowserPort {
     run: (script, args) =>
       contents().executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: scriptSource(script, args) }]),
     async capture() {
-      const image = await contents().capturePage()
+      const target = contents()
+      if ((await filledPassword(target)).shown) {
+        throw new ToolError(
+          'Refused: the page shows a saved password as text. Ask the user to hide it first.',
+        )
+      }
+      const image = await target.capturePage()
       const { width } = image.getSize()
       const scaled = width > 1280 ? image.resize({ width: 1280 }) : image
       const thumbnail = image.resize({ width: Math.min(width, 320) })

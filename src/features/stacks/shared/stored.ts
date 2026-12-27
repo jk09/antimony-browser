@@ -1,5 +1,6 @@
 // Validation of stacks.json. Pure: no electron, Node or React imports.
 import { DEFAULT_HOME, type Stack, type StackNode } from '../ipc'
+import { isStackColor, isStackIcon } from './look'
 
 /**
  * The stacks.json format. Version 2 files store the home page the user chose, null included;
@@ -43,7 +44,19 @@ function parseNode(key: string, raw: unknown): StackNode {
 
 export function parseStack(raw: unknown): Stack {
   if (!isRecord(raw)) fail('a stack is not an object')
-  const { id, name, nodes, rootId, activeId, nextNodeId, lastUsedAt, startRoot, imported } = raw
+  const {
+    id,
+    name,
+    nodes,
+    rootId,
+    activeId,
+    nextNodeId,
+    lastUsedAt,
+    startRoot,
+    imported,
+    color,
+    icon,
+  } = raw
   if (typeof id !== 'string' || !id) fail('a stack has no id')
   if (name !== null && typeof name !== 'string') fail(`stack ${id} has a wrong name`)
   if (!isRecord(nodes)) fail(`stack ${id} has no nodes`)
@@ -82,6 +95,9 @@ export function parseStack(raw: unknown): Stack {
     lastUsedAt,
     ...(startRoot === true && { startRoot }),
     ...(typeof imported === 'number' && { imported }),
+    // An unknown look (from another version) isn't worth losing the stack for: it gets a new one.
+    ...(isStackColor(color) && { color }),
+    ...(isStackIcon(icon) && { icon }),
   }
 }
 

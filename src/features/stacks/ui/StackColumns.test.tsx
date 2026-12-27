@@ -26,8 +26,24 @@ const row = (id: number, depth: number, last = true): StackRow => ({
 const state = (rows: StackRow[], activeId: number): StacksState => ({
   current: { id: 's1', name: 'page-1', rows, activeId },
   stacks: [
-    { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: rows.length, audio: null },
-    { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: null },
+    {
+      id: 's1',
+      name: 'page-1',
+      rootTitle: 'Page 1',
+      pages: rows.length,
+      audio: null,
+      color: 'blue',
+      icon: 'star',
+    },
+    {
+      id: 's2',
+      name: 'docs',
+      rootTitle: 'Docs',
+      pages: 1,
+      audio: null,
+      color: 'blue',
+      icon: 'star',
+    },
   ],
   recent: ['s1', 's2'],
 })
@@ -48,7 +64,7 @@ describe('StackColumns', () => {
   it('shows the stack as a tree with only the active page highlighted', async () => {
     // A → B → C, then C′ from B (C′ active).
     await renderHeader(state([row(1, 0), row(2, 1), row(3, 2, false), row(4, 2)], 4))
-    expect(screen.getByRole('button', { name: /^@page-1/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^page-1/ })).toBeTruthy()
     expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3', '3:Page 4'])
     const current = screen.getAllByRole('treeitem').filter((item) => item.ariaCurrent === 'page')
     expect(current.map((item) => item.getAttribute('aria-level'))).toEqual(['3'])
@@ -104,16 +120,16 @@ describe('StackColumns', () => {
   it('lists, switches, creates and closes stacks; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
     const list = screen.getByRole('region', { name: 'All stacks' })
-    fireEvent.click(within(list).getByRole('button', { name: /^@docs/ }))
+    fireEvent.click(within(list).getByRole('button', { name: /^docs/ }))
     expect(api.stacks.switch).toHaveBeenCalledWith('s2')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close @docs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close docs' }))
     expect(api.stacks.close).toHaveBeenCalledWith('s2')
     fireEvent.click(screen.getByRole('button', { name: 'New stack' }))
     expect(api.stacks.create).toHaveBeenCalled()
 
     act(() => emit.state({ ...idleState, status: 'running' }))
-    const docs = screen.getByRole('button', { name: /^@docs/ }) as HTMLButtonElement
+    const docs = screen.getByRole('button', { name: /^docs/ }) as HTMLButtonElement
     expect(docs.disabled).toBe(true)
     expect(docs.title).toBe('Stop the assistant first to switch stacks')
   })
@@ -200,9 +216,33 @@ describe('StackColumns', () => {
     const three: StacksState = {
       ...state([row(1, 0)], 1),
       stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: null },
-        { id: 's3', name: 'news', rootTitle: 'News', pages: 1, audio: null },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's3',
+          name: 'news',
+          rootTitle: 'News',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
       ],
       recent: ['s1', 's2', 's3'],
     }
@@ -216,24 +256,24 @@ describe('StackColumns', () => {
     // One Ctrl+Tab: the previous stack; focus stays where it is.
     act(() => emit.stackCommand('cycle-next'))
     expect(document.activeElement).toBe(document.body)
-    expect(highlighted()).toEqual([expect.stringContaining('@docs')])
+    expect(highlighted()).toEqual([expect.stringContaining('docs')])
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).toHaveBeenLastCalledWith('s2')
 
     // Tab, Tab wraps to the current one; Shift+Tab goes back to the oldest.
     act(() => emit.stackCommand('cycle-next'))
     act(() => emit.stackCommand('cycle-next'))
-    expect(highlighted()).toEqual([expect.stringContaining('@news')])
+    expect(highlighted()).toEqual([expect.stringContaining('news')])
     act(() => emit.stackCommand('cycle-next'))
-    expect(highlighted()).toEqual([expect.stringContaining('@page-1')])
+    expect(highlighted()).toEqual([expect.stringContaining('page-1')])
     act(() => emit.stackCommand('cycle-previous'))
-    expect(highlighted()).toEqual([expect.stringContaining('@news')])
+    expect(highlighted()).toEqual([expect.stringContaining('news')])
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).toHaveBeenLastCalledWith('s3')
 
     // Ctrl+Shift+Tab starts at the oldest; Escape cancels.
     act(() => emit.stackCommand('cycle-previous'))
-    expect(highlighted()).toEqual([expect.stringContaining('@news')])
+    expect(highlighted()).toEqual([expect.stringContaining('news')])
     act(() => emit.stackCommand('cycle-cancel'))
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).toHaveBeenCalledTimes(2)
@@ -249,9 +289,33 @@ describe('StackColumns', () => {
     const three: StacksState = {
       ...state([row(1, 0)], 1),
       stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 2, audio: null },
-        { id: 's3', name: 'news', rootTitle: 'Tempest news', pages: 1, audio: null },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 2,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's3',
+          name: 'news',
+          rootTitle: 'Tempest news',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
       ],
       recent: ['s1', 's2', 's3'],
     }
@@ -305,9 +369,9 @@ describe('StackColumns', () => {
         .getAllByRole('listitem')
         .map((item) => `${item.getAttribute('aria-selected')}:${item.textContent}`)
     expect(options()).toEqual([
-      'true:@news1 page · Tempest news✎×',
-      'false:Tempest manual@docs · https://site.example/manual',
-      'false:Tempest news@news · https://site.example/tn',
+      'true:news1 page · Tempest news✎×',
+      'false:Tempest manualdocs · https://site.example/manual',
+      'false:Tempest newsnews · https://site.example/tn',
     ])
     expect(within(list).getAllByText(/tempest/i, { selector: 'mark' }).length).toBeGreaterThan(0)
 
@@ -340,26 +404,50 @@ describe('StackColumns', () => {
 
     // ↓ goes to the current stack in the list, ↑ and ↓ walk it.
     fireEvent.keyDown(box, { key: 'ArrowDown' })
-    expect(document.activeElement?.textContent).toContain('@page-1')
+    expect(document.activeElement?.textContent).toContain('page-1')
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
-    expect(document.activeElement?.textContent).toContain('@docs')
+    expect(document.activeElement?.textContent).toContain('docs')
   })
 
   it('shows sound indicators that mute or unmute a stack without switching', async () => {
     const { api } = await renderHeader({
       ...state([row(1, 0)], 1),
       stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: 'playing' },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: 'muted' },
-        { id: 's3', name: 'news', rootTitle: 'News', pages: 1, audio: null },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: 'playing',
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 1,
+          audio: 'muted',
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's3',
+          name: 'news',
+          rootTitle: 'News',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
       ],
       recent: ['s1', 's2', 's3'],
     })
     const list = screen.getByRole('region', { name: 'All stacks' })
-    fireEvent.click(within(list).getByRole('button', { name: 'Mute @page-1' }))
+    fireEvent.click(within(list).getByRole('button', { name: 'Mute page-1' }))
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', true)
-    expect(within(list).queryByRole('button', { name: /mute @news/i })).toBeNull()
-    const unmute = within(list).getByRole('button', { name: 'Unmute @docs' })
+    expect(within(list).queryByRole('button', { name: /mute news/i })).toBeNull()
+    const unmute = within(list).getByRole('button', { name: 'Unmute docs' })
     expect(unmute.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(unmute)
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s2', false)
@@ -371,8 +459,24 @@ describe('StackColumns', () => {
     const withAudio = (audio: 'playing' | 'muted' | null): StacksState => ({
       ...state([row(1, 0), row(2, 1), row(3, 1)], 2),
       stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 3, audio },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: 'playing' },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 3,
+          audio,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 1,
+          audio: 'playing',
+          color: 'blue',
+          icon: 'star',
+        },
       ],
     })
     const { api, emit } = await renderHeader(withAudio('playing'))
@@ -396,9 +500,33 @@ describe('StackColumns', () => {
     const ordered: StacksState = {
       ...state([row(1, 0)], 1),
       stacks: [
-        { id: 's3', name: 'news', rootTitle: 'News', pages: 1, audio: null },
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: null },
+        {
+          id: 's3',
+          name: 'news',
+          rootTitle: 'News',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
       ],
       recent: ['s1', 's2', 's3'],
     }
@@ -407,7 +535,7 @@ describe('StackColumns', () => {
     const names = within(screen.getByRole('region', { name: 'All stacks' }))
       .getAllByRole('listitem')
       .map((item) => item.querySelector('.stack-list-name')!.textContent)
-    expect(names).toEqual(['@news', '@page-1', '@docs'])
+    expect(names).toEqual(['news', 'page-1', 'docs'])
     // One Ctrl+Tab goes to the previously used stack, not the next one in the list.
     act(() => emit.stackCommand('cycle-next'))
     act(() => emit.stackCommand('cycle-end'))
@@ -418,9 +546,33 @@ describe('StackColumns', () => {
     const ordered: StacksState = {
       ...state([row(1, 0)], 1),
       stacks: [
-        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null },
-        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: null },
-        { id: 's3', name: 'news', rootTitle: 'News', pages: 1, audio: null },
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's2',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+        {
+          id: 's3',
+          name: 'news',
+          rootTitle: 'News',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
       ],
       recent: ['s1', 's2', 's3'],
     }
@@ -442,14 +594,14 @@ describe('StackColumns', () => {
       fireEvent(item, event)
     }
 
-    // Drag @news (3rd) above @page-1 (1st).
+    // Drag news (3rd) above page-1 (1st).
     fireEvent.dragStart(last!, { dataTransfer: { setData: () => {}, effectAllowed: '' } })
     dragOver(first!, 5)
     expect(first!.className).toContain('drop-before')
     fireEvent.drop(first!, { dataTransfer: {} })
     expect(api.stacks.move).toHaveBeenLastCalledWith('s3', 0)
 
-    // Drag @page-1 below @news: index 2 (last); dropping where it already is moves nothing.
+    // Drag page-1 below news: index 2 (last); dropping where it already is moves nothing.
     fireEvent.dragStart(first!, { dataTransfer: { setData: () => {}, effectAllowed: '' } })
     dragOver(last!, 55)
     expect(last!.className).toContain('drop-after')
@@ -461,10 +613,10 @@ describe('StackColumns', () => {
     expect(api.stacks.move).toHaveBeenCalledTimes(2)
 
     // Alt+↓ on a focused row moves it one place; Alt+↑ on the first does nothing.
-    const docs = within(rows()[1]!).getByRole('button', { name: /^@docs/ })
+    const docs = within(rows()[1]!).getByRole('button', { name: /^docs/ })
     fireEvent.keyDown(docs, { key: 'ArrowDown', altKey: true })
     expect(api.stacks.move).toHaveBeenLastCalledWith('s2', 2)
-    fireEvent.keyDown(within(first!).getByRole('button', { name: /^@page-1/ }), {
+    fireEvent.keyDown(within(first!).getByRole('button', { name: /^page-1/ }), {
       key: 'ArrowUp',
       altKey: true,
     })
@@ -481,18 +633,18 @@ describe('StackColumns', () => {
     const { api } = await renderHeader(state([row(1, 0)], 1))
     await act(async () => {})
     const list = screen.getByRole('region', { name: 'All stacks' })
-    const docs = within(list).getByRole('button', { name: /^@docs/ })
+    const docs = within(list).getByRole('button', { name: /^docs/ })
     expect(docs.title).toContain('Double-click or F2 to rename')
 
     // Double-click: a field with the name selected; the note shows the slug and -2 when taken.
     fireEvent.doubleClick(docs)
     const field = within(list).getByRole('textbox', {
-      name: 'New name for @docs',
+      name: 'New name for docs',
     }) as HTMLInputElement
     expect(document.activeElement).toBe(field)
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4])
     fireEvent.change(field, { target: { value: 'Page 1' } })
-    expect(within(list).getByText('Enter: @page-1-2 · Escape: cancel')).toBeTruthy()
+    expect(within(list).getByText('Enter: page-1-2 · Escape: cancel')).toBeTruthy()
     fireEvent.change(field, { target: { value: '!!' } })
     expect(within(list).getByText('Use letters or digits · Escape: cancel')).toBeTruthy()
     // Nothing usable: Enter only ends the edit.
@@ -500,14 +652,14 @@ describe('StackColumns', () => {
     expect(api.stacks.rename).not.toHaveBeenCalled()
 
     // F2, a new name, Enter: renamed; focus goes back to the row.
-    fireEvent.keyDown(within(list).getByRole('button', { name: /^@docs/ }), { key: 'F2' })
-    const again = within(list).getByRole('textbox', { name: 'New name for @docs' })
+    fireEvent.keyDown(within(list).getByRole('button', { name: /^docs/ }), { key: 'F2' })
+    const again = within(list).getByRole('textbox', { name: 'New name for docs' })
     fireEvent.change(again, { target: { value: 'My Work' } })
     fireEvent.keyDown(again, { key: 'Enter' })
     expect(api.stacks.rename).toHaveBeenCalledWith('s2', 'My Work')
-    expect(document.activeElement).toBe(within(list).getByRole('button', { name: /^@docs/ }))
+    expect(document.activeElement).toBe(within(list).getByRole('button', { name: /^docs/ }))
     // The list stays open while renaming; Escape cancels without renaming.
-    fireEvent.keyDown(within(list).getByRole('button', { name: /^@docs/ }), { key: 'F2' })
+    fireEvent.keyDown(within(list).getByRole('button', { name: /^docs/ }), { key: 'F2' })
     fireEvent.keyDown(within(list).getByRole('textbox', { name: /New name/ }), { key: 'Escape' })
     expect(api.stacks.rename).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('region', { name: 'All stacks' })).toBeTruthy()
@@ -517,17 +669,17 @@ describe('StackColumns', () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
     await act(async () => {})
     const list = screen.getByRole('region', { name: 'All stacks' })
-    fireEvent.click(within(list).getByRole('button', { name: 'Rename @docs' }))
-    const field = within(list).getByRole('textbox', { name: 'New name for @docs' })
+    fireEvent.click(within(list).getByRole('button', { name: 'Rename docs' }))
+    const field = within(list).getByRole('textbox', { name: 'New name for docs' })
     // The pencil gives way to the field while renaming.
-    expect(within(list).queryByRole('button', { name: 'Rename @docs' })).toBeNull()
+    expect(within(list).queryByRole('button', { name: 'Rename docs' })).toBeNull()
     fireEvent.change(field, { target: { value: 'Reading' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(api.stacks.rename).toHaveBeenCalledWith('s2', 'Reading')
     expect(api.stacks.switch).not.toHaveBeenCalled()
 
     act(() => emit.state({ ...idleState, status: 'running' }))
-    const pencil = within(list).getByRole('button', { name: 'Rename @docs' }) as HTMLButtonElement
+    const pencil = within(list).getByRole('button', { name: 'Rename docs' }) as HTMLButtonElement
     expect(pencil.disabled).toBe(true)
   })
 
@@ -538,7 +690,7 @@ describe('StackColumns', () => {
       await act(async () => {})
       const docs = () =>
         within(screen.getByRole('region', { name: 'All stacks' })).getByRole('button', {
-          name: /^@docs/,
+          name: /^docs/,
         })
       fireEvent.click(docs(), { detail: 1 })
       expect(api.stacks.switch).not.toHaveBeenCalled()
@@ -558,7 +710,17 @@ describe('StackColumns', () => {
   it('does not cycle with a single stack', async () => {
     const { api, emit } = await renderHeader({
       ...state([row(1, 0)], 1),
-      stacks: [{ id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null }],
+      stacks: [
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+      ],
       recent: ['s1'],
     })
     act(() => emit.stackCommand('cycle-next'))
@@ -675,5 +837,61 @@ describe('StackColumns', () => {
       type('z')
       expect(results()).toEqual(['Zebrahttps://site.example/3'])
     })
+  })
+
+  it('finds a stack by its @name and drags it as one', async () => {
+    await renderHeader(state([row(1, 0)], 1))
+    const list = screen.getByRole('region', { name: 'All stacks' })
+    fireEvent.change(within(list).getByRole('combobox'), { target: { value: '@docs' } })
+    expect(within(list).getByRole('button', { name: /^docs/ })).toBeTruthy()
+    expect(within(list).queryByRole('button', { name: /^page-1/ })).toBeNull()
+    fireEvent.change(within(list).getByRole('combobox'), { target: { value: '' } })
+    const setData = vi.fn()
+    fireEvent.dragStart(within(list).getByRole('button', { name: /^docs/ }).closest('li')!, {
+      dataTransfer: { setData },
+    })
+    expect(setData).toHaveBeenCalledWith('text/plain', '@docs')
+  })
+
+  it('shows each stack’s colour and icon and changes them from the badge', async () => {
+    const { api } = await renderHeader({
+      ...state([row(1, 0)], 1),
+      stacks: [
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'teal',
+          icon: 'cup',
+        },
+      ],
+    })
+    const badge = screen.getByRole('button', { name: 'Colour and icon of page-1' })
+    expect(badge.querySelector('.stack-badge')!.getAttribute('data-color')).toBe('teal')
+    expect(badge.querySelector('.stack-badge')!.getAttribute('data-icon')).toBe('cup')
+
+    fireEvent.click(badge)
+    const picker = screen.getByRole('dialog', { name: 'Colour and icon of page-1' })
+    expect((within(picker).getByRole('radio', { name: 'teal' }) as HTMLInputElement).checked).toBe(
+      true,
+    )
+    fireEvent.click(within(picker).getByRole('radio', { name: 'red' }))
+    expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'red', icon: 'cup' })
+    fireEvent.click(within(picker).getByRole('radio', { name: 'book' }))
+    expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'teal', icon: 'book' })
+    expect(api.stacks.switch).not.toHaveBeenCalled()
+
+    // Escape closes it and returns to the row; a press elsewhere or on the badge closes it too.
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^page-1/ }))
+    fireEvent.click(badge)
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(badge)
+    fireEvent.click(badge)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

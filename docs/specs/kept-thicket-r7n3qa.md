@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 19:05 +00:00 |
-| **Last updated** | 2026-12-27 19:05 +00:00 |
+| **Last updated** | 2026-12-27 19:15 +00:00 |
 | **Affected features** | stacks, history, prompt |
 | **Target release** | 0.1.0 |
 | **Related links** | [joined-lookup-u4k9vd](./joined-lookup-u4k9vd.md) (thumbnails), [ADR 0028](../adr/0028-keep-every-stacks-pages-in-a-database-of-their-own.md) |
@@ -73,12 +73,12 @@
 
 ## 11. Acceptance Criteria
 
-- [ ] A closed stack is restored with all its pages, those closed before it included, at the page it was on
-- [ ] A stack closed by the 50-stack limit can be restored
-- [ ] The stack history shows open and closed stacks with the thumbnails of their pages
-- [ ] `/history` and the stack history lead to each other
-- [ ] A page deleted from history, and cleared history, are gone from the stack history
-- [ ] Closed stacks survive a restart
+- [x] A closed stack is restored with all its pages, those closed before it included, at the page it was on
+- [x] A stack closed by the 50-stack limit can be restored
+- [x] The stack history shows open and closed stacks with the thumbnails of their pages
+- [x] `/history` and the stack history lead to each other
+- [x] A page deleted from history, and cleared history, are gone from the stack history
+- [x] Closed stacks survive a restart
 
 ## 12. Testing / Verification
 
@@ -90,4 +90,4 @@
 
 ## 14. Changes during implementation
 
-–
+- Built on [tinted-pennant-c4x8rm](./tinted-pennant-c4x8rm.md), so that restored stacks keep their colour and icon and the page shows them.

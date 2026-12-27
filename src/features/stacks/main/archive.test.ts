@@ -47,8 +47,12 @@ describe('StackArchive', () => {
 
   it('keeps fields it does not know, for a restore', () => {
     const archive = archiveAt()
-    archive.closeStack({ ...chain('one', 'a'), later: 'teal' } as Stack, 30)
-    expect(archive.closedProps('one')).toMatchObject({ later: 'teal' })
+    archive.closeStack(
+      { ...chain('one', 'a'), color: 'teal', icon: 'cup', later: 'x' } as Stack,
+      30,
+    )
+    expect(archive.closedProps('one')).toMatchObject({ color: 'teal', icon: 'cup', later: 'x' })
+    expect(archive.list('')).toMatchObject([{ color: 'teal', icon: 'cup' }])
   })
 
   it('does not keep empty stacks or ones that only showed the home page', () => {

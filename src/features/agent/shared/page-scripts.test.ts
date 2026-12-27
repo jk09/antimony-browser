@@ -59,6 +59,16 @@ describe('findInPage', () => {
 })
 
 describe('inspectElement', () => {
+  it('never reports what is typed in a field, as text either', () => {
+    document.body.innerHTML = `<form><input name="user" value="typed-name">
+      <input type="password" name="pw" value="typed-secret">
+      <input type="text" name="shown" value="typed-secret"></form>`
+    const snapshot = JSON.stringify(readPage({ maxText: 1000, maxElements: 50 }))
+    expect(snapshot).toContain('shown')
+    expect(snapshot).not.toContain('typed-')
+    expect(findInPage({ text: 'typed-secret', max: 5 }).total).toBe(0)
+  })
+
   it('flags password and payment card fields as sensitive', () => {
     expect(inspectElement({ selector: 'input[name="pw"]', focus: false })).toMatchObject({
       found: true,

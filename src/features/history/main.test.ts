@@ -51,6 +51,10 @@ const pageContents = {
     toJPEG: () => Buffer.from([0xff, 0xd8, 0x02]),
   })),
 }
+const filledPassword = vi.fn(async (_contents: unknown) => ({ held: false, shown: false }))
+vi.mock('../passwords/main', () => ({
+  filledPassword: (contents: unknown) => filledPassword(contents),
+}))
 vi.mock('../navigation/main', () => ({
   getPage: () => ({ contents: () => pageContents }),
   getTabs: () => ({ active: () => 1 }),
@@ -267,6 +271,23 @@ describe('history main', () => {
     await vi.advanceTimersByTimeAsync(HIGH_DWELL_MS + 5000)
     expect(pageContents.capturePage).not.toHaveBeenCalled()
     expect(complete).not.toHaveBeenCalled()
+  })
+
+  it('keeps no text or picture of a page holding a password Antimony filled', async () => {
+    const { call, page } = setup()
+    filledPassword.mockResolvedValue({ held: true, shown: true })
+    pageMeta = meta({ sensitive: false, text: 'hunter2 in plain sight' })
+    page({ type: 'navigated', url: 'https://bank.example/', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://bank.example/' })
+    await vi.advanceTimersByTimeAsync(HIGH_DWELL_MS + 5000)
+    filledPassword.mockResolvedValue({ held: false, shown: false })
+    expect(pageContents.capturePage).not.toHaveBeenCalled()
+    const { pages } = (await call(channels.search, {
+      query: 'hunter2',
+      related: false,
+      bookmarked: false,
+    })) as { pages: unknown[] }
+    expect(pages).toEqual([])
   })
 
   it('records only the active tab, and a switch of tabs as a back/forward visit', async () => {

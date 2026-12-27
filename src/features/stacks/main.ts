@@ -20,6 +20,7 @@ import {
   type StackPages,
   type StacksState,
 } from './ipc'
+import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
@@ -122,7 +123,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     }
   }
 
-  const stacks = new Map<string, Stack>(store.get().stacks.map((stack) => [stack.id, stack]))
+  const stored = store.get().stacks
+  // Stacks from before colours and icons get theirs here, in order, so neighbours differ.
+  const stacks = new Map<string, LookedStack>(
+    stored.map((stack) => [stack.id, giveLook(stack, stored)]),
+  )
   let currentId: string | null = store.get().current
   let home: string | null = store.get().home
   const tabOfStack = new Map<string, number>()
@@ -134,7 +139,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   /** The stacks in the user's order: the map's order, which is the order stacks.json stores. */
   const inOrder = () => [...stacks.values()]
   /** Puts `stack` at `index` of the order (0 = top; past the end = last). */
-  const place = (stack: Stack, index: number) => {
+  const place = (stack: LookedStack, index: number) => {
     const others = inOrder().filter((s) => s !== stack)
     others.splice(Math.min(index, others.length), 0, stack)
     stacks.clear()
@@ -170,6 +175,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         rootTitle: rootTitle(s),
         pages: nodeCount(s),
         audio: audioOf(s),
+        color: s.color,
+        icon: s.icon,
       })),
       recent: byRecentUse().map((s) => s.id),
     }
@@ -216,7 +223,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (currentId === stack.id) currentId = null
   }
 
-  const addStack = (stack = newStack(randomUUID(), Date.now())): Stack => {
+  const addStack = (added = newStack(randomUUID(), Date.now())): LookedStack => {
+    const stack = giveLook(added, stacks.values())
     // New stacks go on top of the order.
     place(stack, 0)
     // Keep at most MAX_STACKS: the least recently used other stacks go.
@@ -417,7 +425,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       }
       const stack = stackFromImport(randomUUID(), group, takenNames(newStack('', 0)), importedAt)
       // Imported stacks go to the bottom of the order, behind the user's own.
-      stacks.set(stack.id, stack)
+      stacks.set(stack.id, giveLook(stack, stacks.values()))
       group.pages.forEach((page) => known.add(addressOf(page.url)))
       created++
     }
@@ -425,7 +433,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return { created, skipped }
   }
 
-  const parseStackId = (channel: string, value: unknown): Stack => {
+  const parseStackId = (channel: string, value: unknown): LookedStack => {
     const stack = typeof value === 'string' ? stacks.get(value) : undefined
     if (!stack) throw new TypeError(`${channel} expects the id of an open stack`)
     return stack
@@ -449,6 +457,18 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       throw new TypeError(`${channels.rename} expects { stackId, name: string }`)
     }
     return rename(parseStackId(channels.rename, stackId), name).name
+  })
+  ipc.handle(channels.setLook, (value) => {
+    const { stackId, color, icon } = (typeof value === 'object' && value !== null ? value : {}) as {
+      stackId?: unknown
+      color?: unknown
+      icon?: unknown
+    }
+    if (!isStackColor(color) || !isStackIcon(icon)) {
+      throw new TypeError(`${channels.setLook} expects { stackId, color, icon } of the known ones`)
+    }
+    Object.assign(parseStackId(channels.setLook, stackId), { color, icon })
+    changed()
   })
   // Drag-and-drop and Alt+↑/↓ in the stack list; the same order move_stack changes.
   ipc.handle(channels.move, (value) => {

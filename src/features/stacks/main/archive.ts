@@ -2,6 +2,7 @@
 // node:sqlite is built into Electron's Node (no native module).
 import { DatabaseSync } from 'node:sqlite'
 import type { RecordedPage, RecordedStack, Stack, StackNode } from '../ipc'
+import { isStackColor, isStackIcon } from '../shared/look'
 import { propsOf, type RecordedNode } from '../shared/recorded'
 import { queryWords, searchPages } from '../shared/search'
 
@@ -320,6 +321,8 @@ export class StackArchive {
           name,
           title: own[0]!.title || own[0]!.url,
           pages: own.length,
+          ...(isStackColor(props.color) && { color: props.color }),
+          ...(isStackIcon(props.icon) && { icon: props.icon }),
           lastUsedAt: Number(row['last_used_at']),
           closedAt: row['closed_at'] === null ? null : Number(row['closed_at']),
           named,
