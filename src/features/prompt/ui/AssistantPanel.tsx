@@ -25,20 +25,16 @@ export function clampWidth(requested: number): number {
 }
 
 /**
- * The assistant panel, docked on the right edge of the window: the header (stacks' tree, or the
- * page title and URL), the
+ * The assistant panel, docked on the right edge of the window: the page's title and URL, the
  * conversation filling the height, and the prompt at the bottom. Its width only
  * changes when the user drags its edge, so the page view keeps its size while the conversation
- * grows. Ctrl/Cmd+L shows it and focuses the prompt, Ctrl/Cmd+B shows or hides it (it has no close button:
- * it is only ever hidden, never removed); it also shows itself for an approval.
+ * grows. Ctrl/Cmd+L shows it and focuses the prompt, Ctrl/Cmd+Alt+B shows or hides it (it
+ * has no close button: it is only ever hidden, never removed); it also shows itself for an approval.
  */
 export function AssistantPanel({
-  header,
   conversation,
   overlay,
 }: {
-  /** Replaces the page title and URL in the header (stacks' navigation tree). */
-  header?: ReactNode
   conversation?: ReactNode
   /** Laid over the conversation when it renders anything (history's view). */
   overlay?: ReactNode
@@ -170,13 +166,11 @@ export function AssistantPanel({
           onPointerDown={startResize}
           onKeyDown={resizeByKey}
         />
-        <header className={`assistant-header${header ? ' custom' : ''}`}>
-          {header ?? (
-            <div className="assistant-page" data-testid="page-info">
-              <span className="assistant-page-title">{title || 'New tab'}</span>
-              {navigation?.title && <span className="assistant-page-url">{navigation.url}</span>}
-            </div>
-          )}
+        <header className="assistant-header">
+          <div className="assistant-page" data-testid="page-info">
+            <span className="assistant-page-title">{title || 'New tab'}</span>
+            {navigation?.title && <span className="assistant-page-url">{navigation.url}</span>}
+          </div>
         </header>
         <div className="assistant-body">
           {hasConversation && conversation}

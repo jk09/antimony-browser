@@ -392,7 +392,7 @@ export function WelcomeView({
             <ul className="welcome-list">
               <li>
                 <kbd>{key}+L</kbd> focuses it, <kbd>{key}+I</kbd> opens it over the page,{' '}
-                <kbd>{key}+B</kbd> shows or hides the panel.
+                <kbd>{key}+Alt+B</kbd> shows or hides the panel.
               </li>
               <li>
                 Type an address (<code>wikipedia.org</code>) to open it. Anything else is a request
@@ -400,8 +400,9 @@ export function WelcomeView({
                 read about lions last week&rdquo;.
               </li>
               <li>
-                Stacks are your tabs. <code>@name</code> refers to a stack (or a page in it) in a
-                request or as an argument.
+                Stacks are your tabs, in the panel on the left (<kbd>{key}+B</kbd> shows or hides
+                it). <code>@name</code> refers to a stack (or a page in it) in a request or as an
+                argument.
               </li>
               <li>
                 The assistant sees only the page address and title until you turn on{' '}

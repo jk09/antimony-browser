@@ -111,29 +111,34 @@ describe('prompt main', () => {
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.open, null)
   })
 
-  it('adds File → Toggle Assistant (Ctrl/Cmd+B), which focuses the chrome UI and toggles', () => {
+  it('adds File → Toggle Assistant (Ctrl/Cmd+Alt+B), which focuses the chrome UI and toggles', () => {
     const { ctx } = setup()
     const item = ctx.fileMenu.find((entry) => entry.id === 'prompt-toggle')
-    expect(item).toMatchObject({ label: 'Toggle Assistant', accelerator: 'CmdOrCtrl+B' })
+    expect(item).toMatchObject({ label: 'Toggle Assistant', accelerator: 'CmdOrCtrl+Alt+B' })
     ;(item!.click as () => void)()
     expect(ctx.window.webContents.focus).toHaveBeenCalled()
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.toggle, null)
   })
 
-  it('matches Ctrl+B (Cmd+B on macOS) pressed or held, not with other modifiers', () => {
-    expect(isToggleKey(key(), 'win32')).toBe(true)
-    expect(isToggleKey(key({ key: 'B' }), 'linux')).toBe(true)
-    expect(isToggleKey(key({ control: false, meta: true }), 'darwin')).toBe(true)
-    expect(isToggleKey(key({ control: false, meta: true }), 'win32')).toBe(false)
-    expect(isToggleKey(key(), 'darwin')).toBe(false)
-    expect(isToggleKey(key({ isAutoRepeat: true }), 'win32')).toBe(true)
-    expect(isToggleKey(key({ type: 'keyUp' }), 'win32')).toBe(false)
-    expect(isToggleKey(key({ shift: true }), 'win32')).toBe(false)
-    expect(isToggleKey(key({ alt: true }), 'win32')).toBe(false)
-    expect(isToggleKey(key({ key: 'l' }), 'win32')).toBe(false)
+  it('matches Ctrl+Alt+B (Cmd+Option+B on macOS) pressed or held, not with other modifiers', () => {
+    const b = (extra: Partial<Electron.Input> = {}) => key({ alt: true, code: 'KeyB', ...extra })
+    expect(isToggleKey(b(), 'win32')).toBe(true)
+    expect(isToggleKey(b({ key: 'B' }), 'linux')).toBe(true)
+    expect(isToggleKey(b({ key: '∫', control: false, meta: true }), 'darwin')).toBe(true)
+    expect(isToggleKey(b({ control: false, meta: true }), 'win32')).toBe(false)
+    expect(isToggleKey(b(), 'darwin')).toBe(false)
+    expect(isToggleKey(b({ isAutoRepeat: true }), 'win32')).toBe(true)
+    expect(isToggleKey(b({ type: 'keyUp' }), 'win32')).toBe(false)
+    expect(isToggleKey(b({ shift: true }), 'win32')).toBe(false)
+    expect(isToggleKey(b({ alt: false }), 'win32')).toBe(false)
+    expect(isToggleKey(b({ key: 'l', code: 'KeyL' }), 'win32')).toBe(false)
   })
 
-  it('toggles once on Ctrl/Cmd+B in the chrome UI or a page, before the page or menu sees it', () => {
+  it('leaves AltGr+B alone where it types a character (Czech and Slovak layouts)', () => {
+    expect(isToggleKey(key({ key: '{', code: 'KeyB', alt: true }), 'win32')).toBe(false)
+  })
+
+  it('toggles once on Ctrl/Cmd+Alt+B in the chrome UI or a page, before the page or menu sees it', () => {
     const { ctx } = setup()
     const page = fakeContents(ctx.browsingSession)
     const other = fakeContents({ name: 'other' })
@@ -141,7 +146,10 @@ describe('prompt main', () => {
     created!({}, other)
     expect(other.input).toBeNull()
 
-    const command = process.platform === 'darwin' ? { control: false, meta: true } : {}
+    const command = {
+      alt: true,
+      ...(process.platform === 'darwin' && { control: false, meta: true }),
+    }
     for (const contents of [ctx.window.webContents, page]) {
       ctx.ipc.send.mockClear()
       const event = { preventDefault: vi.fn() }

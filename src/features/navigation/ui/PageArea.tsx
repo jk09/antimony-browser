@@ -36,6 +36,9 @@ export function PageArea({ children }: { children?: ReactNode }) {
     report()
     const observer = new ResizeObserver(report)
     observer.observe(element)
+    // In a window too narrow for every panel, a panel shown or hidden moves the page area without
+    // resizing it: watch the panels beside it too.
+    for (const panel of element.closest('.shell')?.children ?? []) observer.observe(panel)
     window.addEventListener('resize', report)
     return () => {
       observer.disconnect()

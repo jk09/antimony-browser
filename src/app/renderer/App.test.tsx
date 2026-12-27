@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { fakeApi } from './fake-api'
@@ -14,7 +14,7 @@ beforeAll(() => {
 describe('App', () => {
   afterEach(cleanup)
 
-  it('shows the page area with the assistant panel on its right, and no toolbar', async () => {
+  it('shows the page area between the stacks panel and the assistant panel, and no toolbar', async () => {
     const { api } = fakeApi()
     render(<App />)
     expect(screen.getByTestId('content').textContent).toContain('Chromium 140.0.0.0')
@@ -26,7 +26,12 @@ describe('App', () => {
       screen.getByTestId('content').compareDocumentPosition(panel) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeTruthy()
+    const stacks = screen.getByRole('complementary', { name: 'Stacks' })
+    expect(
+      stacks.compareDocumentPosition(screen.getByTestId('content')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(within(panel).getByRole('textbox', { name: 'Prompt' })).toBeTruthy()
     expect(screen.queryByTestId('toolbar')).toBeNull()
   })
 

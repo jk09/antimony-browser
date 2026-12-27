@@ -28,14 +28,18 @@ const SNAPSHOT_WIDTH = 1280
 const hasCommand = (input: Electron.Input, platform: string) =>
   platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
 
-/** Ctrl/Cmd+B pressed or held (key repeat): the assistant panel's shortcut. */
+/**
+ * Ctrl/Cmd+Alt+B pressed or held (key repeat): the assistant panel's shortcut. macOS matches the
+ * key code (Option+B types ∫); elsewhere the key must be B itself, because Ctrl+Alt is AltGr, which
+ * types a character with B on some layouts ({ on Czech and Slovak ones).
+ */
 export function isToggleKey(input: Electron.Input, platform: string = process.platform): boolean {
   return (
     input.type === 'keyDown' &&
     hasCommand(input, platform) &&
-    !input.alt &&
+    input.alt &&
     !input.shift &&
-    input.key.toLowerCase() === 'b'
+    (input.key.toLowerCase() === 'b' || (platform === 'darwin' && input.code === 'KeyB'))
   )
 }
 
@@ -148,11 +152,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   fileMenu.push({
     id: 'prompt-toggle',
     label: 'Toggle Assistant',
-    accelerator: 'CmdOrCtrl+B',
+    accelerator: 'CmdOrCtrl+Alt+B',
     click: toggle,
   })
 
-  // Ctrl/Cmd+B, I and Alt+I are caught before the page or the menu sees them: a page view doesn't
+  // Ctrl/Cmd+Alt+B, I and Alt+I are caught before the page or the menu sees them: a page view doesn't
   // always pass them on to the menu accelerator (Windows), and a page may handle them itself.
   // preventDefault keeps the menu accelerator from acting a second time. A held key acts once:
   // its repeats are swallowed too, or each would reach the menu accelerator and act again.

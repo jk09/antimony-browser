@@ -2,7 +2,7 @@
 
 A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
 
-![Antimony: a web page with the tab tree and the single prompt docked on the right](docs/images/screenshot.png)
+![Antimony: a web page between the tab tree on the left and the single prompt docked on the right](docs/images/screenshot.png)
 
 ## What it is
 
