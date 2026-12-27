@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Each stack has a colour and an icon, a name without @, and a label that differs from a page's |
 | **Spec ID** | tinted-pennant-c4x8rm |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 19:00 +00:00 |
-| **Last updated** | 2026-12-27 19:10 +00:00 |
+| **Last updated** | 2026-12-27 19:30 +00:00 |
 | **Affected features** | stacks, appearance, prompt |
 | **Target release** | 0.1.0 |
 | **Related links** | [paired-column-j6w3rk](./paired-column-j6w3rk.md) (the two columns) |
