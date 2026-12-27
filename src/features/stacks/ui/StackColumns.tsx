@@ -106,6 +106,7 @@ function Row({
   guide,
   active,
   loading,
+  stack,
   onPick,
   onClose,
 }: {
@@ -113,6 +114,8 @@ function Row({
   guide: Guide
   active: boolean
   loading: boolean
+  /** The stack in the list: its tab shows the active page, so only that row can have sound. */
+  stack: StackSummary | undefined
   onPick: (row: StackRow) => void
   /** Undefined while closing is blocked (the assistant runs). */
   onClose: ((row: StackRow) => void) | undefined
@@ -149,6 +152,7 @@ function Row({
         </span>
         {active && row.title && <span className="stack-row-url">{row.url}</span>}
       </span>
+      {active && stack && <AudioButton stack={stack} label={label} />}
       <button
         type="button"
         className="stack-row-close"
@@ -246,6 +250,7 @@ function Tree({
   rows,
   activeId,
   loading,
+  stack,
   onPick,
   onClose,
   onLeave,
@@ -255,6 +260,7 @@ function Tree({
   rows: StackRow[]
   activeId: number | null
   loading: boolean
+  stack: StackSummary | undefined
   onPick: (row: StackRow) => void
   onClose: ((row: StackRow) => void) | undefined
   /** Escape in the tree. */
@@ -278,6 +284,7 @@ function Tree({
           guide={lines[index]!}
           active={row.id === activeId}
           loading={loading}
+          stack={stack}
           onPick={onPick}
           onClose={onClose}
         />
@@ -1046,6 +1053,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
               rows={rows}
               activeId={activeId}
               loading={loading}
+              stack={allStacks.find((stack) => stack.id === currentStackId)}
               onPick={pick}
               onClose={closeRow}
               onLeave={() => void api.prompt.focusPage()}
