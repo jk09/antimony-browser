@@ -88,6 +88,37 @@ describe('stack tree', () => {
     expect(shape(stack)).toEqual([A, `.${B}#other`])
   })
 
+  it('goes to a page already in the stack instead of adding it again', () => {
+    const stack = newStack('s', 0)
+    for (const url of [A, B, C]) go(stack, url)
+    // Two pages linking to each other: no node per click.
+    for (const url of [B, C, B, C]) go(stack, url)
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${C}`])
+    expect(stack.activeId).toBe(idOf(stack, C))
+    // A sibling is found too.
+    goTo(stack, idOf(stack, B), B)
+    go(stack, C2)
+    go(stack, C)
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${C}`, `..${C2}`])
+    expect(stack.activeId).toBe(idOf(stack, C))
+  })
+
+  it('goes to the nearest of several nodes with the page', () => {
+    const stack = newStack('s', 0)
+    const branch = (url: string) =>
+      navigated(stack, { url, entry: 'new', target: null, branch: true }, ++clock)
+    // A stack with duplicates: A → B → A → B → C
+    for (const url of [A, B, A, B, C]) branch(url)
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${A}`, `...${B}`, `....${C}`])
+    const ids = rows(stack).map((row) => row.id)
+    go(stack, B)
+    expect(stack.activeId).toBe(ids[3])
+    go(stack, A)
+    expect(stack.activeId).toBe(ids[2])
+    go(stack, B)
+    expect(stack.activeId).toBe(ids[3])
+  })
+
   it('handles back and forward started by the page itself', () => {
     const stack = newStack('s', 0)
     for (const url of [A, B, C]) go(stack, url)

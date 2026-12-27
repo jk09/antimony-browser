@@ -47,8 +47,29 @@ function addChild(stack: Stack, url: string, now: number): StackNode {
   return node
 }
 
-/** A link from the active node: the same page stays, a known child is reused, else a new child. */
-function follow(stack: Stack, url: string, now: number) {
+/**
+ * The node already showing `url` that a navigation from `current` goes to: one of its children,
+ * else the nearest ancestor, else the most recently visited node anywhere in the stack.
+ */
+function knownPage(stack: Stack, current: StackNode, url: string): StackNode | undefined {
+  const shows = (node: StackNode) => samePage(node.url, url)
+  return (
+    current.children.map((id) => stack.nodes[id]!).find(shows) ??
+    pathTo(stack, current.parentId)
+      .reverse()
+      .map((id) => stack.nodes[id]!)
+      .find(shows) ??
+    Object.values(stack.nodes)
+      .filter(shows)
+      .sort((a, b) => b.lastVisitedAt - a.lastVisitedAt)[0]
+  )
+}
+
+/**
+ * A navigation from the active node: the same page stays, a page already in the stack is reused,
+ * else a new child. With `branch` only the active node's children are reused.
+ */
+function follow(stack: Stack, url: string, now: number, branch: boolean) {
   const current = activeNode(stack)
   if (!current) {
     addChild(stack, url, now)
@@ -58,20 +79,27 @@ function follow(stack: Stack, url: string, now: number) {
     activate(stack, current, url, now)
     return
   }
-  const child = current.children
-    .map((id) => stack.nodes[id]!)
-    .find((candidate) => samePage(candidate.url, url))
-  if (child) activate(stack, child, url, now)
+  const known = branch
+    ? current.children.map((id) => stack.nodes[id]!).find((node) => samePage(node.url, url))
+    : knownPage(stack, current, url)
+  if (known) activate(stack, known, url, now)
   else addChild(stack, url, now)
 }
 
 /**
  * Applies a committed navigation of the stack's tab. `target`: the node the navigation was started
  * from (a click in the tree, back/forward, a restore); it becomes active and the tree keeps its shape.
+ * `branch`: the user typed the address or pressed Ctrl/Cmd+T, so the page goes under the active node
+ * even if it's elsewhere in the stack.
  */
 export function navigated(
   stack: Stack,
-  { url, entry, target }: { url: string; entry: EntryChange; target: number | null },
+  {
+    url,
+    entry,
+    target,
+    branch = false,
+  }: { url: string; entry: EntryChange; target: number | null; branch?: boolean },
   now: number,
 ): void {
   const targeted = target === null ? undefined : stack.nodes[target]
@@ -97,12 +125,12 @@ export function navigated(
           return
         }
       }
-      follow(stack, url, now)
+      follow(stack, url, now, branch)
       return
     }
     case 'forward':
     case 'new':
-      follow(stack, url, now)
+      follow(stack, url, now, branch)
       return
   }
 }
