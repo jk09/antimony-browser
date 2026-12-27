@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { provideStacks, type StackInfo } from '../agent/main'
-import { onHistoryCleared } from '../history/main'
+import { onHistoryCleared, onPageDeleted, onPageMoved, pageKey, pagePicture } from '../history/main'
 import { getTabs, onPageEvent, setHistoryResolver, type PageEvent } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
 import {
   channels,
   DEFAULT_HOME,
+  MAX_STACK_QUERY,
   type ImportedStack,
   type ImportedStacks,
   type Stack,
@@ -18,6 +20,9 @@ import {
   type StackPages,
   type StacksState,
 } from './ipc'
+import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
+import { StackArchive } from './main/archive'
+import { reopenNode, stackFromRecord } from './shared/recorded'
 import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
 import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './shared/stored'
@@ -60,6 +65,24 @@ function parseHome(value: unknown): string | null {
   }
 }
 
+/** Opens the stack history; a file that can't be opened is moved aside so it starts afresh. */
+function openArchive(file: string): StackArchive {
+  try {
+    return new StackArchive(file, pageKey)
+  } catch (error) {
+    const aside = `${file}.corrupt-${Date.now()}`
+    console.warn(`${file} can't be opened, moved to ${aside}`, error)
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {
+        renameSync(`${file}${suffix}`, `${aside}${suffix}`)
+      } catch {
+        // Missing -wal / -shm files are fine.
+      }
+    }
+    return new StackArchive(file, pageKey)
+  }
+}
+
 let stackImporter: ((groups: ImportedStack[]) => ImportedStacks) | null = null
 
 /**
@@ -86,9 +109,27 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       home: DEFAULT_HOME,
     }),
   })
-  app.on('will-quit', () => store.flush())
+  const archive = openArchive(join(app.getPath('userData'), 'stack-history.sqlite'))
+  app.on('will-quit', () => {
+    store.flush()
+    archive.close()
+  })
+  /** Records in the stack history; a failure (a full disk, say) must not stop browsing. */
+  const record = (write: () => void) => {
+    // Pages can still report something while the app quits.
+    if (!archive.isOpen) return
+    try {
+      write()
+    } catch (error) {
+      console.error('Could not write the stack history', error)
+    }
+  }
 
-  const stacks = new Map<string, Stack>(store.get().stacks.map((stack) => [stack.id, stack]))
+  const stored = store.get().stacks
+  // Stacks from before colours and icons get theirs here, in order, so neighbours differ.
+  const stacks = new Map<string, LookedStack>(
+    stored.map((stack) => [stack.id, giveLook(stack, stored)]),
+  )
   let currentId: string | null = store.get().current
   let home: string | null = store.get().home
   const tabOfStack = new Map<string, number>()
@@ -100,7 +141,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   /** The stacks in the user's order: the map's order, which is the order stacks.json stores. */
   const inOrder = () => [...stacks.values()]
   /** Puts `stack` at `index` of the order (0 = top; past the end = last). */
-  const place = (stack: Stack, index: number) => {
+  const place = (stack: LookedStack, index: number) => {
     const others = inOrder().filter((s) => s !== stack)
     others.splice(Math.min(index, others.length), 0, stack)
     stacks.clear()
@@ -136,6 +177,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         rootTitle: rootTitle(s),
         pages: nodeCount(s),
         audio: audioOf(s),
+        color: s.color,
+        icon: s.icon,
       })),
       recent: byRecentUse().map((s) => s.id),
     }
@@ -155,6 +198,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       stacks: [...stacks.values()],
       home,
     })
+    record(() => archive.sync(stacks.values(), Date.now()))
     publish()
   }
 
@@ -170,6 +214,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
 
   const closeStack = (stack: Stack) => {
     const tabId = tabOfStack.get(stack.id)
+    record(() => archive.closeStack(stack, Date.now()))
     stacks.delete(stack.id)
     targets.delete(stack.id)
     tabOfStack.delete(stack.id)
@@ -180,8 +225,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (currentId === stack.id) currentId = null
   }
 
-  const addStack = (): Stack => {
-    const stack = newStack(randomUUID(), Date.now())
+  const addStack = (added = newStack(randomUUID(), Date.now())): LookedStack => {
+    const stack = giveLook(added, stacks.values())
     // New stacks go on top of the order.
     place(stack, 0)
     // Keep at most MAX_STACKS: the least recently used other stacks go.
@@ -350,8 +395,14 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
   onPageEvent(onEvent)
 
+  onPageDeleted((key) => {
+    record(() => archive.forgetPage(key))
+    publish()
+  })
+  onPageMoved((from, to) => record(() => archive.rekey(from, to)))
   onHistoryCleared((all) => {
-    if (!all) return
+    record(() => archive.clear())
+    if (!all) return publish()
     for (const stack of [...stacks.values()]) {
       if (stack.id === currentId) trimToActive(stack)
       else closeStack(stack)
@@ -376,7 +427,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       }
       const stack = stackFromImport(randomUUID(), group, takenNames(newStack('', 0)), importedAt)
       // Imported stacks go to the bottom of the order, behind the user's own.
-      stacks.set(stack.id, stack)
+      stacks.set(stack.id, giveLook(stack, stacks.values()))
       group.pages.forEach((page) => known.add(addressOf(page.url)))
       created++
     }
@@ -384,7 +435,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return { created, skipped }
   }
 
-  const parseStackId = (channel: string, value: unknown): Stack => {
+  const parseStackId = (channel: string, value: unknown): LookedStack => {
     const stack = typeof value === 'string' ? stacks.get(value) : undefined
     if (!stack) throw new TypeError(`${channel} expects the id of an open stack`)
     return stack
@@ -408,6 +459,18 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       throw new TypeError(`${channels.rename} expects { stackId, name: string }`)
     }
     return rename(parseStackId(channels.rename, stackId), name).name
+  })
+  ipc.handle(channels.setLook, (value) => {
+    const { stackId, color, icon } = (typeof value === 'object' && value !== null ? value : {}) as {
+      stackId?: unknown
+      color?: unknown
+      icon?: unknown
+    }
+    if (!isStackColor(color) || !isStackIcon(icon)) {
+      throw new TypeError(`${channels.setLook} expects { stackId, color, icon } of the known ones`)
+    }
+    Object.assign(parseStackId(channels.setLook, stackId), { color, icon })
+    changed()
   })
   // Drag-and-drop and Alt+↑/↓ in the stack list; the same order move_stack changes.
   ipc.handle(channels.move, (value) => {
@@ -734,14 +797,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         activeId: stack.activeId,
       })),
   )
-  ipc.handle(channels.openPage, (value) => {
-    const { stackId, nodeId } = (value ?? {}) as { stackId?: unknown; nodeId?: unknown }
-    const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
-    if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
-      throw new TypeError(
-        `${channels.openPage} expects { stackId, nodeId } of an open stack's page`,
-      )
-    }
+  /** Goes to a page of an open stack, switching to the stack if needed; focuses the page. */
+  const openPage = (stack: Stack, nodeId: number) => {
     if (stack.id !== currentId) {
       makeCurrent(stack)
       const tabId = tabOfStack.get(stack.id)
@@ -751,6 +808,89 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (!(tabOfStack.has(stack.id) && stack.activeId === nodeId)) goToNode(stack, nodeId)
     tabs.focus(tabOfStack.get(stack.id)!)
     changed()
+  }
+  ipc.handle(channels.openPage, (value) => {
+    const { stackId, nodeId } = (value ?? {}) as { stackId?: unknown; nodeId?: unknown }
+    const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
+    if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
+      throw new TypeError(
+        `${channels.openPage} expects { stackId, nodeId } of an open stack's page`,
+      )
+    }
+    openPage(stack, nodeId)
+  })
+
+  /** Reopens a closed stack from its record, on top of the list, at `pageId` or where it was. */
+  const restoreStack = (stackId: string, pageId?: number) => {
+    const stack = stackFromRecord(archive.closedProps(stackId), archive.pages(stackId))
+    if (!stack) throw new TypeError(`${channels.restore}: that stack has no pages`)
+    if (pageId !== undefined) stack.activeId = pageId
+    prune(stack)
+    if (stack.name !== null) stack.name = uniqueName(stack.name, takenNames(stack))
+    switchTo(addStack(stack))
+  }
+  const parseRecord = (channel: string, value: unknown): string => {
+    if (typeof value !== 'string' || archive.pages(value).length === 0) {
+      throw new TypeError(`${channel} expects the id of a stack in the stack history`)
+    }
+    return value
+  }
+  const parseRecordedPage = (channel: string, value: unknown) => {
+    const { stackId, pageId } = (value ?? {}) as { stackId?: unknown; pageId?: unknown }
+    const key =
+      typeof stackId === 'string' && typeof pageId === 'number' && Number.isSafeInteger(pageId)
+        ? archive.keyOfPage(stackId, pageId)
+        : null
+    if (key === null) {
+      throw new TypeError(`${channel} expects { stackId, pageId } of a page in the stack history`)
+    }
+    return { stackId: stackId as string, pageId: pageId as number, key }
+  }
+  const parseQuery = (channel: string, value: unknown): string => {
+    if (typeof value !== 'string' || value.length > MAX_STACK_QUERY) {
+      throw new TypeError(`${channel} expects a string of up to ${MAX_STACK_QUERY} characters`)
+    }
+    return value
+  }
+  ipc.handle(channels.history, (value) => archive.list(parseQuery(channels.history, value)))
+  ipc.handle(channels.historyPages, (value) => {
+    // A stack deleted meanwhile has no pages.
+    if (typeof value !== 'string') throw new TypeError(`${channels.historyPages} expects an id`)
+    return archive.pages(value)
+  })
+  ipc.handle(channels.historyPicture, (value) =>
+    pagePicture(parseRecordedPage(channels.historyPicture, value).key),
+  )
+  ipc.handle(channels.restore, (value) => {
+    const stackId = parseRecord(channels.restore, value)
+    const open = stacks.get(stackId)
+    if (open) switchTo(open)
+    else restoreStack(stackId)
+  })
+  ipc.handle(channels.restorePage, (value) => {
+    const { stackId, pageId } = parseRecordedPage(channels.restorePage, value)
+    const open = stacks.get(stackId)
+    if (!open) return restoreStack(stackId, pageId)
+    if (!reopenNode(open, archive.pages(stackId), pageId)) {
+      throw new TypeError(`${channels.restorePage}: that page can't be opened in its stack`)
+    }
+    // The navigation prunes a full stack once the page is its active one.
+    openPage(open, pageId)
+  })
+  ipc.handle(channels.deleteRecord, (value) => {
+    if (!archive.delete(parseRecord(channels.deleteRecord, value))) {
+      throw new TypeError(`${channels.deleteRecord} expects a closed stack`)
+    }
+    publish()
+  })
+  ipc.handle(channels.requestHistory, (value) =>
+    ipc.send(channels.openHistory, parseQuery(channels.requestHistory, value)),
+  )
+
+  // Stacks open now are recorded, those only the record thinks are open are closed there.
+  record(() => {
+    archive.closeMissing(new Set(stacks.keys()))
+    archive.sync(stacks.values(), Date.now())
   })
 
   // Restore: only the current stack gets a tab now, at its active page. Without one, a new

@@ -80,6 +80,7 @@ export interface HistoryResolver {
 let controls: PageControls | null = null
 let tabControls: TabControls | null = null
 let resolver: HistoryResolver | null = null
+let layoutPages: (() => void) | null = null
 
 /** How a navigation of a tab started; history stores it with the visit. */
 export type Transition = 'typed' | 'link' | 'back_forward' | 'assistant' | 'reload'
@@ -146,6 +147,14 @@ export function getPage(): PageControls | null {
 /** The tab controls; null until navigation is registered. */
 export function getTabs(): TabControls | null {
   return tabControls
+}
+
+/**
+ * To be called after the chrome UI's zoom changes: lays the page out again. The chrome UI reports
+ * its insets again too, but not when it was zoomed in and back out before it drew.
+ */
+export function chromeUiZoomed(): void {
+  layoutPages?.()
 }
 
 /** Lets another feature decide what back and forward mean; null restores Chromium's history. */
@@ -230,6 +239,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     for (const tab of prepared) tab.view.setBounds(box)
   }
   window.on('resize', layout)
+  layoutPages = layout
 
   /** Puts the active tab's view in the window if it has a page; the placeholder shows otherwise. */
   const attach = () => {

@@ -12,10 +12,24 @@ export const stacksBridge: StacksApi = {
   openPage: (stackId, nodeId) => ipcRenderer.invoke(channels.openPage, { stackId, nodeId }),
   move: (stackId, index) => ipcRenderer.invoke(channels.move, { stackId, index }),
   rename: (stackId, name) => ipcRenderer.invoke(channels.rename, { stackId, name }),
+  setLook: (stackId, look) => ipcRenderer.invoke(channels.setLook, { stackId, ...look }),
   closeNode: (nodeId) => ipcRenderer.invoke(channels.closeNode, nodeId),
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
   setMuted: (stackId, muted) => ipcRenderer.invoke(channels.setMuted, { stackId, muted }),
+  history: (query) => ipcRenderer.invoke(channels.history, query),
+  historyPages: (stackId) => ipcRenderer.invoke(channels.historyPages, stackId),
+  historyPicture: (stackId, pageId) =>
+    ipcRenderer.invoke(channels.historyPicture, { stackId, pageId }),
+  restore: (stackId) => ipcRenderer.invoke(channels.restore, stackId),
+  restorePage: (stackId, pageId) => ipcRenderer.invoke(channels.restorePage, { stackId, pageId }),
+  deleteRecord: (stackId) => ipcRenderer.invoke(channels.deleteRecord, stackId),
+  requestHistory: (query) => ipcRenderer.invoke(channels.requestHistory, query),
+  onOpenHistory: (listener) => {
+    const wrapped = (_: unknown, query: string) => listener(query)
+    ipcRenderer.on(channels.openHistory, wrapped)
+    return () => ipcRenderer.off(channels.openHistory, wrapped)
+  },
   onChanged: (listener) => {
     const wrapped = (_: unknown, state: StacksState) => listener(state)
     ipcRenderer.on(channels.stateChanged, wrapped)

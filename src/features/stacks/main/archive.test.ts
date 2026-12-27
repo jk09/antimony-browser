@@ -1,0 +1,162 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Stack } from '../ipc'
+import { navigated, newStack, removeBranch, setTitle, trimToActive } from '../shared/tree'
+import { StackArchive } from './archive'
+
+const url = (name: string) => `https://site.example/${name}`
+const open: StackArchive[] = []
+/** The key drops the query, so tests can tell it from the address. */
+const archiveAt = (file = join(mkdtempSync(join(tmpdir(), 'antimony-archive-')), 'a.sqlite')) => {
+  const archive = new StackArchive(file, (value) => value.replace(/\?.*/, ''))
+  open.push(archive)
+  return Object.assign(archive, { file })
+}
+afterEach(() => open.splice(0).forEach((archive) => archive.close()))
+
+/** A chain of pages, one per name, visited at 1, 2, 3… */
+function chain(id: string, ...names: string[]): Stack {
+  const stack = newStack(id, 100)
+  stack.name = id
+  names.forEach((name, n) => {
+    navigated(stack, { url: url(name), entry: 'new', target: null }, n + 1)
+    setTitle(stack, name.toUpperCase())
+  })
+  return stack
+}
+const titles = (archive: StackArchive, id: string) =>
+  archive.pages(id).map((page) => `${page.title}${page.closed ? ' closed' : ''}`)
+
+describe('StackArchive', () => {
+  it('keeps every page ever open, also closed ones, and closed stacks', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a', 'b', 'c')
+    archive.sync([stack], 10)
+    removeBranch(stack, 2)
+    archive.sync([stack], 20)
+    expect(titles(archive, 'one')).toEqual(['A', 'B closed', 'C closed'])
+    expect(archive.list('')).toMatchObject([{ id: 'one', name: 'one', pages: 3, closedAt: null }])
+    expect(archive.closedProps('one')).toBeNull()
+    archive.closeStack(stack, 30)
+    expect(archive.list('')).toMatchObject([{ id: 'one', closedAt: 30, title: 'A' }])
+    expect(archive.closedProps('one')).toMatchObject({ id: 'one', rootId: 1, activeId: 1 })
+  })
+
+  it('keeps fields it does not know, for a restore', () => {
+    const archive = archiveAt()
+    archive.closeStack(
+      { ...chain('one', 'a'), color: 'teal', icon: 'cup', later: 'x' } as Stack,
+      30,
+    )
+    expect(archive.closedProps('one')).toMatchObject({ color: 'teal', icon: 'cup', later: 'x' })
+    expect(archive.list('')).toMatchObject([{ color: 'teal', icon: 'cup' }])
+  })
+
+  it('does not keep empty stacks or ones that only showed the home page', () => {
+    const archive = archiveAt()
+    archive.closeStack(newStack('empty', 1), 5)
+    archive.closeStack({ ...chain('home', 'home'), startRoot: true }, 5)
+    archive.closeStack({ ...chain('used', 'home', 'a'), startRoot: true }, 5)
+    expect(archive.list('').map((stack) => stack.id)).toEqual(['used'])
+  })
+
+  it('searches names and pages, and says which matched', () => {
+    const archive = archiveAt()
+    archive.sync([chain('lions', 'a', 'b'), chain('two', 'mane', 'c')], 10)
+    expect(archive.list('LION')).toMatchObject([{ id: 'lions', named: true }])
+    expect(archive.list('mane')).toMatchObject([{ id: 'two', named: false }])
+    expect(archive.list('nothing')).toEqual([])
+  })
+
+  it('closes stacks and pages after a restart that are not open any more', () => {
+    const first = archiveAt()
+    const stack = chain('one', 'a', 'b')
+    first.sync([stack, chain('gone', 'x')], 10)
+    first.close()
+    const archive = archiveAt(first.file)
+    removeBranch(stack, 2)
+    archive.closeMissing(new Set(['one']))
+    archive.sync([stack], 20)
+    expect(archive.list('').find((s) => s.id === 'gone')!.closedAt).toBe(100)
+    expect(titles(archive, 'one')).toEqual(['A', 'B closed'])
+  })
+
+  it('forgets a page deleted from history: at once if closed, else when it closes', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a', 'b?q=1', 'c')
+    archive.closeStack(stack, 10)
+    const other = chain('two', 'b?q=2', 'd')
+    archive.sync([other], 10)
+    archive.forgetPage(url('b'))
+    expect(archive.pages('one').map((page) => [page.title, page.parentId])).toEqual([
+      ['A', null],
+      ['C', 1],
+    ])
+    expect(titles(archive, 'two')).toEqual(['B?Q=2', 'D'])
+    archive.closeStack(other, 20)
+    expect(archive.pages('two').map((page) => [page.title, page.parentId])).toEqual([['D', null]])
+  })
+
+  it('keeps an open page deleted from history when it is visited again', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a')
+    archive.sync([stack], 10)
+    archive.forgetPage(url('a'))
+    navigated(stack, { url: url('a'), entry: 'replaced', target: null }, 50)
+    archive.closeStack(stack, 60)
+    expect(titles(archive, 'one')).toEqual(['A'])
+  })
+
+  it('drops closed stacks and pages when history is cleared, open pages once they close', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a', 'b', 'c')
+    archive.closeStack(chain('closed', 'x'), 5)
+    archive.sync([stack], 10)
+    removeBranch(stack, 3)
+    archive.sync([stack], 11)
+    archive.clear()
+    expect(archive.list('').map((s) => s.id)).toEqual(['one'])
+    expect(titles(archive, 'one')).toEqual(['A', 'B'])
+    trimToActive(stack)
+    archive.sync([stack], 12)
+    expect(titles(archive, 'one')).toEqual(['B'])
+    archive.closeStack(stack, 13)
+    expect(archive.list('')).toEqual([])
+  })
+
+  it('follows a page to the address history moved it to, until its own address changes', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a')
+    archive.sync([stack], 1)
+    archive.rekey(url('a'), url('canonical'))
+    setTitle(stack, 'New title')
+    archive.sync([stack], 2)
+    expect(archive.keyOfPage('one', 1)).toBe(url('canonical'))
+    navigated(stack, { url: url('z'), entry: 'replaced', target: null }, 3)
+    archive.sync([stack], 4)
+    expect(archive.keyOfPage('one', 1)).toBe(url('z'))
+    expect(archive.keyOfPage('one', 9)).toBeNull()
+  })
+
+  it('deletes only closed stacks', () => {
+    const archive = archiveAt()
+    const stack = chain('one', 'a')
+    archive.sync([stack], 1)
+    expect(archive.delete('one')).toBe(false)
+    archive.closeStack(stack, 2)
+    expect(archive.delete('one')).toBe(true)
+    expect(archive.pages('one')).toEqual([])
+  })
+
+  it('refuses a database of a newer version', () => {
+    const archive = archiveAt()
+    archive.close()
+    const db = new DatabaseSync(archive.file)
+    db.exec('PRAGMA user_version = 99')
+    db.close()
+    expect(() => archiveAt(archive.file)).toThrow('newer Antimony')
+  })
+})

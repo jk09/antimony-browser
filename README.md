@@ -31,6 +31,8 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
 
+`/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, with pictures of all its pages; **Restore stack** brings one back with every page.
+
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 
 ![The history map: four groups (kitchen, travel, cycling, programming) of pages, with arrows for followed links between pages and groups](docs/images/history-map.png)

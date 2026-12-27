@@ -71,7 +71,7 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
     await expect.poll(rows).toEqual(['1:Page A', '2:Page B', '3:Page C*'])
-    await expect(window.getByRole('button', { name: /^@page-a/ })).toBeVisible()
+    await expect(window.getByRole('button', { name: /^page-a/ })).toBeVisible()
 
     // Clicking A goes back; every row stays, only A is highlighted.
     await tree.getByText('Page A').click()
@@ -108,8 +108,18 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await expect(again.getByTestId('page-info')).toContainText('Page C')
     // All stacks are listed; a click on one switches to it and shows its pages.
     const stacks = again.getByRole('region', { name: 'All stacks' })
-    await expect(stacks.locator('li.current')).toContainText('@page-a')
-    await stacks.getByRole('button', { name: /^@other-root/ }).click()
+    await expect(stacks.locator('li.current')).toContainText('page-a')
+    // A stack's colour and icon change from its badge.
+    await stacks.getByRole('button', { name: 'Colour and icon of page-a' }).click()
+    const picker = again.getByRole('dialog', { name: 'Colour and icon of page-a' })
+    await picker.getByTitle('pink').click()
+    await picker.getByTitle('anchor').click()
+    await expect(
+      stacks.locator('li.current .stack-badge[data-color="pink"][data-icon="anchor"]'),
+    ).toBeVisible()
+    await again.keyboard.press('Escape')
+    await expect(picker).toBeHidden()
+    await stacks.getByRole('button', { name: /^other-root/ }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
     await expect(again.getByRole('treeitem')).toHaveText([/Other root/])
   } finally {
@@ -209,7 +219,7 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await pressCtrl(app, 'N', 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
-    await expect(window.getByRole('button', { name: /^@/ }).first()).toBeVisible()
+    await expect(window.locator('.stack-list-name').first()).toBeVisible()
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) => {
@@ -239,7 +249,7 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
     await (await pageWindow(app, '/c')).getByRole('link', { name: 'new tab' }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
-    await expect(switcher).toHaveText(/@other-root/)
+    await expect(switcher).toHaveText(/other-root/)
 
     /** Ctrl down, Tab `times` times, Ctrl up – as real input in the page or the chrome UI. */
     const ctrlTab = (times: number, target: 'page' | 'ui' = 'page') =>
@@ -262,16 +272,57 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
 
     await ctrlTab(1)
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
-    await expect(switcher).toHaveText(/@page-a/)
+    await expect(switcher).toHaveText(/page-a/)
     // Also with focus in the prompt.
     await prompt.focus()
     await ctrlTab(1, 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
-    await expect(switcher).toHaveText(/@other-root/)
+    await expect(switcher).toHaveText(/other-root/)
     // Twice around two stacks lands on the current one: nothing changes.
     await ctrlTab(2)
     await expect(list.locator('li.target')).toHaveCount(0)
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a closed stack is found in the stack history with pictures and restored', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    await expect(prompt).toBeVisible()
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    const pageA = await pageWindow(app, '/a')
+    await pageA.waitForLoadState('load')
+    // The thumbnail is taken 0.4 s after the page loaded.
+    await window.waitForTimeout(900)
+    await pageA.getByRole('link', { name: 'to B' }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await window.waitForTimeout(900)
+    // A row's × shows while the pointer is over it.
+    const close = window.getByRole('button', { name: 'Close page-a' })
+    await window.getByRole('listitem').filter({ has: close }).hover()
+    await close.click()
+    await expect.poll(() => shownUrl(app)).not.toBe(`${origin}/b`)
+
+    // From the pages view of /history to its stacks view.
+    await prompt.fill('/history')
+    await prompt.press('Enter')
+    await window.getByRole('button', { name: 'Stacks', exact: true }).click()
+    const view = window.getByRole('region', { name: 'Stack history' })
+    await view.getByRole('button', { name: /^page-a.*2 pages · closed/ }).click()
+    const cards = view.getByRole('list', { name: 'Pages of page-a' })
+    await expect(cards.getByRole('listitem')).toHaveCount(2)
+    await expect(cards.locator('img')).toHaveCount(2)
+    await view.getByRole('button', { name: 'Restore stack' }).click()
+    await expect(view).toBeHidden()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await expect(
+      window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem'),
+    ).toHaveCount(2)
   } finally {
     await app.close()
   }

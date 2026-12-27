@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| **Feature name** | A thin bar over the page shows its address and becomes a text box with a Copy button when clicked |
+| **Feature name** | A thin bar over the page shows its address and becomes a text box when clicked, with a copy icon beside it |
 | **Spec ID** | slender-ribbon-u5k9wc |
 | **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
@@ -44,9 +44,9 @@
 
 1. The selected page's row shows its title only; its tooltip keeps the address. Search results keep theirs.
 2. A 26 px bar over the page shows the active page's full address, cut off at the end if too long; without a page it reads "Enter a web address".
-3. A click (or Enter on the focused bar) turns it into a text box with the address selected and a Copy button.
+3. A click (or Enter on the focused bar) turns it into a text box with the address selected.
 4. Enter loads the address in the current stack and gives the page the keyboard. Text that isn't a web address stays, with "Not a web address".
-5. Copy copies what is in the box and says "Copied".
+5. A copy icon at the bar's end, always visible, copies what the bar shows in one click, edited or not, and turns into a tick.
 6. Escape, or focus leaving the bar, puts the page's address back.
 
 ## 8. Non-Functional Requirements
@@ -83,3 +83,4 @@
 ## 14. Changes during implementation
 
 - Written and implemented in one go from the request; review happens on the pull request.
+- 2026-12-27, after release: the Copy button, which only showed while editing, became the always visible copy icon on request ("always visible and instantly clickable copy icon instead of the button with Copy text").

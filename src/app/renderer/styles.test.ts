@@ -7,6 +7,7 @@ import {
   parseTheme,
   type Theme,
 } from '../../features/appearance/shared/theme'
+import { stackPalette } from '../../features/appearance/shared/theme'
 import css from './styles.css?raw'
 
 const [light = '', dark = ''] = [...css.matchAll(/:root \{([^}]*)\}/g)].map((match) => match[1])
@@ -52,6 +53,18 @@ describe.each([
         contrast(theme.colors['field-border'], theme.colors[ground]),
         ground,
       ).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('has the stack colours of the themes, readable on every ground and on the current row', () => {
+    const { colors } = theme
+    for (const [name, color] of Object.entries(stackPalette[scheme])) {
+      expect(block).toContain(`--stack-${name}: ${color};`)
+      for (const ground of ['toolbar-bg', 'panel-bg', 'card-bg', 'field-bg'] as const) {
+        expect(contrast(color, colors[ground]), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+      }
+      const row = mix(colors.accent, colors['panel-bg'], 0.18)
+      expect(contrast(color, row), `${name} on the current row`).toBeGreaterThanOrEqual(3)
     }
   })
 

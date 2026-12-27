@@ -297,7 +297,7 @@ export function suggestMentions(
     items.push({
       kind: 'stack',
       text: `${before}@${stack.name} `,
-      label: `@${stack.name}`,
+      label: stack.name,
       detail: [stack.rootTitle, plural(stack.rows.length, 'page')].filter(Boolean).join(' · '),
       target: { stackId: stack.id, reference: `@${stack.name}` },
     })

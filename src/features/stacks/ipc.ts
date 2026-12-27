@@ -13,7 +13,16 @@ export const channels = {
   openPage: 'stacks:open-page',
   move: 'stacks:move',
   rename: 'stacks:rename',
+  history: 'stacks:history',
+  historyPages: 'stacks:history-pages',
+  historyPicture: 'stacks:history-picture',
+  restore: 'stacks:restore',
+  restorePage: 'stacks:restore-page',
+  deleteRecord: 'stacks:delete-record',
+  requestHistory: 'stacks:request-history',
+  setLook: 'stacks:set-look',
   stateChanged: 'stacks:state-changed',
+  openHistory: 'stacks:open-history',
   // A shortcut or File menu item (main → UI), not a state change; the UI runs it like its button.
   command: 'stacks:command',
 } as const
@@ -33,6 +42,48 @@ export type StackCommand =
   | 'cycle-previous'
   | 'cycle-end'
   | 'cycle-cancel'
+
+/** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
+export const stackColors = [
+  'blue',
+  'orange',
+  'green',
+  'purple',
+  'red',
+  'teal',
+  'gold',
+  'pink',
+] as const
+export type StackColor = (typeof stackColors)[number]
+
+/** The icons a stack can have, drawn by `ui/StackBadge.tsx`. */
+export const stackIcons = [
+  'star',
+  'leaf',
+  'book',
+  'cup',
+  'globe',
+  'bolt',
+  'moon',
+  'flag',
+  'music',
+  'flask',
+  'cloud',
+  'key',
+  'chart',
+  'heart',
+  'camera',
+  'pin',
+  'sun',
+  'code',
+  'anchor',
+  'chat',
+  'drop',
+  'case',
+  'bell',
+  'cart',
+] as const
+export type StackIconName = (typeof stackIcons)[number]
 
 /** One page in a stack's tree. */
 export interface StackNode {
@@ -60,6 +111,9 @@ export interface Stack {
   startRoot?: boolean
   /** Created by an import at this time (epoch milliseconds). */
   imported?: number
+  /** Set by `giveLook` for every open stack; missing only in what is read from older files. */
+  color?: StackColor
+  icon?: StackIconName
 }
 
 /** A page read from another browser's export. */
@@ -110,6 +164,8 @@ export interface StackSummary {
   rootTitle: string
   pages: number
   audio: StackAudio
+  color: StackColor
+  icon: StackIconName
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -127,6 +183,39 @@ export interface StackPages {
   rows: StackPageRow[]
   /** The stack's active page. */
   activeId: number | null
+}
+
+/** Longest search in the stack history. */
+export const MAX_STACK_QUERY = 500
+
+/** A stack in the stack history: open, or closed and restorable. */
+export interface RecordedStack {
+  id: string
+  /** '' for a stack closed before it got a name. */
+  name: string
+  /** Title (else address) of its first page. */
+  title: string
+  /** All pages ever open in it. */
+  pages: number
+  color?: StackColor
+  icon?: StackIconName
+  lastUsedAt: number
+  /** Epoch milliseconds; null while the stack is open. */
+  closedAt: number | null
+  /** The search matched its name (always without a search), not only some of its pages. */
+  named: boolean
+}
+
+/** A page of a recorded stack. */
+export interface RecordedPage {
+  id: number
+  url: string
+  title: string
+  /** Epoch milliseconds. */
+  openedAt: number
+  lastVisitedAt: number
+  /** Closed while its stack was open. */
+  closed: boolean
 }
 
 export interface StacksState {
@@ -171,6 +260,26 @@ export interface StacksApi {
    * changes nothing. Resolves with the name the stack has now.
    */
   rename(stackId: string, name: string): Promise<string>
+  /**
+   * All stacks ever open, last used first; with a query those whose name, or one of whose pages,
+   * has every word.
+   */
+  history(query: string): Promise<RecordedStack[]>
+  /** Every page ever open in a recorded stack, in the order they were opened. */
+  historyPages(stackId: string): Promise<RecordedPage[]>
+  /** History's picture of a recorded page as a `data:image/jpeg` URL, or null. */
+  historyPicture(stackId: string, pageId: number): Promise<string | null>
+  /** Reopens a closed stack with all its recorded pages and makes it current. */
+  restore(stackId: string): Promise<void>
+  /** Opens a recorded page in its stack, restoring the stack or the page if it was closed. */
+  restorePage(stackId: string, pageId: number): Promise<void>
+  /** Deletes a closed stack from the stack history; browsing history keeps its pages. */
+  deleteRecord(stackId: string): Promise<void>
+  /** Opens the stack history (/history-stacks); main answers with an `openHistory` event. */
+  requestHistory(query: string): Promise<void>
+  onOpenHistory(listener: (query: string) => void): () => void
+  /** Sets a stack's colour and icon. */
+  setLook(stackId: string, look: { color: StackColor; icon: StackIconName }): Promise<void>
   /** Called whenever stacks or the current tree change. Returns an unsubscribe function. */
   onChanged(listener: (state: StacksState) => void): () => void
   /** Called when a stack shortcut is pressed. Returns an unsubscribe function. */

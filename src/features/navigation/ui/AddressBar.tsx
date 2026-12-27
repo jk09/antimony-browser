@@ -3,9 +3,57 @@ import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from 're
 const COPIED_MS = 1500
 
 /**
+ * Copies text without the clipboard permission (the chrome UI is denied every permission) and
+ * without touching the focus or the selection. False if nothing was copied.
+ */
+function copyText(text: string): boolean {
+  let done = false
+  const write = (event: ClipboardEvent) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    event.clipboardData?.setData('text/plain', text)
+    done = event.clipboardData !== null
+  }
+  document.addEventListener('copy', write, { capture: true })
+  try {
+    document.execCommand('copy')
+  } finally {
+    document.removeEventListener('copy', write, { capture: true })
+  }
+  return done
+}
+
+/** Two sheets; a tick once copied. */
+function CopyIcon({ copied }: { copied: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {copied ? (
+        <path d="M3 8.5l3.2 3.2L13 5" />
+      ) : (
+        <>
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+          <path d="M3.5 10.5h-.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/**
  * The thin bar over the page area showing the page's address. A click turns it into a text box:
- * Enter loads the address in the current tab, Copy copies what is in the box, Escape or leaving
- * the bar puts the page's address back.
+ * Enter loads the address in the current tab, Escape or leaving the bar puts the page's address
+ * back. The copy icon beside it copies what the bar shows, edited or not, in one click.
  */
 export function AddressBar() {
   const api = window.antimony.navigation
@@ -74,75 +122,77 @@ export function AddressBar() {
     api.go(target).catch((reason: unknown) => console.error(reason))
   }
 
-  // The chrome UI is denied the clipboard permission; copying the box's selection needs none.
   const copy = () => {
-    input.current?.focus()
-    input.current?.select()
-    if (document.execCommand('copy')) setCopied(true)
+    if (copyText(draft ?? url)) setCopied(true)
   }
 
-  const leave = (event: FocusEvent<HTMLFormElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) close()
+  const leave = (event: FocusEvent<HTMLDivElement>) => {
+    if (editing && !event.currentTarget.contains(event.relatedTarget)) close()
   }
 
-  if (!editing) {
-    return (
-      <button
-        ref={display}
-        type="button"
-        className="address-bar address-display"
-        aria-label={url ? `Page address: ${url}` : 'Enter a web address'}
-        title={url ? `${url}\nClick to edit or copy` : undefined}
-        onClick={() => setDraft(url)}
-      >
-        <span>{url || 'Enter a web address'}</span>
-      </button>
-    )
-  }
   return (
-    <form
-      className="address-bar"
-      onSubmit={submit}
-      onBlur={leave}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        refocus.current = true
-        close()
-      }}
-    >
-      <input
-        ref={input}
-        type="text"
-        aria-label="Page address"
-        aria-invalid={invalid}
-        aria-describedby={invalid ? 'address-error' : undefined}
-        placeholder="Enter a web address"
-        autoComplete="off"
-        spellCheck={false}
-        value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value)
-          setInvalid(false)
-          setCopied(false)
-        }}
-      />
-      {invalid && (
-        <span id="address-error" className="address-error" role="alert">
-          Not a web address
-        </span>
+    <div className="address-bar" onBlur={leave}>
+      {editing ? (
+        <form
+          className="address-form"
+          onSubmit={submit}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            refocus.current = true
+            close()
+          }}
+        >
+          <input
+            ref={input}
+            type="text"
+            aria-label="Page address"
+            aria-invalid={invalid}
+            aria-describedby={invalid ? 'address-error' : undefined}
+            placeholder="Enter a web address"
+            autoComplete="off"
+            spellCheck={false}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setInvalid(false)
+              setCopied(false)
+            }}
+          />
+          {invalid && (
+            <span id="address-error" className="address-error" role="alert">
+              Not a web address
+            </span>
+          )}
+        </form>
+      ) : (
+        <button
+          ref={display}
+          type="button"
+          className="address-display"
+          aria-label={url ? `Page address: ${url}` : 'Enter a web address'}
+          title={url ? `${url}\nClick to edit` : undefined}
+          onClick={() => {
+            setCopied(false)
+            setDraft(url)
+          }}
+        >
+          <span>{url || 'Enter a web address'}</span>
+        </button>
       )}
       <button
         type="button"
-        className="address-copy"
-        title="Copy the address"
-        disabled={draft === ''}
-        // Keeps focus in the box, so the bar stays open.
+        className={`address-copy${copied ? ' copied' : ''}`}
+        aria-label={copied ? 'Address copied' : 'Copy address'}
+        aria-live="polite"
+        title={copied ? 'Copied' : 'Copy address'}
+        disabled={(draft ?? url) === ''}
+        // Keeps focus in the text box, so an edit isn't lost.
         onMouseDown={(event) => event.preventDefault()}
         onClick={copy}
       >
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+        <CopyIcon copied={copied} />
       </button>
-    </form>
+    </div>
   )
 }

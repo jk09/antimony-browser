@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, Menu, session, type MenuItemConstructorOptions } from 'electron'
 import { windowTitle } from '../../shared/build-info'
+import { chromeUiZoomed } from '../../features/navigation/main'
 import { applyAppIcon } from './app-icon'
 import { features } from './features'
 import { createChromeUiIpc } from './ipc'
@@ -55,6 +56,7 @@ async function createWindow(): Promise<void> {
   const zoom = (direction: ZoomDirection) => {
     const chromeUi = window.webContents
     chromeUi.setZoomFactor(nextZoomFactor(chromeUi.getZoomFactor(), direction))
+    chromeUiZoomed()
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(fileMenu, process.platform, zoom)))
 
