@@ -6,7 +6,7 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
-import type { StackPages, StacksState } from './ipc'
+import type { RecordedPage, RecordedStack, StackPages, StacksState } from './ipc'
 
 let userData = ''
 const quitListeners: (() => void)[] = []
@@ -78,6 +78,7 @@ class FakeTabs implements TabControls {
 let tabs = new FakeTabs()
 let pageListener: ((event: PageEvent) => void) | null = null
 let resolver: HistoryResolver | null = null
+let deletedListener: ((key: string) => void) | null = null
 let clearedListener: ((all: boolean) => void) | null = null
 const fire = (event: PageEvent) => pageListener?.(event)
 
@@ -103,6 +104,13 @@ vi.mock('../history/main', () => ({
     clearedListener = listener
     return () => {}
   },
+  onPageDeleted: (listener: (key: string) => void) => {
+    deletedListener = listener
+    return () => {}
+  },
+  onPageMoved: () => () => {},
+  pageKey: (url: string) => url,
+  pagePicture: (key: string) => `picture of ${key}`,
 }))
 
 const { register, importStacks } = await import('./main')
@@ -883,6 +891,36 @@ describe('stacks main', () => {
     expect(again.rowsOf()).toEqual(['One', '.Two'])
   })
 
+  it('gives stacks a colour and icon, changes them and keeps them after a restart', () => {
+    const first = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    first.visit(1, 'One')
+    fire({ tabId: 2, type: 'opened', openerId: 1, active: true })
+    first.visit(2, 'Two')
+    const look = (run: typeof first, name: string) => {
+      const { color, icon } = run.state().stacks.find((s) => s.name === name)!
+      return { color, icon }
+    }
+    expect(look(first, 'one')).not.toEqual(look(first, 'two'))
+    const id = first.state().stacks.find((s) => s.name === 'one')!.id
+    first.call(channels.setLook, { stackId: id, color: 'pink', icon: 'cart' })
+    for (const bad of [
+      { stackId: id, color: '#ff0000', icon: 'cart' },
+      { stackId: id, color: 'pink', icon: 'nope' },
+      { stackId: 'nope', color: 'pink', icon: 'cart' },
+      null,
+    ]) {
+      expect(() => first.call(channels.setLook, bad)).toThrow(TypeError)
+    }
+    const two = look(first, 'two')
+    quitListeners.forEach((listener) => listener())
+
+    const again = setup(first.dir)
+    expect(look(again, 'one')).toEqual({ color: 'pink', icon: 'cart' })
+    expect(look(again, 'two')).toEqual(two)
+  })
+
   it('moves a corrupt stacks.json aside', () => {
     const dir = mkdtempSync(join(tmpdir(), 'antimony-stacks-'))
     writeFileSync(join(dir, 'stacks.json'), JSON.stringify({ stacks: [{ id: 'x' }] }))
@@ -907,6 +945,134 @@ describe('stacks main', () => {
     expect(state().stacks).toHaveLength(1)
     expect(rowsOf()).toEqual(['Two'])
     expect(tabs.calls).toContain('close 2')
+  })
+
+  describe('stack history', () => {
+    type Listed = RecordedStack[]
+    const start = (dir?: string) => {
+      const stacks = setup(dir)
+      const list = () => stacks.call(channels.history, '') as Listed
+      const pages = (id: string) =>
+        (stacks.call(channels.historyPages, id) as RecordedPage[]).map((page) => page.title)
+      return { ...stacks, list, pages }
+    }
+    const firstTab = () => {
+      tabs.open.add(1)
+      tabs.activeId = 1
+    }
+    const quit = () => quitListeners.forEach((listener) => listener())
+
+    it('restores a closed stack with every page ever open in it, after a restart too', () => {
+      const first = start()
+      firstTab()
+      for (const name of ['A', 'B', 'C']) first.visit(1, name)
+      const id = first.state().current!.id
+      first.call(channels.setLook, { stackId: id, color: 'pink', icon: 'bell' })
+      first.call(channels.goToNode, first.idOf('A'))
+      first.nav(1, 'https://site.example/A', 'back')
+      first.call(channels.closeNode, first.idOf('C'))
+      first.call(channels.close, id)
+      expect(first.state().stacks).toEqual([])
+      expect(first.list()).toMatchObject([{ id, name: 'a', pages: 3 }])
+      quit()
+
+      const { call, state, rowsOf, activeTitle, list, pages } = start(first.dir)
+      expect(state().stacks).toEqual([])
+      expect(pages(id)).toEqual(['A', 'B', 'C'])
+      call(channels.restore, id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C'])
+      expect(activeTitle()).toBe('A')
+      expect(tabs.calls).toContain('create 1 https://site.example/A active')
+      expect(list()).toMatchObject([{ id, closedAt: null }])
+      expect(state().stacks[0]).toMatchObject({ color: 'pink', icon: 'bell' })
+      // Restoring an open stack only switches to it.
+      call(channels.restore, id)
+      expect(state().stacks).toHaveLength(1)
+    })
+
+    it('restores a stack at one of its pages, named apart from an open stack', () => {
+      const { call, state, visit, activeTitle, idOf } = start()
+      firstTab()
+      visit(1, 'A')
+      visit(1, 'B')
+      const id = state().current!.id
+      const pageId = idOf('A')
+      call(channels.close, id)
+      call(channels.create)
+      visit(tabs.activeId!, 'A')
+      call(channels.restorePage, { stackId: id, pageId })
+      expect(activeTitle()).toBe('A')
+      expect(state().current!.name).toBe('a-2')
+      expect(state().stacks[0]!.id).toBe(id)
+    })
+
+    it('puts a closed page back into its open stack', () => {
+      const { call, state, visit, rowsOf, idOf, nav } = start()
+      firstTab()
+      visit(1, 'A')
+      visit(1, 'B')
+      const pageId = idOf('B')
+      call(channels.closeNode, pageId)
+      expect(rowsOf()).toEqual(['A'])
+      call(channels.restorePage, { stackId: state().current!.id, pageId })
+      nav(1, 'https://site.example/B')
+      expect(rowsOf()).toEqual(['A', '.B'])
+      expect(state().current!.activeId).toBe(pageId)
+    })
+
+    it('keeps the stack that the 50-stack limit closes', () => {
+      const { state, list } = start()
+      for (let n = 1; n <= 51; n++) {
+        vi.advanceTimersByTime(1000)
+        tabs.open.add(n)
+        fire({ tabId: n, type: 'opened', openerId: 1, active: true })
+        fire({
+          tabId: n,
+          type: 'navigated',
+          url: `https://site.example/${n}`,
+          status: 200,
+          transition: 'link',
+          entry: 'new',
+        })
+      }
+      expect(state().stacks).toHaveLength(50)
+      expect(list().filter((stack) => stack.closedAt !== null)).toMatchObject([
+        { title: 'https://site.example/1' },
+      ])
+    })
+
+    it('follows history: deleted pages and cleared history go', () => {
+      const { call, state, visit, list, pages } = start()
+      firstTab()
+      visit(1, 'A')
+      visit(1, 'B')
+      const id = state().current!.id
+      call(channels.close, id)
+      deletedListener!('https://site.example/A')
+      expect(pages(id)).toEqual(['B'])
+      clearedListener!(false)
+      expect(list()).toEqual([])
+    })
+
+    it('gives pictures by page, deletes closed stacks and checks its arguments', () => {
+      const { call, state, visit, list, send } = start()
+      firstTab()
+      visit(1, 'A')
+      const stackId = state().current!.id
+      expect(call(channels.historyPicture, { stackId, pageId: 1 })).toBe(
+        'picture of https://site.example/A',
+      )
+      expect(() => call(channels.historyPicture, { stackId, pageId: 7 })).toThrow(TypeError)
+      expect(() => call(channels.restorePage, { stackId: 1 })).toThrow(TypeError)
+      expect(() => call(channels.restore, 'nope')).toThrow(TypeError)
+      expect(() => call(channels.history, 'x'.repeat(501))).toThrow(TypeError)
+      expect(() => call(channels.deleteRecord, stackId)).toThrow('closed stack')
+      call(channels.close, stackId)
+      call(channels.deleteRecord, stackId)
+      expect(list()).toEqual([])
+      call(channels.requestHistory, 'lions')
+      expect(send).toHaveBeenCalledWith(channels.openHistory, 'lions')
+    })
   })
 
   describe('importStacks', () => {

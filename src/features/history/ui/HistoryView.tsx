@@ -307,6 +307,24 @@ export function HistoryView() {
     <section className="history-view" aria-label="History" onKeyDown={onKeyDown}>
       <header className="history-header">
         <h2>{bookmarked ? 'Bookmarks' : 'History'}</h2>
+        <div className="history-views" role="group" aria-label="History view">
+          <button type="button" aria-pressed="true">
+            Pages
+          </button>
+          <button
+            type="button"
+            aria-pressed="false"
+            title="Every stack, closed ones too, with pictures of its pages (/history-stacks)"
+            onClick={() => {
+              api.stacks
+                .requestHistory(query)
+                .then(close)
+                .catch((reason: unknown) => console.error(reason))
+            }}
+          >
+            Stacks
+          </button>
+        </div>
         <button
           type="button"
           className="assistant-hide"

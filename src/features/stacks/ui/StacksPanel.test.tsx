@@ -16,7 +16,17 @@ async function renderPanel() {
         rows: [{ id: 1, url: 'https://site.example/1', title: 'Page 1', depth: 0, last: true }],
         activeId: 1,
       },
-      stacks: [{ id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 1, audio: null }],
+      stacks: [
+        {
+          id: 's1',
+          name: 'page-1',
+          rootTitle: 'Page 1',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'star',
+        },
+      ],
       recent: ['s1'],
     },
   })

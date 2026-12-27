@@ -11,6 +11,7 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 ## Invariants
 - Contrast follows WCAG 2.2: text tokens and the focus colour (also link text) ≥ 4.5:1 on every background, button text ≥ 4.5:1 on the accent, field borders and cloud colours ≥ 3:1; failing colours are repaired (lightness only) or the theme dropped – `shared/contrast.test.ts`, `shared/theme.test.ts`
 - The built-in light and dark palettes (`src/app/renderer/styles.css`) pass the same rules unrepaired, with field borders ≥ 3:1 on every ground including code – `src/app/renderer/styles.test.ts`
+- The stacks' colours (`--stack-*`, `stackPalette`) keep their hue in every theme and have ≥ 4.5:1 on its backgrounds; a theme never names them – `shared/theme.test.ts › keeps stack colours readable…`, `src/app/renderer/styles.test.ts`
 - Model output is data: only `#rrggbb` values for known tokens are accepted, never CSS text; `set` and the stored file are checked again in main – `shared/theme.test.ts › parseTheme`, `main.test.ts › rejects malformed…`, `› ignores a stored theme…`
 - Only the description and the token names go to the model – `main/generate.test.ts`, `main.test.ts › generates themes…`
 - While the model works the picker shows a progress bar, the elapsed seconds and Cancel; Cancel aborts the model request in main and drops a late answer – `ui/ThemePicker.test.tsx › shows progress while the model works…`, `main.test.ts › Cancel stops…`
@@ -18,7 +19,7 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 - The chosen theme persists across restarts; the system default removes every themed property – `ui/ThemePicker.test.tsx › applyTheme…`, `e2e/prompt.spec.ts › the welcome page picks a theme…`
 
 ## Dependencies
-- Features: agent (`complete` from `main.ts`, the selected model through the Claude Code CLI); welcome shows the picker in its Theme step slot and prompt's `/settings theme` calls `requestOpen` and `set` (both through `window.antimony.appearance`)
+- Features: stacks (`StackColor` type from `ipc.ts`), agent (`complete` from `main.ts`, the selected model through the Claude Code CLI); welcome shows the picker in its Theme step slot and prompt's `/settings theme` calls `requestOpen` and `set` (both through `window.antimony.appearance`)
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `ctx.fileMenu` (ADR 0003), the colour tokens in `src/app/renderer/styles.css`
 - Electron: `webContents.capturePage` of the chrome UI, `nativeImage.resize` / `toJPEG`
 - Stored data: `userData/appearance.json` (`{ theme }`: name, rationale, scheme, colours)
@@ -32,4 +33,4 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 |---|---|---|---|
 | – | | | |
 
-Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd · ADRs: 0016
+Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, tinted-pennant-c4x8rm · ADRs: 0016

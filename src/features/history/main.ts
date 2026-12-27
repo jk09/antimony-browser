@@ -255,6 +255,35 @@ export function onHistoryCleared(listener: (all: boolean) => void): () => void {
   return () => clearedListeners.delete(listener)
 }
 
+const deletedListeners = new Set<(key: string) => void>()
+
+/** Called with a page's key (`pageKey`) after the user deletes it from history. For stacks. */
+export function onPageDeleted(listener: (key: string) => void): () => void {
+  deletedListeners.add(listener)
+  return () => deletedListeners.delete(listener)
+}
+
+const movedListeners = new Set<(from: string, to: string) => void>()
+
+/** Called when a page named its canonical address: history keeps it under key `to` now. */
+export function onPageMoved(listener: (from: string, to: string) => void): () => void {
+  movedListeners.add(listener)
+  return () => movedListeners.delete(listener)
+}
+
+/** The address history keeps a page under; addresses it doesn't store stay as they are. */
+export const pageKey = (url: string): string => canonicalUrl(url) ?? url
+
+let pictures: ((key: string) => string | null) | null = null
+
+/**
+ * The picture of the page with this key (its thumbnail, or else its screenshot) as a
+ * `data:image/jpeg` URL; null if history has none.
+ */
+export function pagePicture(key: string): string | null {
+  return pictures?.(key) ?? null
+}
+
 /** Visits read from another browser's export: raw addresses, epoch milliseconds. */
 export interface ImportedVisit {
   url: string
@@ -319,6 +348,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     if (adopted !== null) {
       pageId = db.moveVisit(visit.visitId, adopted)
       recorder.moved(visit.visitId, pageId, adopted)
+      for (const listener of movedListeners) listener(visit.url, adopted)
     }
     db.setMeta(pageId, meta, Date.now())
     return pageId
@@ -496,6 +526,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   }, TICK_MS)
   app.on('will-quit', () => {
     visitImporter = null
+    pictures = null
     clearInterval(ticker)
     clearTimeout(thumbnailTimer)
     recorder.dispose()
@@ -504,6 +535,13 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   })
 
   const changed = () => ipc.send(channels.changed, null)
+
+  const dataUrl = (jpeg: Uint8Array | null) =>
+    jpeg ? `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` : null
+  pictures = (key) => {
+    const id = db.pageIdOf(key)
+    return id === null ? null : dataUrl(db.thumbnail(id) ?? db.screenshot(id))
+  }
 
   visitImporter = (visits) => {
     const canonical: ImportedVisit[] = []
@@ -739,8 +777,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   })
   ipc.handle(channels.screenshot, (id) => {
     const pageId = parseId(id)
-    const jpeg = db.screenshot(pageId) ?? db.thumbnail(pageId)
-    return jpeg ? `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` : null
+    return dataUrl(db.screenshot(pageId) ?? db.thumbnail(pageId))
   })
   ipc.handle(channels.current, () => {
     const visit = recorder.visit()
@@ -753,7 +790,10 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     changed()
   })
   ipc.handle(channels.delete, (id) => {
-    db.delete(parseId(id))
+    const pageId = parseId(id)
+    const url = db.page(pageId)?.url
+    db.delete(pageId)
+    if (url !== undefined) for (const listener of deletedListeners) listener(url)
     changed()
   })
   ipc.handle(channels.clear, (all) => {

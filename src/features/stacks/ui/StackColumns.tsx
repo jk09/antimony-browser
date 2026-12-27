@@ -23,7 +23,9 @@ import { shortcutLabel } from '../shared/keys'
 import { guides, type Guide } from '../shared/guides'
 import { slug, uniqueName } from '../shared/tree'
 import { matchRanges, queryWords, searchPages, urlPrefixLength } from '../shared/search'
+import { LookPicker } from './LookPicker'
 import { ResizeEdge } from './ResizeEdge'
+import { StackBadge } from './StackBadge'
 
 /** Limits of the stacks column; the pages take the rest of the panel. */
 export const COLUMN_WIDTH = { min: 120, max: 600 }
@@ -53,6 +55,9 @@ function useLive<T>(load: () => Promise<T>, subscribe: (fn: (value: T) => void) 
   }, [])
   return value
 }
+
+/** A stack's name as shown; `@name` is only how the prompt refers to it. */
+const labelOf = (stack: { name: string }) => stack.name || 'New tab'
 
 const platform = () => (/Mac/.test(navigator.userAgent) ? 'darwin' : 'other')
 /** `Ctrl+R` (`Cmd+R` on macOS) as a hint, and `Control+R` (`Meta+R`) for aria-keyshortcuts. */
@@ -401,12 +406,16 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   const refocusTree = useRef(false)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const [listQuery, setListQuery] = useState('')
+  const [listText, setListText] = useState('')
+  /** What the list is searched for: `@name`, as typed in the prompt, finds the name too. */
+  const listQuery = useMemo(() => listText.replace(/(^|\s)@/g, '$1'), [listText])
   const [listSelected, setListSelected] = useState(0)
   /** The stack being dragged in the list and the gap it would drop into (0 = above the first). */
   const [drag, setDrag] = useState<{ id: string; gap: number | null } | null>(null)
   /** The stack whose name is being edited in the list, and the text typed so far. */
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null)
+  /** The stack whose colour and icon are being chosen, and where in the panel. */
+  const [styling, setStyling] = useState<{ id: string; top: number } | null>(null)
   /** A mouse click's switch waits briefly, so a double-click can rename instead. */
   const pendingSwitch = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** A stack moved with Alt+↑/↓: its row's button takes focus again once the list re-renders. */
@@ -587,7 +596,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
     listWords.length === 0 || cycle
       ? allStacks
       : allStacks.filter((stack) => {
-          const text = `@${stack.name}\n${stack.rootTitle}`.toLowerCase()
+          const text = `${stack.name}\n${stack.rootTitle}`.toLowerCase()
           return listWords.every((word) => text.includes(word))
         })
   const pageHits = useMemo(() => {
@@ -608,7 +617,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
     api.stacks.pages().then(setAllPages).catch(report)
   }
   const clearListSearch = () => {
-    setListQuery('')
+    setListText('')
     setListSelected(0)
   }
   // Reordering (drag-and-drop, Alt+↑/↓) works on the whole list: not while it is filtered or
@@ -703,11 +712,22 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
     refocusStack.current = edit.id
     if (save && slug(edit.text)) api.stacks.rename(edit.id, edit.text).catch(report)
   }
-  /** The @name the typed text would give: slugged, -2… when another stack has it. */
+  /** The name the typed text would give: slugged, -2… when another stack has it. */
   const renamePreview = (edit: { id: string; text: string }) => {
     const asked = slug(edit.text)
     const others = new Set(allStacks.filter((s) => s.id !== edit.id).map((s) => s.name))
     return asked ? uniqueName(asked, others) : ''
+  }
+  // Colour and icon can change while the assistant runs: nothing is lost.
+  const toggleLook = (event: ReactMouseEvent<HTMLButtonElement>, stack: StackSummary) => {
+    if (styling?.id === stack.id) return setStyling(null)
+    const top = panel.current?.getBoundingClientRect().top ?? 0
+    setStyling({ id: stack.id, top: event.currentTarget.getBoundingClientRect().bottom - top + 2 })
+  }
+  const styled = styling && allStacks.find((stack) => stack.id === styling.id)
+  const endLook = (refocus: boolean) => {
+    if (refocus && styling) refocusStack.current = styling.id
+    setStyling(null)
   }
   const openStackPage = (stackId: string, row: StackPageRow) => {
     if (running) return
@@ -734,7 +754,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (listQuery !== '') clearListSearch()
+      if (listText !== '') clearListSearch()
       else void api.prompt.focusPage()
     }
   }
@@ -770,10 +790,10 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
             title="Search all stacks and their pages (Ctrl+Tab switches stacks)"
             spellCheck={false}
             autoComplete="off"
-            value={listQuery}
+            value={listText}
             onFocus={loadPages}
             onChange={(event) => {
-              setListQuery(event.target.value)
+              setListText(event.target.value)
               setListSelected(0)
             }}
             onKeyDown={onListSearchKey}
@@ -810,6 +830,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                 draggable={canReorder}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = 'move'
+                  // Dropped into the prompt it is a reference, so it keeps the @.
                   event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
                   setDrag({ id: stack.id, gap: null })
                 }}
@@ -837,11 +858,22 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                 }
                 onMouseMove={() => listWords.length > 0 && n !== listIndex && setListSelected(n)}
               >
+                <button
+                  type="button"
+                  className="stack-look"
+                  aria-label={`Colour and icon of ${labelOf(stack)}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={styling?.id === stack.id}
+                  title="Change colour and icon"
+                  onClick={(event) => toggleLook(event, stack)}
+                >
+                  <StackBadge color={stack.color} icon={stack.icon} />
+                </button>
                 {renaming?.id === stack.id ? (
                   <span className="stack-list-item stack-rename">
                     <input
                       className="stack-rename-input"
-                      aria-label={`New name for ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                      aria-label={`New name for ${labelOf(stack)}`}
                       aria-describedby={`${listId}-rename-note`}
                       value={renaming.text}
                       spellCheck={false}
@@ -868,7 +900,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                     />
                     <span id={`${listId}-rename-note`} className="stack-list-detail">
                       {renamePreview(renaming)
-                        ? `Enter: @${renamePreview(renaming)} · Escape: cancel`
+                        ? `Enter: ${renamePreview(renaming)} · Escape: cancel`
                         : 'Use letters or digits · Escape: cancel'}
                     </span>
                   </span>
@@ -903,10 +935,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                     }}
                   >
                     <span className="stack-list-name">
-                      <Highlight
-                        text={stack.name ? `@${stack.name}` : 'New tab'}
-                        query={listQuery}
-                      />
+                      <Highlight text={labelOf(stack)} query={listQuery} />
                     </span>
                     <span className="stack-list-detail">
                       {stack.pages} {stack.pages === 1 ? 'page' : 'pages'} ·{' '}
@@ -914,12 +943,12 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                     </span>
                   </button>
                 )}
-                <AudioButton stack={stack} label={stack.name ? `@${stack.name}` : 'New tab'} />
+                <AudioButton stack={stack} label={labelOf(stack)} />
                 {renaming?.id !== stack.id && (
                   <button
                     type="button"
                     className="stack-list-rename"
-                    aria-label={`Rename ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                    aria-label={`Rename ${labelOf(stack)}`}
                     title="Rename (F2)"
                     disabled={!canRename}
                     // Keeps the click from reaching the row: it would switch to the stack.
@@ -932,7 +961,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                 <button
                   type="button"
                   className="stack-list-close"
-                  aria-label={`Close ${stack.name ? `@${stack.name}` : 'New tab'}`}
+                  aria-label={`Close ${labelOf(stack)}`}
                   title="Close stack"
                   disabled={running}
                   onClick={() => api.stacks.close(stack.id).catch(report)}
@@ -967,7 +996,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                           <Highlight text={row.title || row.url} query={listQuery} />
                         </span>
                         <span className="stack-list-detail">
-                          @{stack.name} · {row.url.slice(0, urlPrefixLength(row.url))}
+                          {stack.name} · {row.url.slice(0, urlPrefixLength(row.url))}
                           <Highlight
                             text={row.url.slice(urlPrefixLength(row.url))}
                             query={listQuery}
@@ -1061,6 +1090,16 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
           </div>
         )}
       </section>
+      {styling && styled && (
+        <LookPicker
+          key={styled.id}
+          stack={styled}
+          label={labelOf(styled)}
+          top={styling.top}
+          onChange={(look) => api.stacks.setLook(styled.id, look).catch(report)}
+          onClose={endLook}
+        />
+      )}
     </div>
   )
 }

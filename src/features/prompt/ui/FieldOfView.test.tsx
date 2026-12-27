@@ -122,7 +122,17 @@ describe('FieldOfView', () => {
   it('hands a stack or page picked alone over in one click, and the sidebar goes there', async () => {
     const stacks = {
       current: null,
-      stacks: [{ id: 's1', name: 'docs', rootTitle: 'Docs', pages: 2, audio: null }],
+      stacks: [
+        {
+          id: 's1',
+          name: 'docs',
+          rootTitle: 'Docs',
+          pages: 2,
+          audio: null,
+          color: 'blue' as const,
+          icon: 'star' as const,
+        },
+      ],
       recent: ['s1'],
     }
     const stackPages = [
