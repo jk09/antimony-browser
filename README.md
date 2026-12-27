@@ -2,7 +2,7 @@
 
 A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
 
-![Antimony: a web page between the tab tree on the left and the single prompt docked on the right](docs/images/screenshot.png)
+![Antimony: a web page between the list of stacks with the current stack's pages on the left and the single prompt docked on the right](docs/images/screenshot.png)
 
 ## What it is
 
@@ -24,7 +24,7 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![The assistant reading a page and asking permission to type a search into it, with Allow, Allow for this run and Deny buttons](docs/images/assistant.png)
 
-![A stack of 20 pages shown as a branching tree: each page nests under the page it was reached from, and the open page is highlighted](docs/images/stack-tree.png)
+![A stack of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is highlighted](docs/images/stack-tree.png)
 
 `/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; a note turns a page into a bookmark.
 

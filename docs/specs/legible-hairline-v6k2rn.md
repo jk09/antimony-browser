@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | The built-in palettes meet the contrast rules generated themes already meet; the history map's controls are styled; pulsing dots respect reduced motion |
 | **Spec ID** | legible-hairline-v6k2rn |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
@@ -63,7 +63,7 @@
 
 ## 13. Rollout / Follow-up
 
-- Follow-up work: Retake the README's screenshots.
+- Follow-up work: none; the README's screenshots were retaken.
 
 ## 14. Changes during implementation
 

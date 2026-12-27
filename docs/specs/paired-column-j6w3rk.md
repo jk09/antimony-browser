@@ -79,7 +79,7 @@
 
 ## 13. Rollout / Follow-up
 
-- Follow-up work: Retake the README's other screenshots.
+- Follow-up work: none; the README's other screenshots were retaken.
 
 ## 14. Changes during implementation
 
