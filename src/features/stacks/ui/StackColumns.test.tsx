@@ -367,6 +367,31 @@ describe('StackColumns', () => {
     expect(screen.getByRole('region', { name: 'All stacks' })).toBeTruthy()
   })
 
+  it('shows the sound indicator on the active page, which mutes without navigating', async () => {
+    const withAudio = (audio: 'playing' | 'muted' | null): StacksState => ({
+      ...state([row(1, 0), row(2, 1), row(3, 1)], 2),
+      stacks: [
+        { id: 's1', name: 'page-1', rootTitle: 'Page 1', pages: 3, audio },
+        { id: 's2', name: 'docs', rootTitle: 'Docs', pages: 1, audio: 'playing' },
+      ],
+    })
+    const { api, emit } = await renderHeader(withAudio('playing'))
+    const tree = screen.getByRole('tree', { name: 'Navigation stack' })
+    const buttons = () => within(tree).queryAllByRole('button', { name: /mute/i })
+    expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['Mute Page 2'])
+    fireEvent.click(buttons()[0]!)
+    expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', true)
+    expect(api.stacks.goToNode).not.toHaveBeenCalled()
+
+    act(() => emit.stacks(withAudio('muted')))
+    expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['Unmute Page 2'])
+    fireEvent.click(buttons()[0]!)
+    expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', false)
+
+    act(() => emit.stacks(withAudio(null)))
+    expect(buttons()).toEqual([])
+  })
+
   it('lists stacks in their order but cycles them most recent first', async () => {
     const ordered: StacksState = {
       ...state([row(1, 0)], 1),

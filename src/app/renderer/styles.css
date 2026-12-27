@@ -472,6 +472,16 @@ textarea {
   cursor: pointer;
 }
 
+.stack-row .stack-audio {
+  align-self: flex-start;
+  height: 20px;
+  margin: 1px 0 0 auto;
+}
+
+.stack-row .stack-audio + .stack-row-close {
+  margin-left: 0;
+}
+
 .stack-audio.muted {
   color: var(--muted);
 }
