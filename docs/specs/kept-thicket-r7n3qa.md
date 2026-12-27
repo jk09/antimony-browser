@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Closed stacks can be restored, and a page shows every page ever open in each stack |
 | **Spec ID** | kept-thicket-r7n3qa |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 19:05 +00:00 |
-| **Last updated** | 2026-12-27 19:15 +00:00 |
+| **Last updated** | 2026-12-27 19:29 +00:00 |
 | **Affected features** | stacks, history, prompt |
 | **Target release** | 0.1.0 |
 | **Related links** | [joined-lookup-u4k9vd](./joined-lookup-u4k9vd.md) (thumbnails), [ADR 0028](../adr/0028-keep-every-stacks-pages-in-a-database-of-their-own.md) |
