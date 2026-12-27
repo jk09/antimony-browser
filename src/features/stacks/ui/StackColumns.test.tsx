@@ -49,7 +49,7 @@ describe('StackColumns', () => {
     // A → B → C, then C′ from B (C′ active).
     await renderHeader(state([row(1, 0), row(2, 1), row(3, 2, false), row(4, 2)], 4))
     expect(screen.getByRole('button', { name: /^@page-1/ })).toBeTruthy()
-    expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3', '3:Page 4https://site.example/4'])
+    expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3', '3:Page 4'])
     const current = screen.getAllByRole('treeitem').filter((item) => item.ariaCurrent === 'page')
     expect(current.map((item) => item.getAttribute('aria-level'))).toEqual(['3'])
   })

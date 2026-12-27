@@ -97,6 +97,63 @@ test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () 
   }
 })
 
+test('the address bar over the page shows, copies and changes the address', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    const location = await openLocation(app, window)
+    await location.fill(`${origin}/hello`)
+    await location.press('Enter')
+    const display = window.getByRole('button', { name: `Page address: ${origin}/hello` })
+    await expect(display).toBeVisible()
+
+    // The page view starts right below the bar, also while the address is edited.
+    const bounds = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+        return view!.getBounds()
+      })
+    const bar = (await display.boundingBox())!
+    expect(bar.y).toBe(0)
+    await expect.poll(async () => (await bounds()).y).toBe(bar.height)
+    const before = await bounds()
+
+    await display.click()
+    const box = window.getByRole('textbox', { name: 'Page address' })
+    await expect(box).toBeFocused()
+    await expect(box).toHaveValue(`${origin}/hello`)
+    await app.evaluate(({ clipboard }) => clipboard.clear())
+    await window.getByRole('button', { name: 'Copy' }).click()
+    await expect(window.getByRole('button', { name: 'Copied' })).toBeVisible()
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${origin}/hello`)
+    expect(await bounds()).toEqual(before)
+
+    // Leaving by clicking the page isn't tested here: Playwright emulates focus, so nothing blurs.
+    await box.fill('half typed')
+    await box.press('Escape')
+    await expect(display).toBeFocused()
+
+    await display.click()
+    await box.fill(`${origin}/links`)
+    await box.press('Enter')
+    await expect.poll(() => pageUrls(app)).toEqual([`${origin}/links`])
+    await expect(
+      window.getByRole('button', { name: `Page address: ${origin}/links` }),
+    ).toBeVisible()
+
+    // A long address is cut off; it doesn't take room from the panels.
+    const long = `${origin}/hello?q=${'long'.repeat(200)}`
+    await window.locator('.address-bar').click()
+    await box.fill(long)
+    await box.press('Enter')
+    await expect(window.getByRole('button', { name: `Page address: ${long}` })).toBeVisible()
+    await window.evaluate(() => new Promise((done) => setTimeout(done, 200)))
+    expect(await bounds()).toEqual(before)
+  } finally {
+    await app.close()
+  }
+})
+
 test('text that is not a web address goes to the assistant, which needs the Claude Code CLI', async () => {
   const app = await launch()
   try {
