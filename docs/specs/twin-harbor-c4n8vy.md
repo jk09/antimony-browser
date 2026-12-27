@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The stacks get a panel of their own on the left of the window; the assistant keeps the right; each has a shortcut that shows or hides it |
 | **Spec ID** | twin-harbor-c4n8vy |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 12:37 +00:00 |
-| **Last updated** | 2026-12-27 12:45 +00:00 |
+| **Last updated** | 2026-12-27 12:51 +00:00 |
 | **Affected features** | stacks, prompt, navigation, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [copper-beacon-k5r8tw](./copper-beacon-k5r8tw.md) (stack card), [amber-switch-b6t1qx](./amber-switch-b6t1qx.md) (Ctrl/Cmd+B), ADR 0008 |
