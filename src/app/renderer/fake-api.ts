@@ -205,6 +205,7 @@ export function fakeApi(
       openPage: vi.fn(async (_stackId: string, _nodeId: number) => {}),
       move: vi.fn(async (_stackId: string, _index: number) => {}),
       rename: vi.fn(async (_stackId: string, name: string) => name),
+      setLook: vi.fn(async (_stackId: string, _look: object) => {}),
       closeNode: vi.fn(async (_nodeId: number) => {}),
       home: vi.fn(async () => home),
       setHome: vi.fn(async (url: string | null) => {

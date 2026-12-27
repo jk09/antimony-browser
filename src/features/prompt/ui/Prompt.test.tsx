@@ -87,8 +87,24 @@ describe('Prompt', () => {
   const stacks = {
     current: null,
     stacks: [
-      { id: 's1', name: 'hacker-news', rootTitle: 'Hacker News', pages: 3, audio: null },
-      { id: 's2', name: 'rust-docs', rootTitle: 'Rust', pages: 2, audio: null },
+      {
+        id: 's1',
+        name: 'hacker-news',
+        rootTitle: 'Hacker News',
+        pages: 3,
+        audio: null,
+        color: 'blue' as const,
+        icon: 'star' as const,
+      },
+      {
+        id: 's2',
+        name: 'rust-docs',
+        rootTitle: 'Rust',
+        pages: 2,
+        audio: null,
+        color: 'blue' as const,
+        icon: 'star' as const,
+      },
     ],
     recent: ['s1', 's2'],
   }
@@ -130,11 +146,11 @@ describe('Prompt', () => {
     type(box, '@')
     await waitFor(() => expect(optionNames()).toHaveLength(7))
     expect(optionNames()).toEqual([
-      'Stack @hacker-news, Hacker News · 3 pages',
+      'Stack hacker-news, Hacker News · 3 pages',
       'Page Hacker News, site.example/hacker-news',
       'Page Kent Beck: Software Engineering, site.example/kent-beck-software-engineering',
       'Page Comments, site.example/comments, current page',
-      'Stack @rust-docs, Rust · 2 pages',
+      'Stack rust-docs, Rust · 2 pages',
       'Page Rust, site.example/rust, current page',
       'Page The Book, site.example/the-book',
     ])
@@ -147,7 +163,7 @@ describe('Prompt', () => {
     expect(options[3]!.textContent?.startsWith('└')).toBe(true)
 
     type(box, 'compare @ru')
-    expect(optionNames()[0]).toBe('Stack @rust-docs, Rust · 2 pages')
+    expect(optionNames()[0]).toBe('Stack rust-docs, Rust · 2 pages')
     // Ctrl+Tab switches stacks; it doesn't complete.
     press(box, 'Tab', { ctrlKey: true })
     expect(box.value).toBe('compare @ru')
@@ -163,7 +179,7 @@ describe('Prompt', () => {
     const { api, box } = await openPrompt({ stacks, stackPages })
     type(box, '@hack')
     await waitFor(() => expect(optionNames()).toHaveLength(4))
-    fireEvent.click(screen.getByRole('option', { name: /^Stack @hacker-news/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^Stack hacker-news/ }))
     await waitFor(() => expect(api.stacks.switch).toHaveBeenCalledWith('s1'))
     expect(api.stacks.switch).toHaveBeenCalledTimes(1)
     expect(api.prompt.record).toHaveBeenCalledWith({ kind: 'command', text: '@hacker-news' })
@@ -188,8 +204,8 @@ describe('Prompt', () => {
   it('inserts the reference when other text is typed, and attaches named stacks and pages', async () => {
     const { api, box } = await openPrompt({ stacks, stackPages })
     type(box, 'Mute all tabs in @hack')
-    await waitFor(() => screen.getByRole('option', { name: /^Stack @hacker-news/ }))
-    fireEvent.click(screen.getByRole('option', { name: /^Stack @hacker-news/ }))
+    await waitFor(() => screen.getByRole('option', { name: /^Stack hacker-news/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^Stack hacker-news/ }))
     expect(box.value).toBe('Mute all tabs in @hacker-news ')
     type(box, 'summarize @kent')
     await waitFor(() => screen.getByRole('option', { name: /^Page Kent Beck/ }))
@@ -485,7 +501,7 @@ describe('Prompt', () => {
   it('suggests @ stacks and pages for macro arguments and runs it with their URLs', async () => {
     const { api, box } = await openPrompt({ skills: [...builtins, macro], stacks, stackPages })
     type(box, '/open-in @rust')
-    await waitFor(() => expect(optionNames()).toContain('Stack @rust-docs, Rust · 2 pages'))
+    await waitFor(() => expect(optionNames()).toContain('Stack rust-docs, Rust · 2 pages'))
     type(box, '/open-in @hacker-news/comments electron apps')
     expect(screen.queryByRole('listbox')).toBeNull()
     press(box, 'Enter')
@@ -507,7 +523,7 @@ describe('Prompt', () => {
     type(box, '/history @ru')
     await act(async () => {})
     const options = screen.queryAllByRole('option').map((option) => option.textContent ?? '')
-    expect(options.some((text) => text.includes('@rust-docs'))).toBe(false)
+    expect(options.some((text) => text.includes('Stack rust-docs'))).toBe(false)
   })
 
   it('/menu suggests menu items level by level and runs the chosen one', async () => {

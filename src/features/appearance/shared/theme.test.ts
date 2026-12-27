@@ -1,6 +1,7 @@
+import { stackColors } from '../../stacks/ipc'
 import { describe, expect, it } from 'vitest'
 import { sampleTheme } from './sample-theme'
-import { contrast } from './contrast'
+import { contrast, type Hex } from './contrast'
 import {
   checkTheme,
   colorTokens,
@@ -99,6 +100,19 @@ describe('themeProperties', () => {
     expect(properties['--panel-bg']).toBe('#f7f5f0')
     expect(properties['--card-border']).toBe('rgba(38, 40, 43, 0.14)')
     expect(properties['--hover']).toBe('rgba(38, 40, 43, 0.07)')
-    expect(Object.keys(properties)).toHaveLength(colorTokens.length + 2)
+    expect(Object.keys(properties)).toHaveLength(colorTokens.length + 2 + stackColors.length)
+  })
+
+  it.each(['#e8a0a0', '#101418'] as const)('keeps stack colours readable on %s', (ground) => {
+    const theme = sampleTheme()
+    for (const token of ['panel-bg', 'card-bg', 'field-bg', 'toolbar-bg'] as const) {
+      theme.colors[token] = ground
+    }
+    const properties = themeProperties(theme)
+    for (const name of stackColors) {
+      expect(contrast(properties[`--stack-${name}`] as Hex, ground), name).toBeGreaterThanOrEqual(
+        4.5,
+      )
+    }
   })
 })

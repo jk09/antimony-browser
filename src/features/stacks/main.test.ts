@@ -883,6 +883,36 @@ describe('stacks main', () => {
     expect(again.rowsOf()).toEqual(['One', '.Two'])
   })
 
+  it('gives stacks a colour and icon, changes them and keeps them after a restart', () => {
+    const first = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    first.visit(1, 'One')
+    fire({ tabId: 2, type: 'opened', openerId: 1, active: true })
+    first.visit(2, 'Two')
+    const look = (run: typeof first, name: string) => {
+      const { color, icon } = run.state().stacks.find((s) => s.name === name)!
+      return { color, icon }
+    }
+    expect(look(first, 'one')).not.toEqual(look(first, 'two'))
+    const id = first.state().stacks.find((s) => s.name === 'one')!.id
+    first.call(channels.setLook, { stackId: id, color: 'pink', icon: 'cart' })
+    for (const bad of [
+      { stackId: id, color: '#ff0000', icon: 'cart' },
+      { stackId: id, color: 'pink', icon: 'nope' },
+      { stackId: 'nope', color: 'pink', icon: 'cart' },
+      null,
+    ]) {
+      expect(() => first.call(channels.setLook, bad)).toThrow(TypeError)
+    }
+    const two = look(first, 'two')
+    quitListeners.forEach((listener) => listener())
+
+    const again = setup(first.dir)
+    expect(look(again, 'one')).toEqual({ color: 'pink', icon: 'cart' })
+    expect(look(again, 'two')).toEqual(two)
+  })
+
   it('moves a corrupt stacks.json aside', () => {
     const dir = mkdtempSync(join(tmpdir(), 'antimony-stacks-'))
     writeFileSync(join(dir, 'stacks.json'), JSON.stringify({ stacks: [{ id: 'x' }] }))

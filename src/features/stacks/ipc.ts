@@ -13,6 +13,7 @@ export const channels = {
   openPage: 'stacks:open-page',
   move: 'stacks:move',
   rename: 'stacks:rename',
+  setLook: 'stacks:set-look',
   stateChanged: 'stacks:state-changed',
   // A shortcut or File menu item (main → UI), not a state change; the UI runs it like its button.
   command: 'stacks:command',
@@ -33,6 +34,48 @@ export type StackCommand =
   | 'cycle-previous'
   | 'cycle-end'
   | 'cycle-cancel'
+
+/** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
+export const stackColors = [
+  'blue',
+  'orange',
+  'green',
+  'purple',
+  'red',
+  'teal',
+  'gold',
+  'pink',
+] as const
+export type StackColor = (typeof stackColors)[number]
+
+/** The icons a stack can have, drawn by `ui/StackBadge.tsx`. */
+export const stackIcons = [
+  'star',
+  'leaf',
+  'book',
+  'cup',
+  'globe',
+  'bolt',
+  'moon',
+  'flag',
+  'music',
+  'flask',
+  'cloud',
+  'key',
+  'chart',
+  'heart',
+  'camera',
+  'pin',
+  'sun',
+  'code',
+  'anchor',
+  'chat',
+  'drop',
+  'case',
+  'bell',
+  'cart',
+] as const
+export type StackIconName = (typeof stackIcons)[number]
 
 /** One page in a stack's tree. */
 export interface StackNode {
@@ -60,6 +103,9 @@ export interface Stack {
   startRoot?: boolean
   /** Created by an import at this time (epoch milliseconds). */
   imported?: number
+  /** Set by `giveLook` for every open stack; missing only in what is read from older files. */
+  color?: StackColor
+  icon?: StackIconName
 }
 
 /** A page read from another browser's export. */
@@ -110,6 +156,8 @@ export interface StackSummary {
   rootTitle: string
   pages: number
   audio: StackAudio
+  color: StackColor
+  icon: StackIconName
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -171,6 +219,8 @@ export interface StacksApi {
    * changes nothing. Resolves with the name the stack has now.
    */
   rename(stackId: string, name: string): Promise<string>
+  /** Sets a stack's colour and icon. */
+  setLook(stackId: string, look: { color: StackColor; icon: StackIconName }): Promise<void>
   /** Called whenever stacks or the current tree change. Returns an unsubscribe function. */
   onChanged(listener: (state: StacksState) => void): () => void
   /** Called when a stack shortcut is pressed. Returns an unsubscribe function. */

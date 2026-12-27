@@ -20,6 +20,14 @@
   --cloud-2: #287246;
   --cloud-3: #8e44ad;
   --cloud-4: #9a5400;
+  --stack-blue: #1c5ccc;
+  --stack-orange: #a04600;
+  --stack-green: #287246;
+  --stack-purple: #7a3db8;
+  --stack-red: #bd2538;
+  --stack-teal: #0b6e80;
+  --stack-gold: #7a5f00;
+  --stack-pink: #ad2a76;
   --card-radius: 0;
   font-family: system-ui, sans-serif;
   font-size: 13px;
@@ -47,6 +55,14 @@
     --cloud-2: #6fd09a;
     --cloud-3: #c58af9;
     --cloud-4: #fdd663;
+    --stack-blue: #8ab4f8;
+    --stack-orange: #ffa45c;
+    --stack-green: #6fd09a;
+    --stack-purple: #c49bff;
+    --stack-red: #ff8585;
+    --stack-teal: #5ccfe0;
+    --stack-gold: #e3c04c;
+    --stack-pink: #ff8ec7;
   }
 }
 
@@ -405,6 +421,87 @@ textarea {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Stacks stand out from pages: a coloured icon and a semibold name against a dot and plain text. */
+.stack-list-name {
+  font-weight: 600;
+}
+
+.stack-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--stack-color);
+  color: var(--panel-bg);
+}
+
+.stack-look {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stack-look + .stack-list-item {
+  padding-left: 6px;
+}
+
+.stack-look-picker {
+  position: absolute;
+  left: 8px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 274px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+.stack-look-picker fieldset {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stack-look-picker legend {
+  padding: 4px 0;
+  color: var(--muted);
+}
+
+.stack-look-picker label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.stack-look-picker label:hover {
+  background: var(--hover);
+}
+
+.stack-look-picker label:has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.stack-look-picker label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .stack-list-name,

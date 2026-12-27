@@ -81,4 +81,14 @@ describe('stored stacks', () => {
       'https://a.example/',
     )
   })
+
+  it('keeps a known colour and icon and drops unknown ones without losing the stack', () => {
+    const read = (extra: object) =>
+      parseStoredStacks({ version: 3, current: null, home: null, stacks: [stack(extra)] }).stacks[0]
+    expect(read({ color: 'teal', icon: 'cup' })).toMatchObject({ color: 'teal', icon: 'cup' })
+    const unknown = read({ color: '#ff0000', icon: 7 })
+    expect(unknown).toMatchObject({ id: 's' })
+    expect(unknown).not.toHaveProperty('color')
+    expect(unknown).not.toHaveProperty('icon')
+  })
 })
