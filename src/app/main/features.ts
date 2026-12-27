@@ -7,6 +7,7 @@ import { register as importFeature } from '../../features/import/main'
 import { register as linkSummaries } from '../../features/link-summaries/main'
 import { register as menu } from '../../features/menu/main'
 import { register as navigation } from '../../features/navigation/main'
+import { register as passwords } from '../../features/passwords/main'
 import { register as prompt } from '../../features/prompt/main'
 import { register as skills } from '../../features/skills/main'
 import { register as stacks } from '../../features/stacks/main'
@@ -41,6 +42,7 @@ export const features: RegisterFeature[] = [
   linkSummaries,
   menu,
   navigation,
+  passwords,
   prompt,
   skills,
   stacks,

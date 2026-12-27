@@ -85,6 +85,11 @@ export const promptCommands: CommandInfo[] = [
     description: 'Show system commands, built-in skills and your macros with their scripts',
   },
   {
+    name: 'passwords',
+    usage: '',
+    description: 'Show, add and change saved logins, and unlock Bitwarden',
+  },
+  {
     name: 'feedback',
     usage: '<text>',
     description:
