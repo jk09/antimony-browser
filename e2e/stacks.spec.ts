@@ -13,6 +13,8 @@ const pages: Record<string, string> = {
   '/b': '<!doctype html><title>Page B</title><a href="/c">to C</a> <a href="/c2">to C2</a>',
   '/c': '<!doctype html><title>Page C</title><a href="/other" target="_blank">new tab</a>',
   '/c2': '<!doctype html><title>Page C2</title>',
+  '/v?v=1': '<!doctype html><title>Report 1</title><a href="/v?v=2">to 2</a>',
+  '/v?v=2': '<!doctype html><title>Report 2</title><a href="/v?v=1">to 1</a>',
   '/other': '<!doctype html><title>Other root</title>',
 }
 
@@ -110,6 +112,27 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await stacks.getByRole('button', { name: /^@other-root/ }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
     await expect(again.getByRole('treeitem')).toHaveText([/Other root/])
+  } finally {
+    await app.close()
+  }
+})
+
+test('switching between two pages that link to each other adds no pages', async () => {
+  const profile = newProfile()
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const items = window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem')
+    await prompt.fill(`${origin}/v?v=1`)
+    await prompt.press('Enter')
+    for (const to of ['2', '1', '2', '1']) {
+      const from = to === '2' ? '1' : '2'
+      const page = await pageWindow(app, `/v?v=${from}`)
+      await page.getByRole('link', { name: `to ${to}` }).click()
+      await expect(items.and(window.locator('[aria-current]'))).toContainText(`Report ${to}`)
+      await expect(items).toHaveText([/Report 1/, /Report 2/])
+    }
   } finally {
     await app.close()
   }

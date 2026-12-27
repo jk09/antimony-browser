@@ -306,7 +306,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         const stack = stackFor(event.tabId)
         navigated(
           stack,
-          { url: event.url, entry: event.entry, target: targets.get(stack.id) ?? null },
+          {
+            url: event.url,
+            entry: event.entry,
+            target: targets.get(stack.id) ?? null,
+            branch: event.type === 'navigated' && event.transition === 'typed',
+          },
           Date.now(),
         )
         targets.delete(stack.id)
