@@ -1,6 +1,6 @@
 # agent
 
-Lets Claude, through the user's own Claude Code CLI and its login, carry out requests typed into the prompt by calling the browser's own tools: navigate, open, list, switch, reorder, rename and close stacks and close their pages, search browsing history, import an Edge export when asked, read the page, click and type, each page action only with the user's approval, and store macros (`/name` scripts of those tool calls) when asked; `/help` and the `help` tool explain every tool, command and skill. The model picker offers the Claude model strengths (Haiku 4.5, Sonnet 5.5, Opus 5.5). Its debugger shows every request, response, tool call and result of a run, and `checkCli` tests the CLI for the welcome page.
+Lets Claude, through the user's own Claude Code CLI and its login, carry out requests typed into the prompt by calling the browser's own tools: navigate, open, list, switch, reorder, rename and close stacks and close their pages, search browsing history, import an Edge export when asked, read the page, click and type, each page action only with the user's approval, and store macros (`/name` scripts of those tool calls) when asked; `/help` and the `help` tool show a newcomer what to type, and explain any word, command or tool. The model picker offers the Claude model strengths (Haiku 4.5, Sonnet 5.5, Opus 5.5). Its debugger shows every request, response, tool call and result of a run, and `checkCli` tests the CLI for the welcome page.
 
 ## Entry points
 - UI: `ui/Conversation.tsx` (conversation, approvals, the `links` list of `/link-summaries`, whose links load in the page view through `navigation.go`, and the `help` block, shown from its start) filling the assistant panel above the prompt, following new items unless scrolled up; `ui/ActingFrame.tsx` around the page area; `ui/DebugPanel.tsx` docked between the page area and the assistant panel – all mounted in `App.tsx`
@@ -9,6 +9,11 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - Shared: `shared/tool-specs.ts` – every tool declared once (`ToolSpec` in `shared/tool-spec.ts`), from which come the model's definition (`toModelTool`), the argument validation and the help; `shared/help.ts` – the text of `/help` and the `help` tool; `shared/page-scripts.ts` – the fixed scripts run in the page's isolated world
 
 ## Invariants
+- Everything is answered in the browser's language (`src/app/main/language.ts`: the locale's if the UI is translated into it, else English) – `main/agent.test.ts › systemPrompt`, `src/shared/language.test.ts`
+- The `/help` overview never shows a name that can't be typed; `/help all` is the reference, where each tool says what to ask instead (`ask`) – `shared/help.test.ts`
+- The page is framed and the status says "acting" only once a run used a tool (`isActing`) – `ui/Conversation.test.tsx`
+- A line of an answer that is only a `/command` is a button that puts it in the prompt; the user runs it, so the model's words never run anything by themselves – `ui/Conversation.test.tsx › turns a line…`, `src/features/prompt/ui/AssistantPanel.test.tsx › puts a suggested command…`
+- Without a query `search_history` lists all bookmarks, without the model – `main/tools.test.ts › lists all bookmarks…`
 - A tool is declared only in `toolSpecs`: every argument has a description, every example passes validation, and what the model reads is pinned by a snapshot – `shared/tool-spec.test.ts`, `main/tools.test.ts › accepts every example…`
 - `/help` makes no model request and its text never reaches the model; the `help` tool shows the same text, without a page, access or approval; an unknown name suggests close ones; skill-only tools aren't listed – `main/agent.test.ts › help`, `shared/help.test.ts`, `e2e/prompt.spec.ts › /help lists tools…`
 - `import_browsing_data` asks for approval on every model call, even after "Allow for this run", and replays from a skill without approval, a page or the model – `main/agent.test.ts › import_browsing_data`
@@ -54,4 +59,4 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018
+Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018, 0028

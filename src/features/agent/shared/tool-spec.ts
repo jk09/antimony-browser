@@ -56,6 +56,8 @@ export interface ToolSpec {
   skillOnly?: boolean
   /** One line for the user (help), at most 80 characters. */
   summary: string
+  /** What a person types to get it, for the user (help); left out where nobody would ask for it. */
+  ask?: string
   /** When and how to use it, for the model. */
   description: string
   params: readonly ToolParam[]

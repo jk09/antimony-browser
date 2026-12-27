@@ -167,6 +167,13 @@ export interface DebugRun {
   events: DebugEvent[]
 }
 
+/** Whether the run used the browser since the last request, so it's more than writing an answer. */
+export function isActing({ status, items }: AgentState): boolean {
+  if (status === 'idle') return false
+  const asked = items.findLastIndex((item) => item.kind === 'user')
+  return items.slice(asked + 1).some((item) => item.kind === 'tool' || item.kind === 'approval')
+}
+
 export interface AgentApi {
   run(input: RunInput): Promise<void>
   stop(): Promise<void>

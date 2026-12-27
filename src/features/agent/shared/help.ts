@@ -1,4 +1,7 @@
-// The text of /help and of the help tool: a listing of everything, or the details of one name.
+// The text of /help and of the help tool: what a newcomer can type, everything there is, or the
+// details of one name.
+import { closeNames } from '../../../shared/close-names'
+import { resultKinds } from '../../../shared/result-kind'
 import {
   needsPageAccess,
   toolGroups,
@@ -12,6 +15,7 @@ export interface HelpCommand {
   usage: string
   description: string
   options?: string[]
+  ai?: boolean
 }
 
 export interface HelpSkill {
@@ -19,6 +23,7 @@ export interface HelpSkill {
   description: string
   params: { name: string; hint: string; optional?: boolean }[]
   builtin: boolean
+  ai?: boolean
 }
 
 export interface HelpTopics {
@@ -38,8 +43,6 @@ export interface HelpText {
   text: string
 }
 
-const MAX_SUGGESTIONS = 4
-
 const indent = (text: string, by = 2) => text.replace(/^(?=.)/gm, ' '.repeat(by))
 
 const toolUsage = (tool: ToolSpec) =>
@@ -48,6 +51,11 @@ const toolUsage = (tool: ToolSpec) =>
     ...tool.params.map((param) => (param.required ? `<${param.name}>` : `[${param.name}]`)),
   ].join(' ')
 const commandUsage = (command: HelpCommand) => `/${command.name} ${command.usage}`.trimEnd()
+const label = (item: { ai?: boolean }) => resultKinds[item.ai ? 'ai' : 'fixed'].label
+const kindLine = (item: { ai?: boolean }) => {
+  const kind = resultKinds[item.ai ? 'ai' : 'fixed']
+  return `${kind.label}: ${kind.meaning}.`
+}
 const skillUsage = (skill: HelpSkill) =>
   [
     `/${skill.name}`,
@@ -77,7 +85,74 @@ function entry(usage: string, description: string): string {
 
 const section = (heading: string, entries: string[]) => [heading, ...entries].join('\n')
 
+/** Words a newcomer meets on the screen, each with the names it is asked by. */
+const words: { names: string[]; text: string }[] = [
+  {
+    names: ['skill'],
+    text: 'Skill: something the browser can do that has a name you type, such as /back or /link-summaries. Type / to see them all.',
+  },
+  {
+    names: ['macro'],
+    text: 'Macro: a skill you made yourself. Ask “go to wikipedia.org and save it as /wiki”; from then on /wiki repeats exactly that.',
+  },
+  {
+    names: ['stack', 'tab'],
+    text: 'Stack: a tab, together with the pages you visited in it. They are listed on the left; click one to go to it.',
+  },
+  {
+    names: ['page access', 'page-access'],
+    text: 'Page access: whether the AI may read the page you see. Click “Page access” below the prompt to turn it on or off. It still asks before it clicks or types.',
+  },
+]
+const wordNamed = (name: string) =>
+  words.find((word) => word.names.some((known) => name === known || name === `${known}s`))
+
+/** What the overview suggests typing, if these exist. */
+const starters = ['/back', '/reload', '/history bread', '/settings']
+const requests = ['go_back', 'new_stack', 'search_history', 'read_page']
+
+/** /help: the three things one can type, with examples, and the words on the screen. */
 function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {
+  const names = new Set([...topics.commands, ...topics.skills].map((item) => `/${item.name}`))
+  const macros = topics.skills.filter((skill) => !skill.builtin)
+  const asks = requests.flatMap((name) => {
+    const tool = tools.find((candidate) => candidate.name === name)
+    if (!tool?.ask) return []
+    const needed = accessOf(tool, access)
+    return [indent(`${tool.ask}${needed && !needed.on ? ` (turn on ${needed.label} first)` : ''}`)]
+  })
+  return [
+    'You can type three things in the prompt.',
+    section('1. A web address opens the page.', [indent('wikipedia.org')]),
+    section('2. A command starts with / and runs at once.', [
+      ...starters.filter((line) => names.has(line.split(' ')[0]!)).map((line) => indent(line)),
+      indent('Type / alone to see all of them. The list marks each one:'),
+      ...(['fixed', 'ai'] as const).map((kind) =>
+        indent(`${resultKinds[kind].label} – ${resultKinds[kind].meaning}`, 4),
+      ),
+    ]),
+    section('3. Anything else is a request to the AI, in your own words.', [
+      ...asks,
+      indent('It asks you before it clicks, types or closes anything.'),
+    ]),
+    ...(macros.length > 0
+      ? [
+          section(
+            'Your macros',
+            macros.map((skill) => entry(skillUsage(skill), skill.description)),
+          ),
+        ]
+      : []),
+    section(
+      'Words you will meet',
+      words.map((word) => indent(word.text)),
+    ),
+    '/help history explains one command, /help all lists everything.',
+  ].join('\n\n')
+}
+
+/** /help all: every command, skill and macro, then the assistant's tools. */
+function reference(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {
   const sections: string[] = []
   for (const group of Object.keys(toolGroups) as ToolGroup[]) {
     const members = tools.filter((tool) => tool.group === group)
@@ -90,7 +165,8 @@ function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAc
         `${toolGroups[group]}${shared && ` – ${shared}`}`,
         members.map((tool, index) => {
           const note = shared ? '' : notes[index]!
-          return entry(toolUsage(tool), `${tool.summary}${note && ` (${note})`}`)
+          const how = tool.ask ? `\nAsk: ${tool.ask}` : ''
+          return entry(toolUsage(tool), `${tool.summary}${note && ` (${note})`}${how}`)
         }),
       ),
     )
@@ -98,17 +174,19 @@ function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAc
   const skills = (builtin: boolean) =>
     topics.skills
       .filter((skill) => skill.builtin === builtin)
-      .map((skill) => entry(skillUsage(skill), skill.description))
+      .map((skill) => entry(`${skillUsage(skill)} · ${label(skill)}`, skill.description))
   const macros = skills(false)
   return [
-    'Ask for these in your own words; the assistant uses the tools for you.',
-    ...sections,
     section(
       'Commands (type them in the prompt)',
-      topics.commands.map((command) => entry(commandUsage(command), command.description)),
+      topics.commands.map((command) =>
+        entry(`${commandUsage(command)} · ${label(command)}`, command.description),
+      ),
     ),
-    section('Built-in skills', skills(true)),
+    section('Built-in skills (type them too)', skills(true)),
     section('Your macros', macros.length > 0 ? macros : [indent('None saved yet.')]),
+    'Assistant tools\nYou can’t type these names: the AI uses the tools when you ask for something in your own words.',
+    ...sections,
     '/help <name> shows arguments and examples.',
   ].join('\n\n')
 }
@@ -134,7 +212,7 @@ function toolDetail(tool: ToolSpec, access: HelpAccess): string {
     ...(approval ? [approval] : []),
   ]
   return [
-    `${toolUsage(tool)}\n${tool.summary}`,
+    `${toolUsage(tool)}\n${tool.summary}\nA tool of the assistant, not a command.${tool.ask ? ` Ask for it in your own words: ${tool.ask}` : ''}`,
     ...(tool.params.length > 0
       ? [
           section(
@@ -154,7 +232,7 @@ function toolDetail(tool: ToolSpec, access: HelpAccess): string {
 
 function commandDetail(command: HelpCommand): string {
   return [
-    `${commandUsage(command)}\n${command.description}`,
+    `${commandUsage(command)}\n${command.description}\n${kindLine(command)}`,
     ...(command.options?.length
       ? [
           section(
@@ -168,7 +246,12 @@ function commandDetail(command: HelpCommand): string {
 
 function skillDetail(skill: HelpSkill): string {
   return [
-    [skillUsage(skill), skill.builtin ? 'Built-in skill' : 'Your macro', skill.description]
+    [
+      skillUsage(skill),
+      skill.builtin ? 'Built-in skill' : 'Your macro',
+      skill.description,
+      kindLine(skill),
+    ]
       .filter(Boolean)
       .join('\n'),
     ...(skill.params.length > 0
@@ -184,42 +267,10 @@ function skillDetail(skill: HelpSkill): string {
   ].join('\n\n')
 }
 
-/** Edits (insert, delete, replace) that turn `a` into `b`. */
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(
-        row[j]! + 1,
-        next[j - 1]! + 1,
-        row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      )
-    }
-    row = next
-  }
-  return row[b.length]!
-}
-
-/** Names containing what was typed, or a typo away from it; the closest first. */
-function closeNames(typed: string, names: string[]): string[] {
-  const score = (name: string) => {
-    const bare = name.replace(/^\//, '')
-    const edits = distance(typed, bare)
-    if (typed.length > 1 && bare.includes(typed)) return Math.min(edits, 1)
-    return edits <= Math.max(1, Math.floor(typed.length / 3)) ? edits : Infinity
-  }
-  return names
-    .map((name) => ({ name, score: score(name) }))
-    .filter((candidate) => candidate.score < Infinity)
-    .sort((a, b) => a.score - b.score)
-    .slice(0, MAX_SUGGESTIONS)
-    .map((candidate) => candidate.name)
-}
-
 /**
- * The help for `name`: a tool, a command, skill or macro (with or without `/`), or everything for
- * ''. A name that is both a tool and a command or skill shows both; with `/` only the latter.
+ * The help for `name`: a word on the screen, a tool, a command, skill or macro (with or without
+ * `/`), `all` for everything, or the overview for ''. A name with several meanings shows them all;
+ * with `/` only the command, skill or macro.
  */
 export function formatHelp(
   name: string,
@@ -231,10 +282,13 @@ export function formatHelp(
   const tools = specs.filter((tool) => !tool.skillOnly)
   const asked = name.trim().split(/\s+/)[0]!.toLowerCase()
   if (!asked) return { found: true, text: overview(tools, topics, access) }
+  if (asked === 'all') return { found: true, text: reference(tools, topics, access) }
 
   const bare = asked.replace(/^\//, '')
   const named = (item: { name: string }) => item.name === bare
+  const word = wordNamed(name.trim().toLowerCase())
   const details = [
+    ...(word ? [word.text] : []),
     ...(asked === bare ? tools.filter(named).map((tool) => toolDetail(tool, access)) : []),
     ...topics.commands.filter(named).map(commandDetail),
     ...topics.skills.filter(named).map(skillDetail),
@@ -247,6 +301,6 @@ export function formatHelp(
   ])
   return {
     found: false,
-    text: `No tool, command or skill is named ${asked}.${close.length > 0 ? ` Did you mean ${close.join(', ')}?` : ''} /help lists everything.`,
+    text: `Nothing here is named ${asked}.${close.length > 0 ? ` Did you mean ${close.join(', ')}?` : ''} /help shows what you can type.`,
   }
 }

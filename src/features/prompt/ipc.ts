@@ -33,13 +33,15 @@ export interface CommandInfo {
   description: string
   /** Values suggested for the first argument. */
   options?: string[]
+  /** The model writes the result; everything else does the same thing every time. */
+  ai?: boolean
 }
 
 export const promptCommands: CommandInfo[] = [
   {
     name: 'help',
     usage: '[name]',
-    description: 'List what the browser can do, or show how to use one tool, command or skill',
+    description: 'Show what you can type here, or explain a word or command',
   },
   { name: 'new', usage: '', description: 'Start a new conversation' },
   { name: 'debug', usage: '', description: 'Show or hide the assistant debugger' },
@@ -52,7 +54,7 @@ export const promptCommands: CommandInfo[] = [
   {
     name: 'settings',
     usage: '<setting> <value>',
-    description: 'Show or change the theme, model, page access and history access',
+    description: 'Show the settings, or change one: model, theme, page or history access',
   },
   {
     name: 'welcome',
@@ -82,7 +84,7 @@ export const promptCommands: CommandInfo[] = [
   {
     name: 'skills',
     usage: '',
-    description: 'Show system commands, built-in skills and your macros with their scripts',
+    description: 'Show every command, built-in skill and macro, and what each does',
   },
   {
     name: 'passwords',
@@ -96,12 +98,17 @@ export const promptCommands: CommandInfo[] = [
       'Send feedback to the developers (a public GitHub issue, with your app and OS versions)',
   },
   { name: 'forget', usage: '<macro>', description: 'Delete a macro' },
-  { name: 'forget-history', usage: '', description: 'Clear the prompt history' },
-  { name: 'history', usage: '<search>', description: 'Search the pages you visited' },
+  {
+    name: 'forget-history',
+    usage: '',
+    description: 'Forget what you typed in this prompt (not the pages you visited)',
+  },
+  { name: 'history', usage: '<search>', description: 'Find visited pages by a word in them' },
   {
     name: 'recall',
     usage: '<request>',
-    description: 'Show pages from history as a keyword or picture cloud (asks the selected model)',
+    description: 'Let the AI pick the visited pages that fit a request, shown as words or pictures',
+    ai: true,
   },
   {
     name: 'history-map',
@@ -116,19 +123,19 @@ export const promptCommands: CommandInfo[] = [
   {
     name: 'note',
     usage: '<text>',
-    description: 'Note this page (makes it a bookmark); /note clear removes it',
+    description: 'Bookmark this page, with a few words on it; /note clear removes it',
     options: ['clear'],
   },
   {
     name: 'history-clear',
     usage: '[all]',
-    description: 'Clear browsing history (keeps noted pages unless all)',
+    description: 'Forget the pages you visited (keeps bookmarks unless all)',
     options: ['all'],
   },
   {
     name: 'history-summaries',
     usage: 'on|off',
-    description: 'Summarise pages you spend time on with the selected model',
+    description: 'Turn automatic summaries of the pages you visit on or off',
     options: ['on', 'off'],
   },
 ]

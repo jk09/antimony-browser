@@ -12,6 +12,7 @@ import {
 import {
   claudeModels,
   DEFAULT_MODEL,
+  isActing,
   limits,
   type AgentSettings,
   type AgentState,
@@ -32,7 +33,7 @@ import {
   mentionTyped,
   commandMatches,
   resolveRefs,
-  SUGGESTION_LIMIT,
+  commandLimit,
   stackRefs,
   suggest,
   suggestMentions,
@@ -42,11 +43,11 @@ import {
   type Suggestion,
 } from '../shared/suggest'
 import { imageUrl, isLongPaste, readImages } from './attachments'
-import { runCommand } from './commands'
+import { runCommand, type CommandResult } from './commands'
 import { suggestionId, SuggestionList } from './SuggestionList'
 import { useSubscription } from './useSubscription'
 
-type Message = { kind: 'error' | 'info'; text: string }
+type Message = NonNullable<CommandResult['message']>
 
 const MAX_INPUT_HEIGHT = 200
 
@@ -71,9 +72,15 @@ const settingsOptions: OptionNode[] = [
   {
     name: 'theme',
     label: 'Theme',
+    ai: true,
     children: [
       ...themeNeeds.map((need) => ({ name: need.name, label: need.label, detail: 'Show themes' })),
-      { name: 'default', label: 'System default', detail: 'Follow the system light or dark look' },
+      {
+        name: 'default',
+        label: 'System default',
+        detail: 'Follow the system light or dark look',
+        ai: false,
+      },
     ],
   },
   {
@@ -89,15 +96,28 @@ const settingsOptions: OptionNode[] = [
   { name: 'history-access', label: 'History access', children: onOff },
 ]
 
+/** What people need most, listed after their own macros and before the other commands. */
+const common = ['back', 'reload', 'history', 'recall', 'link-summaries', 'note', 'settings', 'help']
+const place = (command: SuggestCommand) =>
+  command.macro ? -1 : common.includes(command.name) ? common.indexOf(command.name) : common.length
+
+/** Shown while the prompt is empty: one example of each thing that can be typed. */
+export const PLACEHOLDER = `Type an address, a question or a /command
+wikipedia.org – opens the page
+find the bread recipe I read last week – asks the AI
+/history bread – runs a command`
+
 /** How long a handed-over entry stays visible in the prompt before it runs: just long enough to see. */
 export const HANDOFF_MS = 140
 
-/** What the field of view hands to the sidebar prompt. */
+/** What the field of view, or a command the assistant suggested, puts in the sidebar prompt. */
 export interface Handoff {
   /** Distinguishes one handoff from the next, so the same text can be sent twice. */
   id: number
   text: string
   attachments: Attachment[]
+  /** False leaves the text in the prompt for the user to run. */
+  run: boolean
 }
 
 /** Makes a prompt a composer: Enter sends the entry on instead of running it. */
@@ -214,10 +234,10 @@ export function Prompt({
         usage: skill.params.map((param) => `<${param.name}>`).join(' '),
         description: skill.description || (skill.builtin ? 'Built-in skill' : 'Macro'),
         macro: !skill.builtin,
+        ...(skill.ai && { ai: true }),
       })),
     ]
-    // The user's own macros lead, so a bare `/` shows them instead of burying them below the system commands.
-    return all.sort((a, b) => Number(!!b.macro) - Number(!!a.macro) || a.name.localeCompare(b.name))
+    return all.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name))
   }, [skills, menu, toolNames])
 
   // Pages from browsing history whose address starts with what's typed.
@@ -284,7 +304,7 @@ export function Prompt({
         visited.text === text ? visited.pages : [],
         text,
       ),
-      more: Math.max(0, (commandMatches(text, commands)?.length ?? 0) - SUGGESTION_LIMIT),
+      more: Math.max(0, (commandMatches(text, commands)?.length ?? 0) - commandLimit(text)),
     }
   }, [text, history, commands, listHidden, recall, visited, mentionTargets, inMacro])
 
@@ -396,6 +416,11 @@ export function Prompt({
       switch (parsed.kind) {
         case 'empty':
           return
+        case 'special':
+          setText('')
+          reset()
+          setMessage({ kind: 'info', text: parsed.hint })
+          return
         case 'url':
           record('url', parsed.url)
           setText('')
@@ -458,8 +483,10 @@ export function Prompt({
     handled.current = handoff.id
     // The entry lands in the input first, then runs; a refused run leaves it there to edit.
     setText(handoff.text)
-    setAttachments(handoff.attachments)
-    setTimeout(() => void latestSubmit.current(handoff.text, handoff.attachments), HANDOFF_MS)
+    setAttachments((current) => (handoff.run ? handoff.attachments : current))
+    if (handoff.run) {
+      setTimeout(() => void latestSubmit.current(handoff.text, handoff.attachments), HANDOFF_MS)
+    } else input.current?.focus()
   }, [handoff])
 
   const accept = (suggestion: Suggestion, andSubmit: boolean) => {
@@ -563,7 +590,9 @@ export function Prompt({
       <span className="prompt-status-dot" aria-hidden="true" />
       {agent?.status === 'awaiting-approval'
         ? 'Waiting for your approval…'
-        : 'Assistant is acting…'}
+        : agent && isActing(agent)
+          ? 'Assistant is acting…'
+          : 'Assistant is thinking…'}
     </span>
   ) : null
 
@@ -583,6 +612,23 @@ export function Prompt({
           role={message.kind === 'error' ? 'alert' : 'status'}
         >
           {message.text}
+          {message.fixes?.map((fix, index) => (
+            <span key={fix}>
+              {index > 0 ? ', ' : ' '}
+              <button
+                type="button"
+                className="prompt-fix"
+                title="Run this instead"
+                onClick={() => {
+                  input.current?.focus()
+                  void submit(fix)
+                }}
+              >
+                {fix}
+              </button>
+            </span>
+          ))}
+          {message.fixes && '?'}
         </p>
       )}
       {attachments.length > 0 && (
@@ -651,7 +697,7 @@ export function Prompt({
           aria-autocomplete="list"
           aria-controls={suggestions.length > 0 ? 'prompt-suggestions' : undefined}
           aria-activedescendant={selected >= 0 ? suggestionId(selected) : undefined}
-          placeholder="Ask, type a URL, or / for skills"
+          placeholder={PLACEHOLDER}
           rows={1}
           spellCheck={false}
           value={text}
@@ -721,9 +767,11 @@ export function Prompt({
           className="prompt-toggle"
           aria-pressed={settings?.pageAccess ?? false}
           title="Let the assistant read this page and, with your approval, act on it"
-          onClick={() =>
+          onClick={() => {
             void api.agent.updateSettings({ pageAccess: !(settings?.pageAccess ?? false) })
-          }
+            // Back to the input, so ↑ and Enter ask again instead of pressing this button.
+            input.current?.focus()
+          }}
         >
           {settings?.pageAccess ? 'Page access on' : 'Page access off'}
         </button>

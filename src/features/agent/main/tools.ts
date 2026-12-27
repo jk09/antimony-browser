@@ -1,5 +1,6 @@
 import type { NavigationState } from '../../navigation/ipc'
 import type { LinkSummary } from '../ipc'
+import { specialPageHint } from '../../../shared/special-page'
 import type { HelpText } from '../shared/help'
 import {
   findInPage,
@@ -277,6 +278,7 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
     case 'delete_macro':
       return `Delete macro /${String(input['name'])}`
     case 'search_history':
+      if (!input['query']) return 'List your bookmarks'
       return `Search history for "${String(input['query'])}"${input['bookmarked'] ? ' in bookmarks' : ''}`
     case 'recall_history': {
       const image = input['image'] !== undefined ? `your image ${String(input['image'])}` : ''
@@ -404,12 +406,13 @@ export function formatHistory(pages: HistoryHit[], notice?: string): string {
 
 async function searchHistory(history: HistoryPort | null, input: Input): Promise<ToolOutput> {
   if (!history) throw new ToolError('Browsing history is not available.')
-  const query = String(input['query']).trim()
-  if (!query) throw new ToolError('search_history: query is empty')
+  const query = String(input['query'] ?? '').trim()
+  const bookmarked = input['bookmarked'] === true
+  if (!query && !bookmarked) throw new ToolError('search_history: query is empty')
   if (query.length > MAX_HISTORY_QUERY) {
     throw new ToolError(`search_history: query is longer than ${MAX_HISTORY_QUERY} characters`)
   }
-  const { pages, notice } = await history.search(query, input['bookmarked'] === true)
+  const { pages, notice } = await history.search(query, bookmarked)
   return { text: formatHistory(pages, notice) }
 }
 
@@ -710,6 +713,10 @@ function manageStack(
   return { text: `Closed @${stack}. ${left} ${left === 1 ? 'stack is' : 'stacks are'} open.` }
 }
 
+/** Says why an address can't be opened, and what to type instead of another browser's page. */
+const notAnAddress = (typed: string) =>
+  new ToolError(specialPageHint(typed) ?? `${typed} is not a web address.`)
+
 /** Shows the help to the user and gives the model the same text (help). */
 function showHelp(help: ToolPorts['help'], input: Input): ToolOutput {
   if (!help) throw new ToolError('Help is not available.')
@@ -766,7 +773,7 @@ export async function executeTool(
     ports.stacks.open()
     if (typeof input['url'] === 'string' && input['url'].trim()) {
       const url = browser.load(input['url'])
-      if (url === null) throw new ToolError(`Not a web address: ${input['url']}`)
+      if (url === null) throw notAnAddress(input['url'])
     }
     await settle(browser)
     return { text: `Opened a new stack. ${formatState(browser.state())}` }
@@ -777,7 +784,7 @@ export async function executeTool(
   switch (name) {
     case 'navigate': {
       const url = browser.load(String(input['url']))
-      if (url === null) throw new ToolError(`Not a web address: ${String(input['url'])}`)
+      if (url === null) throw notAnAddress(String(input['url']))
       const failure = await browser.waitForLoad(LOAD_TIMEOUT)
       if (failure) throw new ToolError(`Could not load ${url}: ${failure}`)
       return { text: formatState(browser.state()) }
@@ -786,7 +793,7 @@ export async function executeTool(
     case 'go_forward': {
       const before = browser.state()
       if (name === 'go_back' ? !before.canGoBack : !before.canGoForward) {
-        throw new ToolError(`Can't go ${name === 'go_back' ? 'back' : 'forward'}`)
+        throw new ToolError(`There is no page to go ${name === 'go_back' ? 'back' : 'forward'} to.`)
       }
       if (name === 'go_back') browser.back()
       else browser.forward()

@@ -419,7 +419,7 @@ describe('validateInput', () => {
     expect(() => validateInput('navigate', { url: 1 })).toThrow('must be a string')
     expect(() => validateInput('press_key', { key: 'F12' })).toThrow('must be one of')
     expect(() => validateInput('navigate', 'a.com')).toThrow('expects an object')
-    expect(() => validateInput('search_history', {})).toThrow('missing argument query')
+    expect(() => validateInput('switch_stack', {})).toThrow('missing argument stack')
     expect(() => validateInput('search_history', { query: 'a', mode: 'text' })).toThrow(
       'unexpected',
     )
@@ -473,7 +473,7 @@ describe('executeTool', () => {
   it('refuses non-web addresses', async () => {
     const { browser } = fakeBrowser()
     await expect(executeTool(browser, 'navigate', { url: 'file:///etc/passwd' })).rejects.toThrow(
-      'Not a web address',
+      'is not a web address',
     )
   })
 
@@ -602,6 +602,13 @@ describe('search_history', () => {
     expect(output.text).toBe(
       'Could not look for related pages (x); showing pages with these words.\nNo pages in history match.',
     )
+  })
+
+  it('lists all bookmarks without a query, without the model', async () => {
+    const history = port({ pages: [] })
+    await executeTool(null, 'search_history', { bookmarked: true }, { history })
+    expect(history.search).toHaveBeenCalledWith('', true)
+    expect(describeCall('search_history', { bookmarked: true })).toBe('List your bookmarks')
   })
 
   it('refuses an empty or long query, and fails without history', async () => {

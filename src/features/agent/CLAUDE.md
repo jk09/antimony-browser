@@ -1,7 +1,8 @@
 # agent – agent notes
 
 - `shared/page-scripts.ts` functions are serialized with `toString()` and run in the page: keep each one self-contained (no imports, helpers or outer variables inside), JSON arguments only. `page-scripts.test.ts › scriptSource` checks this.
-- Add or change a tool in `shared/tool-specs.ts` only; `description` is read by the model, `summary`, `returns`, `approval` and `examples` by the user in `/help`. `approval` is text: the rule itself is in `Agent.callTool`, keep both in step.
+- Add or change a tool in `shared/tool-specs.ts` only; `description` is read by the model, `summary`, `ask`, `returns`, `approval` and `examples` by the user in `/help`. `approval` is text: the rule itself is in `Agent.callTool`, keep both in step.
+- Text for the user never tells them to type a tool's name; give the `/command` or the words to ask with. After changing help, prompts or messages, run the `first-time-user` agent.
 - Never run model-provided code in a page; add a fixed script instead.
 - Keep `SYSTEM_PROMPT` and the tool list stable; per-turn state goes in the user message's `<browser_state>`.
 - New page-reading tools are `kind: 'read'`, anything with side effects is `kind: 'action'` (approval). `kind: 'history'` needs no page access but must still set `flags.readPage`; gate with `needsPageAccess`, not `kind !== 'navigation'`.

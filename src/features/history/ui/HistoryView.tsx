@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { onRunStart } from '../../../shared/make-way'
 import { MAX_NOTE, SNIPPET_END, SNIPPET_START, type HistoryPage, type SearchResult } from '../ipc'
 
 const SEARCH_DELAY_MS = 200
@@ -49,12 +50,14 @@ function NoteEditor({
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(initial)
+  // A page without a note isn't a bookmark, so an empty new one gets a word.
+  const save = () => onSave(draft.trim() ? draft : initial ? null : 'Bookmark')
   return (
     <form
       className="history-note-form"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave(draft.trim() ? draft : null)
+        save()
       }}
     >
       <textarea
@@ -63,17 +66,17 @@ function NoteEditor({
         maxLength={MAX_NOTE}
         rows={3}
         autoFocus
-        placeholder="What matters on this page? A note makes it a bookmark."
+        placeholder="What matters on this page? Leave it empty to just bookmark the page."
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault()
-            onSave(draft.trim() ? draft : null)
+            save()
           }
         }}
       />
       <div className="history-note-buttons">
-        <button type="submit">Save note</button>
+        <button type="submit">{draft.trim() || initial ? 'Save note' : 'Bookmark'}</button>
         {initial && (
           <button type="button" onClick={() => onSave(null)}>
             Remove note
@@ -197,6 +200,7 @@ export function HistoryView() {
   const [result, setResult] = useState<SearchResult | null>(null)
   const [relating, setRelating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
   const [current, setCurrent] = useState<HistoryPage | null | 'missing'>(null)
   // Bumped to search again after a change in history.
   const [request, setRequest] = useState(0)
@@ -207,6 +211,7 @@ export function HistoryView() {
       api.history.onOpen((openRequest) => {
         setOpen(true)
         setError(null)
+        setSaved(null)
         if (openRequest.query !== undefined) setQuery(openRequest.query)
         if (openRequest.note) {
           api.history
@@ -215,7 +220,8 @@ export function HistoryView() {
             .catch((reason: unknown) => console.error(reason))
         } else {
           setCurrent(null)
-          search.current?.focus()
+          // With a search the user stays in the prompt, where they typed it.
+          if (!openRequest.query) search.current?.focus()
         }
         setRequest((n) => n + 1)
       }),
@@ -285,6 +291,17 @@ export function HistoryView() {
     setCurrent(null)
   }
 
+  // It covers the conversation: make way for what the user asks next.
+  useEffect(
+    () =>
+      onRunStart(api.agent, () => {
+        cancelRelated.current?.()
+        setOpen(false)
+        setCurrent(null)
+      }),
+    [api],
+  )
+
   if (!open) return null
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -297,7 +314,12 @@ export function HistoryView() {
   const saveCurrentNote = (page: HistoryPage, note: string | null) => {
     api.history
       .setNote(page.id, note)
-      .then(() => setCurrent(null))
+      .then(() => {
+        setCurrent(null)
+        setSaved(
+          note === null ? 'Bookmark removed.' : `Bookmarked ${page.title || bare(page.url)}.`,
+        )
+      })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : String(reason)),
       )
@@ -335,6 +357,11 @@ export function HistoryView() {
           ×
         </button>
       </header>
+      {saved && (
+        <p className="history-notice" role="status">
+          {saved}
+        </p>
+      )}
       {current === 'missing' && (
         <p className="history-notice">This page isn’t in history, so it can’t have a note yet.</p>
       )}

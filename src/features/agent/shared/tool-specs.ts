@@ -29,6 +29,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'navigation',
     replayable: true,
     summary: 'Load a web address in the current stack.',
+    ask: 'open wikipedia.org',
     description:
       'Load a web address (http or https URL, or a host like example.com) in the page and wait for it to load.',
     params: [{ name: 'url', type: 'string', description: 'The address to load.', required: true }],
@@ -48,6 +49,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'navigation',
     replayable: true,
     summary: 'Go back one page.',
+    ask: 'go back',
     description: 'Go back one page in history.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -59,6 +61,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'navigation',
     replayable: true,
     summary: 'Go forward one page.',
+    ask: 'go forward',
     description: 'Go forward one page in history.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -70,6 +73,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'navigation',
     replayable: true,
     summary: 'Reload the page.',
+    ask: 'reload this page',
     description: 'Reload the page.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -92,6 +96,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'navigation',
     replayable: true,
     summary: 'Open a new stack, at the home page or at a web address.',
+    ask: 'open wikipedia.org in a new tab',
     description:
       'Open a new stack (the browser\'s tabs; like Ctrl/Cmd+N, "open a new window/tab") at the home page, or at url if given, and make it the current page.',
     params: [
@@ -113,6 +118,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'history',
     replayable: false,
     summary: 'List the open stacks, or the pages of one stack.',
+    ask: 'which tabs are open?',
     description:
       "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page and number of pages; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
     params: [
@@ -130,6 +136,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'stack',
     replayable: true,
     summary: 'Make another open stack the current one.',
+    ask: 'switch to my news tab',
     description:
       'Make an open stack (a browser tab) the current one, by its name from list_stacks or <browser_state>; the page tools then act on its page.',
     params: [{ name: 'stack', type: 'string', description: STACK, required: true }],
@@ -142,6 +149,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'stack',
     replayable: false,
     summary: 'Close a stack with all its pages.',
+    ask: 'close this tab',
     description:
       'Close an open stack (a browser tab) with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current stack makes the most recently used one current.',
     params: [{ name: 'stack', type: 'string', description: STACK, required: true }],
@@ -155,6 +163,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'stack',
     replayable: false,
     summary: 'Rename a stack.',
+    ask: 'rename this tab to recipes',
     description:
       'Rename an open stack. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another stack has it, -2, -3… is added. The user then refers to the stack by the new @name.',
     params: [
@@ -175,6 +184,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'stack',
     replayable: true,
     summary: 'Move a stack to another position in the list.',
+    ask: 'move this tab to the top',
     description:
       "Move an open stack to a position in the user's order of stacks (as list_stacks and the stack switcher show it): 1 is the top; a position past the end puts it last.",
     params: [
@@ -226,14 +236,14 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'history',
     replayable: false,
     summary: 'Search the pages you visited before.',
+    ask: 'find the bread recipe I read last week',
     description:
-      "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
+      "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted, which is how pages are bookmarked here; without a query it lists the bookmarks. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
     params: [
       {
         name: 'query',
         type: 'string',
-        description: 'What to look for, in a few words.',
-        required: true,
+        description: 'What to look for, in a few words; may be left out only with bookmarked.',
       },
       {
         name: 'bookmarked',
@@ -256,6 +266,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'history',
     replayable: false,
     summary: 'Recall visited pages by a request or a picture, shown as a cloud.',
+    ask: 'show me what I read about lions',
     description:
       "Recall pages from the user's browsing history by a request and/or by an image the user attached to their current message (compared with screenshots of the pages, e.g. \"the page with a picture like this\"). Returns up to 20 pages with a relevance score (0–1) and keywords saying what each is about, and the overall keywords. Unless show is false it also opens the Recall page, where the user sees the result as a keyword cloud (view 'words') or a picture cloud (view 'images'). Use it to show the user what they read about a topic, or to find a page by a picture; use search_history for a quick list. Give query, image or both.",
     params: [
@@ -300,6 +311,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'macro',
     replayable: false,
     summary: 'Store a macro that you run by typing /name.',
+    ask: 'go to wikipedia.org and save it as /wiki',
     description:
       "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_stack, switch_stack, move_stack, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @stack or @stack/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
@@ -361,6 +373,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'macro',
     replayable: false,
     summary: 'List your macros with their parameters and steps.',
+    ask: 'what do my macros do?',
     description: 'List the saved macros with their parameters and steps.',
     params: [],
     returns: 'Every macro with its description, parameters and steps.',
@@ -372,6 +385,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'macro',
     replayable: false,
     summary: 'Delete a macro.',
+    ask: 'delete /wiki',
     description: 'Delete a saved macro.',
     params: [{ name: 'name', type: 'string', description: MACRO, required: true }],
     returns: 'The name of the deleted macro.',
@@ -420,6 +434,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'read',
     replayable: false,
     summary: 'Read the text and the interactive elements of the page.',
+    ask: 'summarise this page',
     description:
       'Read the visible text of the page and a numbered list of its interactive elements (role, name, CSS selector). Use the selectors with click and type_text.',
     params: [],
@@ -432,6 +447,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'read',
     replayable: false,
     summary: 'Find text on the page.',
+    ask: 'where does this page mention prices?',
     description:
       'Find text on the page (case-insensitive); returns the number of matches and snippets.',
     params: [{ name: 'text', type: 'string', description: 'The text to find.', required: true }],
@@ -460,6 +476,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'action',
     replayable: true,
     summary: 'Click an element of the page.',
+    ask: 'click the Sign in button',
     description: 'Click an element. The user must approve each click.',
     params: [{ name: 'selector', type: 'string', description: SELECTOR, required: true }],
     returns: "The page's address, title and loading state.",
@@ -476,6 +493,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     kind: 'action',
     replayable: true,
     summary: 'Type into a text field, replacing its content.',
+    ask: 'search this site for shoes',
     description:
       'Replace the content of a text field with `text`, optionally pressing Enter afterwards. The user must approve it. Password and payment card fields are refused.',
     params: [
@@ -536,20 +554,20 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'help',
     kind: 'help',
     replayable: false,
-    summary: 'Show what the browser can do, or how to use one tool or command.',
+    summary: 'Show what the browser can do, or explain one word or command.',
     description:
-      "Show the user the browser's help in the conversation: every tool, /command, skill and macro, or with name the arguments and examples of one. Call it when the user asks what you or the browser can do, or how a tool or command works; not to look something up for yourself. The user sees the text, so don't repeat it.",
+      "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, stack, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
     params: [
       {
         name: 'name',
         type: 'string',
         description:
-          'A tool, command, skill or macro, e.g. search_history or /model; everything if left out.',
+          'One word, /command, macro or tool, e.g. skill, /model or search_history; the overview if left out.',
       },
     ],
     returns: 'The help text, which is also shown in the conversation.',
     examples: [
-      { input: {}, explanation: 'Lists everything.' },
+      { input: {}, explanation: 'Shows what you can type.' },
       {
         input: { name: 'search_history' },
         explanation: 'Shows the arguments and examples of search_history.',

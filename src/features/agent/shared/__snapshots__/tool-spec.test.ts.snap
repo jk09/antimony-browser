@@ -195,7 +195,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "get_page_state",
   },
   {
-    "description": "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
+    "description": "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted, which is how pages are bookmarked here; without a query it lists the bookmarks. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -204,13 +204,11 @@ exports[`toolSpecs > give the model these definitions 1`] = `
           "type": "boolean",
         },
         "query": {
-          "description": "What to look for, in a few words.",
+          "description": "What to look for, in a few words; may be left out only with bookmarked.",
           "type": "string",
         },
       },
-      "required": [
-        "query",
-      ],
+      "required": [],
       "type": "object",
     },
     "name": "search_history",
@@ -502,12 +500,12 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "scroll",
   },
   {
-    "description": "Show the user the browser's help in the conversation: every tool, /command, skill and macro, or with name the arguments and examples of one. Call it when the user asks what you or the browser can do, or how a tool or command works; not to look something up for yourself. The user sees the text, so don't repeat it.",
+    "description": "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, stack, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "A tool, command, skill or macro, e.g. search_history or /model; everything if left out.",
+          "description": "One word, /command, macro or tool, e.g. skill, /model or search_history; the overview if left out.",
           "type": "string",
         },
       },

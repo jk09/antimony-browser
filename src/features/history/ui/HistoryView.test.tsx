@@ -104,6 +104,10 @@ describe('HistoryView', () => {
       expect(api.history.setNote).toHaveBeenCalledWith(1, 'Compare with Postgres'),
     )
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Add note' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bookmark' }))
+    await waitFor(() => expect(api.history.setNote).toHaveBeenLastCalledWith(1, 'Bookmark'))
+
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove note' }))
     await waitFor(() => expect(api.history.setNote).toHaveBeenLastCalledWith(2, null))

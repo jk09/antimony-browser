@@ -88,6 +88,7 @@ This repo uses the spec-driven Claude Code workflow from [jk09/claude-skills](ht
 
 - `.claude/skills/spec` – write a spec in `docs/specs/`, get approval, set it `Active`.
 - `.claude/skills/ship` – run checks, tick acceptance criteria, update docs, commit, open a PR.
+- `.claude/agents/first-time-user` – an agent that plays someone new to Antimony, uses the prompt from the screen alone and reports where it got stuck.
 - `.claude/skills/document-feature` – feature README, ADRs and `docs/features.md`.
 - `.claude/skills/audit-features` – monthly check for sprawl, overdue flags and unrecorded security surface.
 - Hooks (`.claude/settings.json`, Node scripts in `.claude/scripts/`): load the active spec at session start, install dependencies in cloud sessions, and block "done" while feature docs or the active spec lag the code. CI runs the same doc check on pull requests.

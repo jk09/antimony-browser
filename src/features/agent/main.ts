@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
+import { browserLanguage } from '../../app/main/language'
 import { createJsonStore } from '../../app/main/json-store'
 import { getPage } from '../navigation/main'
 import { channels } from './ipc'
@@ -177,6 +178,7 @@ export function register({ ipc, fileMenu }: MainContext): void {
     importer: () => importer,
     links: () => linkSummaries,
     helpTopics: () => helpTopics(),
+    language: browserLanguage,
     settings: () => store.get(),
     onState: (state) => ipc.send(channels.stateChanged, state),
     onDebug: (event, label) => ipc.send(channels.debugLogChanged, { event, label }),

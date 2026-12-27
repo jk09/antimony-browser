@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fakeApi } from '../../../app/renderer/fake-api'
+import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { RecalledPage, RecallResult } from '../ipc'
 import { cloudItems, RecallView } from './RecallView'
 import { sketchToJpeg, type Stroke } from './SketchPad'
@@ -155,6 +155,22 @@ describe('RecallView', () => {
     expect(recall.disabled).toBe(true)
   })
 
+  it('makes way when another page is shown, not when the same one reloads', async () => {
+    const { emit } = await openRecall()
+    const page = { url: '', title: '', loading: true, canGoBack: false, canGoForward: false }
+    act(() => emit.navigation(page))
+    expect(screen.getByRole('search')).toBeTruthy()
+    act(() => emit.navigation({ ...page, url: 'https://example.com/' }))
+    expect(screen.queryByRole('search')).toBeNull()
+  })
+
+  it('makes way when the user asks for something, such as /reload', async () => {
+    const { emit } = await openRecall()
+    expect(screen.getByRole('search')).toBeTruthy()
+    act(() => emit.state({ ...idleState, status: 'running' }))
+    expect(screen.queryByRole('search')).toBeNull()
+  })
+
   it('shows notices, "nothing matches" and errors; Escape closes', async () => {
     const { api } = await openRecall()
     api.history.recall.mockResolvedValue({
@@ -165,7 +181,7 @@ describe('RecallView', () => {
     })
     fireEvent.submit(screen.getByRole('search'))
     expect(await screen.findByText(/showing text matches/)).toBeTruthy()
-    expect(screen.getByText('Nothing in history matches.')).toBeTruthy()
+    expect(screen.getByText(/^Nothing found: no page you visited contains/)).toBeTruthy()
 
     api.history.recall.mockRejectedValue(new Error('recall needs a query or a sketch'))
     fireEvent.submit(screen.getByRole('search'))

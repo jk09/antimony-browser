@@ -86,10 +86,11 @@ export async function generateThemes(
   complete: Complete,
   description: string,
   signal?: AbortSignal,
+  language = 'English',
 ): Promise<CheckedTheme[]> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const answer = await complete({
-      system: THEME_SYSTEM,
+      system: `${THEME_SYSTEM}\nWrite names and rationales in ${language}, whatever language the need is described in.`,
       text: themePrompt(description),
       ...(signal && { signal }),
     })

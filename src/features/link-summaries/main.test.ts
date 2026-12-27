@@ -5,6 +5,7 @@ import type { LinkSummaryPort } from '../agent/main'
 const prefetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 const fromPartition = vi.fn((_partition: string, _options?: object) => ({ fetch: prefetch }))
 vi.mock('electron', () => ({
+  app: { getLocale: () => 'sk' },
   session: {
     fromPartition: (partition: string, options?: object) => fromPartition(partition, options),
   },

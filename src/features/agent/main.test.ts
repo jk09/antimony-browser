@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
 
 const userData = mkdtempSync(join(tmpdir(), 'antimony-agent-'))
-vi.mock('electron', () => ({ app: { getPath: () => userData, on: vi.fn() } }))
+vi.mock('electron', () => ({
+  app: { getPath: () => userData, getLocale: () => 'sk', on: vi.fn() },
+}))
 vi.mock('../navigation/main', () => ({ getPage: () => null }))
 
 // A fake Claude Code CLI (logged in unless FAKE_CLAUDE_LOGGED_IN=0); runs are logged here.
@@ -72,7 +74,12 @@ describe('agent main', () => {
     }))
     call(channels.help, 'model')
     expect(call(channels.state)).toMatchObject({
-      items: [{ kind: 'help', text: '/model <model>\nChoose the model' }],
+      items: [
+        {
+          kind: 'help',
+          text: '/model <model>\nChoose the model\nFixed: does the same thing every time.',
+        },
+      ],
     })
     const names = call(channels.toolNames)
     expect(names).toEqual(expect.arrayContaining(['navigate', 'click', 'help']))

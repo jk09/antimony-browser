@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentState, DebugEvent, ModelId } from '../ipc'
-import { Agent, elideImages, MAX_STEPS, siteOf, type AgentDeps } from './agent'
+import { Agent, elideImages, MAX_STEPS, siteOf, type AgentDeps, systemPrompt } from './agent'
 import {
   CLI_NOT_FOUND,
   CliError,
@@ -117,6 +117,7 @@ function setup(
     stacks: () => options.stacks ?? null,
     importer: () => options.importer ?? null,
     links: () => options.links ?? null,
+    language: () => 'English',
     helpTopics: () => ({
       commands: [{ name: 'model', usage: '<model>', description: 'Choose the model' }],
       skills: [],
@@ -1256,6 +1257,15 @@ describe('Agent.run with the Claude Code CLI', () => {
   })
 })
 
+describe('systemPrompt', () => {
+  it("fixes the answers' language, and explains addresses and names to a newcomer", () => {
+    const text = systemPrompt('English')
+    expect(text).toContain('Always write in English')
+    expect(text).toContain("don't take it for a request to open the page")
+    expect(text).toContain('never mention them')
+  })
+})
+
 describe('help', () => {
   const helpItem = (agent: Agent) => agent.state().items.find((item) => item.kind === 'help')
 
@@ -1269,7 +1279,7 @@ describe('help', () => {
     ])
     agent.showHelp('')
     expect(deps.runCli).not.toHaveBeenCalled()
-    expect(helpItem(agent)).toMatchObject({ text: expect.stringContaining('search_history') })
+    expect(helpItem(agent)).toMatchObject({ text: expect.stringContaining('wikipedia.org') })
 
     await agent.run(input('hello'))
     await agent.run(input('more'))

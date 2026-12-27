@@ -126,19 +126,25 @@ async function openPrompt(app: ElectronApplication, window: Page) {
   return prompt
 }
 
-test('/help lists tools, commands and skills, and explains one, without the model', async () => {
+test('/help shows what to type, lists everything and explains one name, without the model', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
     const prompt = await openPrompt(app, window)
     await prompt.fill('/help')
     await prompt.press('Enter')
-    const help = window.getByRole('region', { name: 'Help' })
-    await expect(help).toContainText('search_history <query> [bookmarked]')
+    const help = window.getByRole('region', { name: 'Help' }).last()
+    await expect(help).toContainText('You can type three things')
+    await expect(help).not.toContainText('go_back')
+    await prompt.fill('/new')
+    await prompt.press('Enter')
+    await prompt.fill('/help all')
+    await prompt.press('Enter')
+    await expect(help).toContainText('search_history [query] [bookmarked]')
     await expect(help).toContainText('/page-access on|off')
     await expect(help).toContainText('/link-summaries')
     // Longer than the panel: it starts at its first line.
-    await expect(help.getByText('Ask for these in your own words')).toBeVisible()
+    await expect(help.getByText('Commands (type them in the prompt)')).toBeVisible()
     expect(
       await window
         .locator('.conversation-items')
@@ -147,8 +153,8 @@ test('/help lists tools, commands and skills, and explains one, without the mode
 
     await prompt.fill('/help click')
     await prompt.press('Enter')
-    await expect(help.last()).toContainText('selector – string, required')
-    await expect(help.last()).toContainText('{"selector":"#search-button"}')
+    await expect(help).toContainText('selector – string, required')
+    await expect(help).toContainText('{"selector":"#search-button"}')
     expect(requests).toHaveLength(0)
   } finally {
     await app.close()

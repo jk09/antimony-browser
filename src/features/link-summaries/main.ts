@@ -1,11 +1,12 @@
 import { session, type Session } from 'electron'
 import type { MainContext } from '../../app/main/features'
+import { browserLanguage } from '../../app/main/language'
 import { complete, provideLinkSummaries } from '../agent/main'
 import type { LinkSummary } from '../agent/ipc'
 import { getPage } from '../navigation/main'
 import { mapLimit, prefetchHtml, type Fetcher } from './main/prefetch'
 import {
-  LINK_SUMMARY_SYSTEM,
+  linkSummarySystem,
   linkSummaryPrompt,
   parseLinkSummaries,
   type SummarySource,
@@ -77,7 +78,7 @@ export function register(_ctx: MainContext): void {
       )
       if (sources.length === 0) throw new Error('None of the linked pages could be read.')
       const answer = await complete({
-        system: LINK_SUMMARY_SYSTEM,
+        system: linkSummarySystem(browserLanguage()),
         text: linkSummaryPrompt(sources),
         signal: AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]),
       })

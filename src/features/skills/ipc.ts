@@ -25,7 +25,7 @@ export interface SkillParam {
 }
 
 /**
- * A `/name` that replays tool calls without the model: a built-in skill or a macro the assistant
+ * A `/name` that replays tool calls: a built-in skill or a macro the assistant
  * saved (save_macro).
  */
 export interface Skill {
@@ -34,6 +34,8 @@ export interface Skill {
   /** In the order they are typed. */
   params: SkillParam[]
   steps: SkillStep[]
+  /** A step asks the model for its result (/link-summaries); macros never do. */
+  ai?: boolean
   /** Shipped with the app (/reload, /stop); can't be changed or deleted. */
   builtin: boolean
 }

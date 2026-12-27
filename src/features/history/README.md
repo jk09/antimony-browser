@@ -3,7 +3,11 @@
 Remembers every page you visit in a local SQLite database, once per canonical URL, with visit times, active dwell time and page metadata, so you can (or the assistant can, with `search_history`) find it again by address, by the words it contained or (with the selected model) by what it was about, in one search; a note on a page makes it a bookmark. Every page gets a small thumbnail; pages you stay on for 30 s or more also get a screenshot and, if you turn summaries on, a model-written summary. Recall (`/recall`, or the assistant's `recall_history`) shows the pages that match a request, a sketch or an attached image as a keyword or picture cloud. The history map (`/history-map`) draws visited pages as groups (same site or shared keywords) joined by followed links and shared keywords.
 
 ## Entry points
+
+- UI: `ui/HistoryView.tsx` – laid over the conversation in the assistant panel (`overlay` slot in `App.tsx`): one search (matching words as you type; Enter also asks the model for related pages and merges them in), Bookmarks filter, results with thumbnail (the site's first letter if there is none), snippet, note editor, delete; the current page's note editor on Ctrl/Cmd+D or `/note` (left empty, it bookmarks the page with the note "Bookmark"); closes when the assistant starts a run, whose answer it would cover
+
 - UI: `ui/HistoryView.tsx` – laid over the conversation in the assistant panel (`overlay` slot in `App.tsx`): one search (matching words as you type; Enter also asks the model for related pages and merges them in), Pages / Stacks switch (Stacks opens the stack history of stacks), Bookmarks filter, results with thumbnail (the site's first letter if there is none), snippet, note editor, delete; the current page's note editor on Ctrl/Cmd+D or `/note`
+
 - UI: `ui/RecallView.tsx` – mounted in the workspace (`App.tsx`) and, while open, takes the page area's place (the page view shrinks to nothing): request field, `ui/SketchPad.tsx`, Words / Pictures switch, the cloud (`shared/cloud-layout.ts`), a keyword's pages; opened by `/recall <request>`, File → Recall from History… (Ctrl/Cmd+Shift+Y) or a `history:recall-shown` result of the assistant
 - UI: `ui/MapView.tsx` – mounted next to Recall in `App.tsx`, takes the page area's place while open: time range (24 h / 7 d / 30 d / all), filter, SVG map with pan and zoom, groups packed side by side in a landscape grid and ordered so links between groups avoid running through other groups (`shared/map-layout.ts`), links between groups routed through the gaps between boxes (`shared/map-routing.ts`), other edges drawn as curves that bend per direction, a hidden outline of groups → pages for keyboards (the focused page's node shows a focus ring); a node opens its page; opened by `/history-map`, which focuses the filter so Escape closes it
 - IPC: `history:suggest|search|screenshot|current|set-note|delete|clear|settings|update-settings|request-open|recall|cancel-recall|request-recall|map|request-map` (UI → main); `history:open`, `history:open-recall`, `history:open-map`, `history:recall-shown`, `history:pages-changed`, `history:settings-changed` (main → UI) – `ipc.ts`
@@ -11,6 +15,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Shared: `shared/canonical-url.ts`, `shared/fts-query.ts`, `shared/page-meta.ts` (the page script)
 
 ## Invariants
+- Recall and the map close when another page is shown or a request or skill starts (`src/shared/make-way.ts`), so they never hide what the user opened or asked for – `ui/RecallView.test.tsx › makes way…`
 - Imported visits create or widen pages by canonical URL, keep existing titles and data, and never repeat a visit already there (same page and time) – `main/db.test.ts › importVisits`
 - One page per canonical URL: no tracking parameters, credentials, default ports or anchors; sorted query; hash routes kept; rel=canonical only for the same path – `shared/canonical-url.test.ts`
 - Single-page app URL changes become visits only after user input and 3 s without change; at most 60 per origin in 5 min – `main/recorder.test.ts`, `e2e/history.spec.ts`
@@ -41,4 +46,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, joined-lookup-u4k9vd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024

@@ -588,6 +588,8 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     bookmarked: boolean,
     onRelated?: (urls: string[]) => void,
   ): Promise<SearchResult> => {
+    // Nothing to relate to (all bookmarks): the same list every time, without the model.
+    if (!query) return { pages: textSearch(query, bookmarked) }
     let related: string[]
     try {
       related = await relatedPages(query, bookmarked)
