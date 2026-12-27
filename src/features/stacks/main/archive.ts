@@ -81,6 +81,10 @@ export class StackArchive {
     }
   }
 
+  get isOpen(): boolean {
+    return this.db.isOpen
+  }
+
   close(): void {
     if (this.db.isOpen) this.db.close()
   }

@@ -116,6 +116,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
   /** Records in the stack history; a failure (a full disk, say) must not stop browsing. */
   const record = (write: () => void) => {
+    // Pages can still report something while the app quits.
+    if (!archive.isOpen) return
     try {
       write()
     } catch (error) {
