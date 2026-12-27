@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { makeWay } from '../../../shared/make-way'
 import { MAP_RANGES, MAX_MAP_TEXT, type MapNode, type MapRange, type MapResult } from '../ipc'
 import { layoutMap, type Box } from '../shared/map-layout'
 import { createRouter, roundedPath, type Point } from '../shared/map-routing'
@@ -153,6 +154,16 @@ export function MapView() {
     }
     return found
   }, [result, layout])
+
+  // It covers the page: make way for what the user opens or asks for next.
+  useEffect(
+    () =>
+      makeWay(api, () => {
+        latest.current++
+        setOpen(false)
+      }),
+    [api],
+  )
 
   if (!open) return null
 

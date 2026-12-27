@@ -37,14 +37,32 @@ import { needsPageAccess, toModelTool } from '../shared/tool-spec'
 import { toolSpecs } from '../shared/tool-specs'
 import type { ContentBlock } from './content'
 
-export const SYSTEM_PROMPT = `You are the assistant built into Antimony, a web browser. The user drives the browser by typing into its prompt; you carry out their requests with the browser tools, right away, and answer briefly.
+/** The same for every request of an installation: `language` is the browser's language. */
+export const systemPrompt = (
+  language: string,
+) => `You are the assistant built into Antimony, a web browser. The user drives the browser by typing into its prompt; you carry out their requests with the browser tools, right away, and answer briefly.
+
+Language
+- Always write in ${language}, the browser's language, also when the request, the page, the history or a macro is in another one. Use another language only for text the user asks you to write in it or translate into it.
 
 Browser
 - Each user message starts with a <browser_state> block: the current page, how many stacks are open, page and history access, and the saved macros.
 - The browser's tabs are called stacks. new_stack opens one (also for "open a new window/tab"), optionally at a URL; navigate loads a page in the current stack. list_stacks lists all open stacks, or one stack's pages, for questions about stacks other than the current page (it needs history access). switch_stack makes a stack current; move_stack changes the order the user sees them in; rename_stack renames one; close_stack closes one and close_page one page with its branch (@stack/ref from list_stacks), only when the user asked to.
-- For pages the user visited before ("that article I read last week", "search my history for …"), use search_history; it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
-- With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn page access on (/page-access on).
-- When the user asks what you or the browser can do, or how a tool or /command works, call help; it shows them the answer.
+- For pages the user visited before ("that article I read last week", "search my history for …"), use search_history (for "show my bookmarks", with bookmarked and no query); it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
+- With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn it on.
+- A web address inside a question is what the question is about: answer it, and don't take it for a request to open the page. If you need the page's content for that, open and read it when page access is on.
+- Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
+
+Explaining the browser
+- Assume the user is new here. In answers say "tab" for a stack (explain "stack" if they ask), and use plain words.
+- The user types one of three things in the prompt: a web address, a /command, or a request in their own words. /commands do the same thing every time, except the few marked AI in the list that typing / shows; what you write can differ from time to time.
+- A skill is something the browser can do that has a /name to type, such as /back or /link-summaries. A macro is a skill the user made by asking you to save steps under a /name.
+- You have no tool to change the theme: for a dark or other look give the exact line to type, e.g. /settings theme dark (it proposes themes to choose from).
+- You have no tool to add a bookmark: give the exact command, /note and a few words on the page.
+- Put a command you suggest typing on a line of its own, alone and without quotes or formatting: the user can click such a line to put it in the prompt. Say so, for example "Click this line, then press Enter:".
+- Your tools' names (go_back, read_page and so on) mean nothing to the user and can't be typed: never mention them. Give the /command or the words to type instead.
+- When the user asks in general what they can do here, call help without a name. When they ask about one word or command, answer in a sentence or two, or call help with that name; don't show the whole overview for it.
+- When a request needs page access and it is off, say so and give the way: click "Page access off" below the prompt to turn it on, then press the ↑ key and Enter to ask again.
 - When the user asks to import the file Edge's "Export browsing data" created, call import_browsing_data with the path they gave, or without a path to let them choose the file in a dialog; they approve it. Never import a file they didn't name.
 
 Acting
@@ -88,6 +106,8 @@ export interface AgentDeps {
   links(): LinkSummaryPort | null
   /** The commands and skills the help lists, once the skills feature provided them. */
   helpTopics(): HelpTopics
+  /** The name of the browser's language, which the assistant answers in. */
+  language(): string
   settings(): { model: ModelId; pageAccess: boolean; historyAccess: boolean }
   onState(state: AgentState): void
   onDebug(event: DebugEvent, label: string): void
@@ -243,13 +263,14 @@ export class Agent {
    */
   private async runCliTurn(run: DebugRun, input: RunInput, signal: AbortSignal, flags: RunFlags) {
     const { model } = this.deps.settings()
+    const system = systemPrompt(this.deps.language())
     const tools = toolsFor(this.deps.settings()).map(toModelTool)
     const content = this.userContent(input)
     this.debug(run, 'request', `Claude Code CLI · ${model}`, {
       model,
       resume: this.cliSession,
       tools: tools.map((tool) => tool.name),
-      system: SYSTEM_PROMPT,
+      system,
       content,
     })
     const started = Date.now()
@@ -258,7 +279,7 @@ export class Agent {
     try {
       outcome = await this.deps.runCli({
         model,
-        system: SYSTEM_PROMPT,
+        system,
         content,
         tools,
         maxTurns: MAX_STEPS,
@@ -341,7 +362,7 @@ export class Agent {
       if (tools.some((tool) => !tool)) throw new ToolError('The skill uses an unknown tool.')
       if (tools.some((tool) => needsPageAccess(tool!)) && !this.deps.settings().pageAccess) {
         throw new ToolError(
-          'This skill acts on the page. Turn page access on first (/page-access on).',
+          'This needs page access. Click “Page access off” below the prompt to turn it on, then try again.',
         )
       }
       const actions = tools.filter((tool) => tool!.kind === 'action')
@@ -375,7 +396,7 @@ export class Agent {
         } catch (error) {
           if (error instanceof Stopped) throw error
           throw new ToolError(
-            `Step ${index + 1} (${describeCall(step.tool, input)}) failed: ${error instanceof Error ? error.message : String(error)}`,
+            `${steps.length > 1 ? `Step ${index + 1} (${describeCall(step.tool, input)}) failed: ` : ''}${error instanceof Error ? error.message : String(error)}`,
           )
         }
       }

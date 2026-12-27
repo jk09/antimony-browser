@@ -1,3 +1,4 @@
+import { closeNames } from '../../../shared/close-names'
 import { claudeModels, findModel, type AgentSettings } from '../../agent/ipc'
 import { themeNeeds } from '../../appearance/ipc'
 import type { Skill } from '../../skills/ipc'
@@ -5,8 +6,8 @@ import { DEFAULT_HOME } from '../../stacks/ipc'
 import { promptCommands } from '../ipc'
 
 export interface CommandResult {
-  /** Shown under the prompt. */
-  message?: { kind: 'error' | 'info'; text: string }
+  /** Shown above the prompt's input; `fixes`: what the user may have meant, run by a click. */
+  message?: { kind: 'error' | 'info'; text: string; fixes?: string[] }
   /** Clear the message and key field (navigation commands). */
   close?: boolean
 }
@@ -107,7 +108,7 @@ export async function runCommand(
           const model = claudeModels.find((m) => m.id === settings?.model)
           return info(
             [
-              `Theme: ${theme ? theme.name : 'system default'} – /settings theme <need>`,
+              `Theme: ${theme ? theme.name : 'system default'} – /settings theme dark, or any words for how it should look`,
               `Model: ${model?.label ?? 'unknown'} – /settings model haiku|sonnet|opus`,
               `Page access: ${settings?.pageAccess ? 'on' : 'off'} – /settings page-access on|off`,
               `History access: ${settings?.historyAccess === false ? 'off' : 'on'} – /settings history-access on|off`,
@@ -187,7 +188,9 @@ export async function runCommand(
         return info('Note removed.')
       }
       await api.history.setNote(page.id, args)
-      return info(`Noted ${page.title || page.url}.`)
+      return info(
+        `Bookmarked ${page.title || page.url} with your note. /history lists it under Bookmarks.`,
+      )
     }
     case 'history-clear':
       if (args !== '' && args !== 'all') return error('Use /history-clear or /history-clear all.')
@@ -216,10 +219,22 @@ export async function runCommand(
   const skill = skills.find((candidate) => candidate.name === name)
   if (!skill) {
     const names = [...promptCommands.map((c) => c.name), ...skills.map((s) => s.name)]
-    const close = names.filter((candidate) => name && candidate.startsWith(name[0]!)).slice(0, 4)
-    return error(
-      `Unknown command /${name}.${close.length ? ` Did you mean ${close.map((c) => `/${c}`).join(', ')}?` : ''}`,
-    )
+    const rest = name && args ? ` ${args}` : ''
+    const typed = name || args.split(/\s+/)[0]!
+    if (!typed) return error('Type a command after the /, or pick one from the list.')
+    const close = closeNames(typed, names)
+    if (close.length === 0) {
+      return error(
+        `There is no command /${typed}. To ask the assistant instead, write it in your own words without the /.`,
+      )
+    }
+    return {
+      message: {
+        kind: 'error',
+        text: `There is no command /${typed}. Did you mean`,
+        fixes: close.map((c) => `/${c}${rest}`),
+      },
+    }
   }
   const result = await api.skills.run(skill.name, skill.builtin ? args : await resolveArgs(args))
   if (!result.ok) return error(result.error ?? `/${skill.name} failed.`)

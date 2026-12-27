@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import type { ConversationItem, Decision } from '../ipc'
 import { useAgentState } from './useAgentState'
 
@@ -15,7 +15,41 @@ function hangingIndent(line: string) {
   return { paddingLeft: `${indent}ch`, textIndent: `-${indent}ch` }
 }
 
-function Item({ item }: { item: ConversationItem }) {
+/** A line that is only a command, such as `/note bread recipe`. */
+const COMMAND_LINE = /^\s*(\/[a-z][\w-]*(?: .*)?)$/i
+
+/** The assistant's words; a line with only a command is a button that puts it in the prompt. */
+function Answer({ text, onCommand }: { text: string; onCommand?: (command: string) => void }) {
+  if (!onCommand) return text
+  return text.split('\n').map((line, index, lines) => {
+    const command = COMMAND_LINE.exec(line)?.[1]?.trimEnd()
+    return (
+      <Fragment key={index}>
+        {command ? (
+          <button
+            type="button"
+            className="turn-command"
+            title="Put this in the prompt"
+            onClick={() => onCommand(command)}
+          >
+            {command}
+          </button>
+        ) : (
+          line
+        )}
+        {index < lines.length - 1 && '\n'}
+      </Fragment>
+    )
+  })
+}
+
+function Item({
+  item,
+  onCommand,
+}: {
+  item: ConversationItem
+  onCommand?: (command: string) => void
+}) {
   switch (item.kind) {
     case 'user':
       return (
@@ -31,7 +65,11 @@ function Item({ item }: { item: ConversationItem }) {
         </li>
       )
     case 'assistant':
-      return <li className="turn assistant">{item.text}</li>
+      return (
+        <li className="turn assistant">
+          <Answer text={item.text} onCommand={onCommand} />
+        </li>
+      )
     case 'tool':
       return (
         <li className={`turn tool ${item.status}`} title={item.detail}>
@@ -105,12 +143,22 @@ const STICK_DISTANCE = 24
  * follows new items unless the user has scrolled up; a new question follows again, and help is shown
  * from its start.
  */
-export function Conversation() {
+export function Conversation({
+  onCommand,
+}: {
+  /** Puts a command the assistant suggested in the prompt; the user runs it. */
+  onCommand?: (command: string) => void
+}) {
   const state = useAgentState()
   const list = useRef<HTMLOListElement>(null)
   const stick = useRef(true)
   const seen = useRef(0)
+  const top = useRef(0)
   const items = state?.items ?? []
+  const toEnd = (element: HTMLElement) => {
+    element.scrollTop = element.scrollHeight
+    top.current = element.scrollTop
+  }
 
   useEffect(() => {
     const element = list.current
@@ -127,7 +175,7 @@ export function Conversation() {
         element.lastElementChild.getBoundingClientRect().top - element.getBoundingClientRect().top
       return
     }
-    if (stick.current) element.scrollTop = element.scrollHeight
+    if (stick.current) toEnd(element)
   }, [state])
 
   // The prompt below grows (suggestions, attachments): keep the newest item in view.
@@ -136,7 +184,7 @@ export function Conversation() {
     const element = list.current
     if (!element) return
     const observer = new ResizeObserver(() => {
-      if (stick.current) element.scrollTop = element.scrollHeight
+      if (stick.current) toEnd(element)
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -153,12 +201,16 @@ export function Conversation() {
         className="conversation-items"
         onScroll={(event) => {
           const element = event.currentTarget
-          stick.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <= STICK_DISTANCE
+          const distance = element.scrollHeight - element.scrollTop - element.clientHeight
+          // Only scrolling up lets go: a list that just got shorter (the prompt below grew) or got
+          // a new item is also away from its end, but the user didn't leave it.
+          if (distance <= STICK_DISTANCE) stick.current = true
+          else if (element.scrollTop < top.current) stick.current = false
+          top.current = element.scrollTop
         }}
       >
         {items.map((item, index) => (
-          <Item key={index} item={item} />
+          <Item key={index} item={item} onCommand={onCommand} />
         ))}
       </ol>
       {state.approval && (

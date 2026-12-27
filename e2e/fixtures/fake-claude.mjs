@@ -2,9 +2,10 @@
 // A stand-in for the Claude Code CLI (CLAUDE_CLI_PATH) in tests: answers `auth status --json`, and
 // in print mode reads one stream-json user message, calls the MCP tools from --mcp-config like the
 // real CLI, and prints stream-json events. "open <url>" calls navigate; anything else is echoed.
-// With FAKE_CLAUDE_MODEL_URL it plays the model loop instead: it POSTs { model, hasApiKey, tools,
-// messages } there for each step, prints the returned { content }, calls the tools it names over
+// With FAKE_CLAUDE_MODEL_URL it plays the model loop instead: it POSTs { model, hasApiKey, system,
+// tools, messages } there for each step, prints the returned { content }, calls the tools it names over
 // MCP and sends their results back, until a step calls no tools.
+// Single requests without tools get the answers below, unless FAKE_CLAUDE_MODEL_ALL is set.
 // Asked for colour themes (appearance), it answers with two fixed candidates. Asked to organise
 // imported browsing history into stacks (import), it puts every group and page in one stack, "bread".
 // Asked to summarise linked pages (/link-summaries), it answers "<n>: Fake summary of <title>.".
@@ -42,6 +43,7 @@ if (!loggedIn) {
 }
 
 let tools = []
+let definitions = []
 let call = async () => {
   throw new Error('no MCP server')
 }
@@ -63,7 +65,8 @@ if (configPath) {
   }
   await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {} })
   await rpc('notifications/initialized', {}, true)
-  tools = (await rpc('tools/list', {})).tools.map((tool) => `mcp__antimony__${tool.name}`)
+  definitions = (await rpc('tools/list', {})).tools
+  tools = definitions.map((tool) => `mcp__antimony__${tool.name}`)
   call = (name, input) => rpc('tools/call', { name, arguments: input })
 }
 print({ type: 'system', subtype: 'init', session_id: sessionId, tools, model: flag('--model') })
@@ -73,7 +76,7 @@ const assistant = (blocks) =>
 const modelUrl = process.env.FAKE_CLAUDE_MODEL_URL
 const url = /\bopen (\S+)/.exec(text)?.[1]
 const prefix = 'mcp__antimony__'
-if (modelUrl && configPath) {
+if (modelUrl && (configPath || process.env.FAKE_CLAUDE_MODEL_ALL)) {
   const messages = [{ role: 'user', content }]
   let answer = ''
   for (;;) {
@@ -83,7 +86,8 @@ if (modelUrl && configPath) {
       body: JSON.stringify({
         model: flag('--model'),
         hasApiKey: 'ANTHROPIC_API_KEY' in process.env,
-        tools: tools.map((name) => ({ name: name.slice(prefix.length) })),
+        system: flag('--system-prompt'),
+        tools: definitions,
         messages,
       }),
     })

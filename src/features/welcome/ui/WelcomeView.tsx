@@ -427,9 +427,10 @@ export function WelcomeView({
             <h3 id="welcome-skills">Skills and macros</h3>
             <ul className="welcome-list">
               <li>
-                Type <code>/</code> to list commands and skills; they run at once, without the
-                model. <code>/reload</code> and <code>/stop</code> are built in; <code>/menu</code>{' '}
-                reaches every menu item.
+                Type <code>/</code> to list commands and skills. Those marked Fixed do the same
+                thing every time; for those marked AI the model writes the result.{' '}
+                <code>/back</code> and <code>/reload</code> are built in; <code>/menu</code> reaches
+                every menu item.
               </li>
               <li>
                 Make your own macros by asking: &ldquo;search wikipedia for lions and store it as

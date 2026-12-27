@@ -84,10 +84,46 @@ describe('suggest', () => {
       '/menu <menu> <item>',
     ])
     expect(suggest('/re', history, commands)).toEqual([
-      { kind: 'command', text: '/reload', label: '/reload', detail: 'Reload the page' },
+      {
+        kind: 'command',
+        text: '/reload',
+        label: '/reload',
+        detail: 'Reload the page',
+        result: 'fixed',
+      },
     ])
     // Commands with arguments leave the cursor after a space.
     expect(suggest('/te', history, commands)[0]!.text).toBe('/team ')
+  })
+
+  it('says which results the model writes: commands, their options and past questions', () => {
+    const settings = {
+      name: 'settings',
+      usage: '',
+      description: '',
+      tree: [
+        {
+          name: 'theme',
+          label: 'Theme',
+          ai: true,
+          children: [
+            { name: 'calm', label: 'Calm' },
+            { name: 'default', label: 'Default', ai: false },
+          ],
+        },
+      ],
+    }
+    const recall = { name: 'recall', usage: '', description: '', ai: true }
+    const results = (input: string) =>
+      suggest(input, history, [recall, settings]).map((s) => s.result)
+    expect(results('/')).toEqual(['ai', 'fixed'])
+    expect(results('/settings theme ')).toEqual(['ai', 'fixed'])
+    expect(results('summarize')).toEqual(['ai'])
+  })
+
+  it('suggests what a mistyped command may have meant', () => {
+    expect(suggest('/relaod', history, commands).map((s) => s.text)).toEqual(['/reload'])
+    expect(suggest('/qqqqqq', history, commands)).toEqual([])
   })
 
   it('suggests options and past arguments after a command name', () => {

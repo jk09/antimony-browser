@@ -709,6 +709,11 @@ textarea {
   resize: none;
 }
 
+/* The examples in the empty prompt are small, so they read as hints. */
+.prompt-input::placeholder {
+  font-size: 12px;
+}
+
 /* A macro's missing arguments, drawn faintly after the typed text (same box as the input). */
 .prompt-input-wrap {
   position: relative;
@@ -855,6 +860,21 @@ textarea {
   color: var(--error);
 }
 
+.prompt-fix,
+.turn-command {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--focus);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.turn-command {
+  font: inherit;
+  text-align: left;
+}
+
 .prompt-message.info {
   color: var(--muted);
 }
@@ -954,6 +974,25 @@ textarea {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* Commands: what they do goes on its own line, so it is never cut off. */
+.prompt-suggestions li.prompt-suggestion-command {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.prompt-suggestion-command .prompt-suggestion-label {
+  flex: 1;
+  max-width: none;
+}
+
+.prompt-suggestion-command .prompt-suggestion-detail {
+  order: 1;
+  width: 100%;
+  margin-left: 0;
+  font-size: 12px;
+  white-space: normal;
+}
+
 .prompt-suggestion-icon {
   width: 16px;
   color: var(--muted);
@@ -1023,6 +1062,16 @@ textarea {
   background: none;
 }
 
+.prompt-suggestions-legend {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* Conversation (agent), filling the assistant panel above the prompt. */
 
 .conversation {
@@ -1075,8 +1124,7 @@ textarea {
 
 .turn.help pre {
   margin: 0;
-  font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-family: inherit;
   white-space: pre-wrap;
 }
 
@@ -2067,12 +2115,18 @@ textarea {
   background: var(--hover);
 }
 
-.skills-tag {
+.result-kind {
+  flex-shrink: 0;
   padding: 0 6px;
   border: 1px solid var(--field-border);
   border-radius: 999px;
   color: var(--muted);
   font-size: 11px;
+}
+
+.result-kind.ai {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .skills-body h3 {

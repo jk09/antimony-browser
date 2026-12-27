@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { builtins, fakeApi, idleState } from '../../../app/renderer/fake-api'
-import type { HistoryEntry } from '../ipc'
+import { promptCommands, type HistoryEntry } from '../ipc'
 import { AssistantPanel } from './AssistantPanel'
 
 afterEach(cleanup)
@@ -293,11 +293,56 @@ describe('Prompt', () => {
     const { api, box } = await openPrompt()
     type(box, '/relaod')
     press(box, 'Enter')
-    expect((await screen.findByRole('alert')).textContent).toMatch(
-      /Unknown command \/relaod.*\/reload/,
-    )
+    expect((await screen.findByRole('alert')).textContent).toMatch(/no command \/relaod.*\/reload/)
     expect(api.skills.run).not.toHaveBeenCalled()
     expect(api.agent.run).not.toHaveBeenCalled()
+  })
+
+  it('answers a tool name typed as a command with the command to use', async () => {
+    const back = { name: 'back', description: '', params: [], steps: [], builtin: true }
+    const { api, box } = await openPrompt({ skills: [...builtins, back] })
+    type(box, '/go_back')
+    press(box, 'Enter')
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'There is no command /go_back. Did you mean /back?',
+    )
+    type(box, '/histroy bread')
+    press(box, 'Enter')
+    fireEvent.click(await screen.findByRole('button', { name: '/history bread' }))
+    await waitFor(() => expect(api.history.requestOpen).toHaveBeenCalledWith({ query: 'bread' }))
+    expect(document.activeElement).toBe(box)
+    expect(box.value).toBe('')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it("explains another browser's page instead of asking the model, but passes on a question", async () => {
+    const { api, box } = await openPrompt()
+    type(box, 'chrome://settings')
+    press(box, 'Enter')
+    expect((await screen.findByRole('status')).textContent).toContain('/settings')
+    expect(api.agent.run).not.toHaveBeenCalled()
+    const text = 'how to open an equivalent of chrome:// special pages'
+    type(box, text)
+    press(box, 'Enter')
+    await waitFor(() => expect(api.agent.run).toHaveBeenCalledWith({ text, attachments: [] }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows examples while empty, and marks commands as fixed or AI with a legend', async () => {
+    const { box } = await openPrompt()
+    expect(box.placeholder).toContain('wikipedia.org')
+    expect(box.placeholder).toContain('/history bread')
+    type(box, '/recal')
+    expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('AI')
+    expect(screen.getByText(/which can vary/)).toBeTruthy()
+    type(box, '/note')
+    expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('Fixed')
+  })
+
+  it('returns to the input after switching page access, so ↑ asks again', async () => {
+    const { box } = await openPrompt()
+    fireEvent.click(screen.getByRole('button', { name: 'Page access off' }))
+    expect(document.activeElement).toBe(box)
   })
 
   it('keeps the text of a command that did not run, so it can be completed or corrected', async () => {
@@ -309,7 +354,7 @@ describe('Prompt', () => {
     expect(box.value).toBe('/open-in')
     type(box, '/relaod')
     press(box, 'Enter')
-    await screen.findByText(/Unknown command/)
+    await screen.findByText(/There is no command/)
     expect(box.value).toBe('/relaod')
   })
 
@@ -401,7 +446,11 @@ describe('Prompt', () => {
     await waitFor(() =>
       expect(api.history.setNote).toHaveBeenCalledWith(7, 'compare with Postgres'),
     )
-    expect(await screen.findByText('Noted Example.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'Bookmarked Example with your note. /history lists it under Bookmarks.',
+      ),
+    ).toBeTruthy()
 
     type(box, '/note clear')
     press(box, 'Enter')
@@ -441,7 +490,7 @@ describe('Prompt', () => {
     expect(box.value).toBe('/dash ')
   })
 
-  it('lists your macros first after a bare /, and says how many more commands match', async () => {
+  it('lists every command after a bare /, your macros first, and says how many more match a name', async () => {
     const extra = Array.from({ length: 10 }, (_, index) => ({
       ...macro,
       name: `zz-${index}`,
@@ -450,7 +499,10 @@ describe('Prompt', () => {
     type(box, '/')
     const options = within(await screen.findByRole('listbox')).getAllByRole('option')
     expect(options[0]!.textContent).toContain('/open-in')
-    expect(screen.getByText(/more – type to narrow/)).toBeTruthy()
+    expect(options.length).toBeGreaterThan(promptCommands.length + extra.length)
+    expect(screen.queryByText(/more – type to narrow/)).toBeNull()
+    type(box, '/zz')
+    expect(screen.getByText('⋯ 2 more – type to narrow')).toBeTruthy()
     type(box, '/open')
     expect(screen.queryByText(/more – type to narrow/)).toBeNull()
   })
@@ -535,8 +587,8 @@ describe('Prompt', () => {
     type(box, '/menu view ')
     const options = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(options.map((option) => option.textContent)).toEqual([
-      '↳View › Zoom InCtrl+Plus',
-      '↳View › LockedDisabled',
+      '↳View › Zoom InCtrl+PlusFixed',
+      '↳View › LockedDisabledFixed',
     ])
     press(box, 'ArrowDown')
     press(box, 'Enter')
@@ -609,7 +661,7 @@ describe('Prompt', () => {
   it('Escape stops a running assistant', async () => {
     const { api, emit, box } = await openPrompt()
     act(() => emit.state({ ...idleState, status: 'running' }))
-    expect(screen.getByRole('status').textContent).toContain('Assistant is acting')
+    expect(screen.getByRole('status').textContent).toContain('Assistant is thinking')
     press(box, 'Escape')
     expect(api.agent.stop).toHaveBeenCalled()
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeTruthy()

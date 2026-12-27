@@ -13,7 +13,7 @@ export const builtinSkills: Skill[] = [
   {
     name: 'import-edge',
     description:
-      'Import the browsing data exported from Edge (a .csv file; no path opens a file dialog) into history, with related pages in stacks',
+      'Import your browsing data from Edge (a .csv file it exported) and group it by topic',
     params: [
       {
         name: 'file',
@@ -22,13 +22,19 @@ export const builtinSkills: Skill[] = [
       },
     ],
     steps: [{ tool: 'import_browsing_data', input: { path: '{{file}}' } }],
+    ai: true,
     builtin: true,
   },
-  builtin(
-    'link-summaries',
-    'summarize_links',
-    "Summarise the pages the links in this page's text lead to, in the conversation (fetched without cookies, asks the selected model)",
-  ),
+  builtin('back', 'go_back', 'Go back one page'),
+  builtin('forward', 'go_forward', 'Go forward one page'),
+  {
+    ...builtin(
+      'link-summaries',
+      'summarize_links',
+      'Summarise the pages this page links to, without opening them',
+    ),
+    ai: true,
+  },
   builtin('reload', 'reload', 'Reload the page'),
   builtin('stop', 'stop', 'Stop loading the page'),
 ]

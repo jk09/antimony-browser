@@ -1,3 +1,5 @@
+import { closeNames } from '../../../shared/close-names'
+import type { ResultKind } from '../../../shared/result-kind'
 import type { VisitedSuggestion } from '../../history/ipc'
 import type { StackPages } from '../../stacks/ipc'
 import type { HistoryEntry } from '../ipc'
@@ -9,6 +11,8 @@ export interface OptionNode {
   label: string
   detail?: string
   children?: OptionNode[]
+  /** Whether the model writes the result; as for the level above if left out. */
+  ai?: boolean
 }
 
 /** A /command or skill the prompt can suggest. */
@@ -23,6 +27,8 @@ export interface SuggestCommand {
   tree?: OptionNode[]
   /** A macro the user saved; listed before the built-in commands. */
   macro?: boolean
+  /** The model writes the result. */
+  ai?: boolean
 }
 
 export interface Suggestion {
@@ -39,9 +45,17 @@ export interface Suggestion {
   current?: boolean
   /** A nested option with no further level: accepting it picks the final value. */
   leaf?: boolean
+  /** Commands and questions: the same result every time, or written by the model. */
+  result?: ResultKind
 }
 
+const resultOf = (ai: boolean | undefined): ResultKind => (ai ? 'ai' : 'fixed')
+
 export const SUGGESTION_LIMIT = 8
+
+/** How many of the commands matching `input` are listed: a bare `/` shows them all. */
+export const commandLimit = (input: string, limit = SUGGESTION_LIMIT) =>
+  input.trim() === '/' ? Infinity : limit
 
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')
 
@@ -61,11 +75,20 @@ function rank<T>(items: T[], key: (item: T) => string[], needle: string): T[] {
     .map(({ item }) => item)
 }
 
-/** Commands and skills matching a bare `/name` being typed, best first; null once arguments start. */
+/**
+ * Commands and skills matching a bare `/name` being typed, best first, or when none does, those it
+ * may be a typo of; null once arguments start.
+ */
 export function commandMatches(input: string, commands: SuggestCommand[]): SuggestCommand[] | null {
   const text = input.trimStart()
   if (!text.startsWith('/') || text.search(/\s/) !== -1) return null
-  return rank(commands, (command) => [command.name], text.slice(1))
+  const typed = text.slice(1)
+  const matches = rank(commands, (command) => [command.name], typed)
+  if (matches.length > 0) return matches
+  return closeNames(
+    typed.toLowerCase(),
+    commands.map((command) => command.name),
+  ).map((name) => commands.find((command) => command.name === name)!)
 }
 
 /** Suggestions for what's typed so far: commands and skills after `/`, else past URLs and queries. */
@@ -82,12 +105,13 @@ export function suggest(
     const space = text.search(/\s/)
     if (space === -1) {
       return commandMatches(text, commands)!
-        .slice(0, limit)
+        .slice(0, commandLimit(text, limit))
         .map((command) => ({
           kind: 'command',
           text: `/${command.name}${command.usage ? ' ' : ''}`,
           label: `/${command.name}${command.usage ? ` ${command.usage}` : ''}`,
           detail: command.description,
+          result: resultOf(command.ai),
         }))
     }
     // After the name: the command's own options, then arguments used with it before.
@@ -114,6 +138,7 @@ export function suggest(
       text: line,
       label: line,
       detail: command.description,
+      result: resultOf(command.ai),
     }))
   }
 
@@ -128,7 +153,7 @@ export function suggest(
       kind: entry.kind === 'url' ? 'url' : 'query',
       text: entry.text,
       label: entry.kind === 'url' ? bare(entry.text) : entry.text,
-      ...(entry.kind === 'url' && { detail: entry.text }),
+      ...(entry.kind === 'url' ? { detail: entry.text } : { result: 'ai' }),
     }))
 }
 
@@ -156,12 +181,14 @@ function suggestNested(
   return rank(level, (node) => [node.name, node.label], partial)
     .map((node): Suggestion => {
       const path = [...trail, node]
+      const ai = path.reduce<boolean | undefined>((above, n) => n.ai ?? above, command.ai)
       return {
         kind: 'value',
         text: `/${name} ${path.map((n) => n.name).join(' ')}${node.children ? ' ' : ''}`,
         label: `${path.map((n) => n.label).join(' › ')}${node.children ? ' ›' : ''}`,
         detail: node.detail ?? (node.children ? 'Menu' : command.description),
         ...(!node.children && { leaf: true }),
+        result: resultOf(ai),
       }
     })
     .filter((suggestion) => suggestion.text !== input.trimEnd())

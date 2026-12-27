@@ -28,6 +28,18 @@ describe('classify', () => {
     expect(classify('/usr/bin', plain)).toEqual({ kind: 'command', name: '', args: 'usr/bin' })
   })
 
+  it('accepts the names of tools as commands, so the error can quote them', () => {
+    expect(classify('/go_back', plain)).toEqual({ kind: 'command', name: 'go_back', args: '' })
+  })
+
+  it("explains other browsers' internal pages, but only when typed alone", () => {
+    expect(classify('chrome://settings', plain)).toMatchObject({ kind: 'special' })
+    const question = 'how to open an equivalent of chrome:// special pages'
+    expect(classify(question, plain)).toEqual({ kind: 'query', text: question })
+    const about = 'is https://example.com/a a good page?'
+    expect(classify(about, plain)).toEqual({ kind: 'query', text: about })
+  })
+
   it('sends ?-prefixed input to the model, even when it looks like a URL', () => {
     expect(classify('? example.com', plain)).toEqual({ kind: 'query', text: 'example.com' })
   })

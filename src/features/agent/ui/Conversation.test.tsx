@@ -22,6 +22,17 @@ describe('Conversation', () => {
     expect(container.textContent).toBe('')
   })
 
+  it('turns a line that is only a command into a button for the prompt', async () => {
+    const { emit } = fakeApi()
+    const commands: string[] = []
+    render(<Conversation onCommand={(command) => commands.push(command)} />)
+    const text = 'Click this line:\n/note bread recipe\nOr see /history later. A path: /etc/hosts'
+    act(() => emit.state({ ...idleState, items: [{ kind: 'assistant', text }] }))
+    expect(screen.getByRole('listitem').textContent).toBe(text)
+    fireEvent.click(screen.getByRole('button'))
+    expect(commands).toEqual(['/note bread recipe'])
+  })
+
   it('shows help as a labelled block that keeps its lines', async () => {
     const { emit } = fakeApi()
     render(<Conversation />)
@@ -115,12 +126,15 @@ describe('Conversation', () => {
 })
 
 describe('ActingFrame', () => {
-  it('frames the page while the assistant is acting', () => {
+  it('frames the page while the assistant uses the browser, not while it only thinks', () => {
     const { emit } = fakeApi()
     render(<ActingFrame>page</ActingFrame>)
     const frame = screen.getByTestId('acting-frame')
     expect(frame.className).not.toContain('acting ')
     act(() => emit.state({ ...idleState, status: 'running' }))
+    expect(frame.classList.contains('acting')).toBe(false)
+    const item = { kind: 'tool' as const, tool: 'reload', summary: '', status: 'ok' as const }
+    act(() => emit.state({ ...idleState, status: 'running', items: [item] }))
     expect(frame.classList.contains('acting')).toBe(true)
   })
 

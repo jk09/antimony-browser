@@ -3,12 +3,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import { AssistantPanel, clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH } from './AssistantPanel'
+import { HANDOFF_MS } from './Prompt'
 
 afterEach(cleanup)
 
 async function renderPanel() {
   const fake = fakeApi()
-  render(<AssistantPanel conversation={<section aria-label="Conversation">Hello</section>} />)
+  render(<AssistantPanel conversation={() => <section aria-label="Conversation">Hello</section>} />)
   await act(async () => {})
   return fake
 }
@@ -41,6 +42,23 @@ describe('AssistantPanel', () => {
         order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     }
+  })
+
+  it('puts a suggested command in the prompt without running it', async () => {
+    const { api, emit } = fakeApi()
+    render(
+      <AssistantPanel
+        conversation={(fill) => <button onClick={() => fill('/note bread')}>Suggested</button>}
+      />,
+    )
+    await act(async () => {})
+    act(() => emit.state({ ...idleState, items: [{ kind: 'user', text: 'hi', attachments: [] }] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Suggested' }))
+    await act(() => new Promise((resolve) => setTimeout(resolve, HANDOFF_MS * 2)))
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Prompt' })
+    expect(box.value).toBe('/note bread')
+    expect(document.activeElement).toBe(box)
+    expect(api.prompt.record).not.toHaveBeenCalled()
   })
 
   it('has no close button: it is only hidden', async () => {

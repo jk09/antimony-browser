@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { makeWay } from '../../../shared/make-way'
 import { MAX_QUERY, type RecalledPage, type RecallResult, type RecallView as View } from '../ipc'
 import { layoutCloud, scaleSize, type CloudItem } from '../shared/cloud-layout'
 import { sketchToJpeg, SketchPad, type Stroke } from './SketchPad'
@@ -198,8 +199,9 @@ export function RecallView() {
       api.history.onOpenRecall((text) => {
         setOpen(true)
         setQuery(text)
-        field.current?.focus()
+        // With a request the user stays in the prompt, where they typed it.
         if (text.trim()) recall(text)
+        else field.current?.focus()
       }),
     [api, recall],
   )
@@ -242,6 +244,17 @@ export function RecallView() {
         })
     }
   }, [api, result])
+
+  // It covers the page: make way for what the user opens or asks for next.
+  useEffect(
+    () =>
+      makeWay(api, () => {
+        latest.current++
+        setBusy(false)
+        setOpen(false)
+      }),
+    [api],
+  )
 
   if (!open) return null
 
@@ -335,7 +348,16 @@ export function RecallView() {
       {result?.notice && <p className="recall-notice">{result.notice}</p>}
       {busy && <p className="recall-notice">Recalling…</p>}
       {result && !busy && result.pages.length === 0 && (
-        <p className="recall-notice">Nothing in history matches.</p>
+        <p className="recall-notice">
+          Nothing found: no page you visited contains these words. Try another word from the page.
+          Pages with a note or a summary are also found by their topic (/history-summaries on).
+        </p>
+      )}
+      {result && result.pages.length > 0 && !selected && (
+        <p className="recall-notice">
+          Found {result.pages.length} {result.pages.length === 1 ? 'page' : 'pages'}. Click a{' '}
+          {view === 'words' ? 'word to see its pages' : 'picture to open its page'}.
+        </p>
       )}
       <div className="recall-body">
         {result && result.pages.length > 0 && (

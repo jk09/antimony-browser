@@ -52,7 +52,7 @@ export function App() {
       </div>
       <AssistantPanel
         notice={<SaveBar />}
-        conversation={<Conversation />}
+        conversation={(fillPrompt) => <Conversation onCommand={fillPrompt} />}
         overlay={<HistoryView />}
       />
     </div>

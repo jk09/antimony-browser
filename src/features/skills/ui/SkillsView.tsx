@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { makeWay } from '../../../shared/make-way'
 import { promptCommands, type CommandInfo } from '../../prompt/ipc'
 import type { Skill, SkillStep } from '../ipc'
 import { paramLabel } from '../../../shared/macro-args'
+import { resultKinds } from '../../../shared/result-kind'
 
 const matches = (filter: string, name: string, description: string) => {
   const wanted = filter.trim().toLowerCase()
@@ -23,6 +25,16 @@ function Step({ step }: { step: SkillStep }) {
   )
 }
 
+/** Whether running it does the same every time or asks the model. */
+function ResultTag({ ai }: { ai: boolean | undefined }) {
+  const kind = ai ? 'ai' : 'fixed'
+  return (
+    <span className={`result-kind ${kind}`} title={resultKinds[kind].meaning}>
+      {resultKinds[kind].label}
+    </span>
+  )
+}
+
 function Script({ steps }: { steps: SkillStep[] }) {
   return (
     <ol className="skills-script" aria-label="Script">
@@ -40,10 +52,10 @@ function Command({ command }: { command: CommandInfo }) {
     <li className="skills-item">
       <div className="skills-name">
         <code>/{command.name}</code>
+        <ResultTag ai={command.ai} />
         {command.usage && <span className="skills-usage">{command.usage}</span>}
       </div>
       <p>{command.description}</p>
-      <p className="skills-note">Built into the browser; no script.</p>
     </li>
   )
 }
@@ -53,9 +65,7 @@ function SkillItem({ skill, onDelete }: { skill: Skill; onDelete?: () => void })
     <li className="skills-item">
       <div className="skills-name">
         <code>/{skill.name}</code>
-        <span className="skills-tag" title="Replays its steps without calling the model">
-          macro
-        </span>
+        <ResultTag ai={skill.ai} />
         {skill.params.length > 0 && (
           <span className="skills-usage">{skill.params.map(paramLabel).join(' ')}</span>
         )}
@@ -111,6 +121,16 @@ export function SkillsView() {
     if (open) field.current?.focus()
   }, [open])
 
+  // It covers the page: make way for what the user opens or asks for next.
+  useEffect(
+    () =>
+      makeWay(api, () => {
+        setOpen(false)
+        setFilter('')
+      }),
+    [api],
+  )
+
   if (!open) return null
 
   const close = () => {
@@ -164,6 +184,10 @@ export function SkillsView() {
           {error}
         </p>
       )}
+      <p className="skills-notice">
+        Type a name in the prompt to run it. Fixed: {resultKinds.fixed.meaning}. AI:{' '}
+        {resultKinds.ai.meaning}.
+      </p>
       {nothing && <p className="skills-notice">Nothing matches.</p>}
       <div className="skills-body">
         {(commands.length > 0 || builtins.length > 0) && (

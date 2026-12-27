@@ -55,7 +55,7 @@ describe('theme generation', () => {
     expect(themes).toHaveLength(1)
     expect(complete).toHaveBeenCalledTimes(2)
     expect(complete.mock.calls[0]![0]).toMatchObject({
-      system: THEME_SYSTEM,
+      system: expect.stringMatching(/^You design colour themes[\s\S]*rationales in English/),
       text: themePrompt('calm'),
     })
 

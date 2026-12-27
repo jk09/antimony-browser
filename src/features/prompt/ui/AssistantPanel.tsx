@@ -38,7 +38,8 @@ export function AssistantPanel({
 }: {
   /** Above the conversation, under the page's title (passwords' offer to save a login). */
   notice?: ReactNode
-  conversation?: ReactNode
+  /** Gets a function that puts text in the prompt, for the user to run. */
+  conversation?: (fillPrompt: (text: string) => void) => ReactNode
   /** Laid over the conversation when it renders anything (history's view). */
   overlay?: ReactNode
 }) {
@@ -156,6 +157,9 @@ export function AssistantPanel({
     setWidth((current) => clampWidth(current + delta))
   }
 
+  const fillPrompt = (text: string) =>
+    setHandoff((last) => ({ id: (last?.id ?? 0) + 1, text, attachments: [], run: false }))
+
   const hasConversation = agent !== null && (agent.items.length > 0 || agent.approval !== null)
   const title = navigation?.title || navigation?.url
 
@@ -187,7 +191,7 @@ export function AssistantPanel({
         </header>
         {notice}
         <div className="assistant-body">
-          {hasConversation && conversation}
+          {hasConversation && conversation?.(fillPrompt)}
           {overlay}
         </div>
         <Prompt focusRequest={focusRequest} handoff={handoff} />
@@ -197,7 +201,7 @@ export function AssistantPanel({
           snapshot={fov.snapshot}
           onFly={() => setShown(true)}
           onSend={(entry) => {
-            setHandoff((last) => ({ id: (last?.id ?? 0) + 1, ...entry }))
+            setHandoff((last) => ({ id: (last?.id ?? 0) + 1, ...entry, run: true }))
             closeFov()
           }}
           onClose={() => {
