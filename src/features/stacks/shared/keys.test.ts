@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleKeyFor, shortcutLabel, stackCommandFor, type KeyInput } from './keys'
+import { cycleKeyFor, isHeldToggle, shortcutLabel, stackCommandFor, type KeyInput } from './keys'
 
 const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -27,12 +27,22 @@ describe('stack shortcuts', () => {
   })
 
   it('ignores other keys, modifiers, key-ups and repeats', () => {
-    expect(stackCommandFor(key('b'), 'linux')).toBeNull()
+    expect(stackCommandFor(key('q'), 'linux')).toBeNull()
     expect(stackCommandFor(key('r', { shift: true }), 'linux')).toBeNull()
     expect(stackCommandFor(key('r', { alt: true }), 'linux')).toBeNull()
     expect(stackCommandFor(key('r', { type: 'keyUp' }), 'linux')).toBeNull()
     expect(stackCommandFor(key('w', { isAutoRepeat: true }), 'linux')).toBeNull()
     expect(stackCommandFor(key('r', { control: false }), 'linux')).toBeNull()
+  })
+
+  it('toggles the panel with Ctrl/Cmd+B, not with Alt, and tells a held key apart', () => {
+    expect(stackCommandFor(key('b'), 'linux')).toBe('toggle-panel')
+    expect(stackCommandFor(key('b', { control: false, meta: true }), 'darwin')).toBe('toggle-panel')
+    expect(stackCommandFor(key('b', { alt: true }), 'win32')).toBeNull()
+    expect(stackCommandFor(key('b', { isAutoRepeat: true }), 'linux')).toBeNull()
+    expect(isHeldToggle(key('b', { isAutoRepeat: true }), 'linux')).toBe(true)
+    expect(isHeldToggle(key('b'), 'linux')).toBe(false)
+    expect(isHeldToggle(key('w', { isAutoRepeat: true }), 'linux')).toBe(false)
   })
 
   it('labels the shortcuts per platform', () => {

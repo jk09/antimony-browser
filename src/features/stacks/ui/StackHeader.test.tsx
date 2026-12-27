@@ -74,23 +74,23 @@ describe('StackHeader', () => {
   })
 
   it('collapses a long stack and opens the full stack from the ellipsis', async () => {
-    const rows = Array.from({ length: 20 }, (_, i) => row(i + 1, Math.min(i, 1)))
-    await renderHeader(state(rows, 20))
+    const rows = Array.from({ length: 60 }, (_, i) => row(i + 1, Math.min(i, 1)))
+    await renderHeader(state(rows, 60))
     const shown = screen.getAllByRole('treeitem')
-    expect(shown.length).toBeLessThanOrEqual(7)
+    expect(shown.length).toBeLessThan(maxRowsFor(window.innerHeight))
     expect(shown[0]!.textContent).toBe('Page 1×')
-    expect(shown.at(-1)!.textContent).toContain('Page 20')
+    expect(shown.at(-1)!.textContent).toContain('Page 60')
     fireEvent.click(screen.getByRole('button', { name: /Show \d+ more pages/ }))
     const overlay = screen.getByRole('dialog', { name: 'Full stack' })
-    expect(within(overlay).getAllByRole('treeitem')).toHaveLength(20)
-    expect(document.activeElement?.textContent).toContain('Page 20')
+    expect(within(overlay).getAllByRole('treeitem')).toHaveLength(60)
+    expect(document.activeElement?.textContent).toContain('Page 60')
     fireEvent.keyDown(overlay, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Full stack' })).toBeNull()
   })
 
-  it('limits the tree to 8 rows and 35 % of the window, at least 4', () => {
-    expect(maxRowsFor(2000)).toBe(8)
-    expect(maxRowsFor(440)).toBe(7)
+  it('limits the tree to the rows that fit the window, at least 4', () => {
+    expect(maxRowsFor(800)).toBe(31)
+    expect(maxRowsFor(440)).toBe(15)
     expect(maxRowsFor(100)).toBe(4)
   })
 
@@ -650,7 +650,7 @@ describe('StackHeader', () => {
     })
 
     it('searches the whole stack, also pages the collapsed tree hides', async () => {
-      const many = Array.from({ length: 12 }, (_, i) =>
+      const many = Array.from({ length: 80 }, (_, i) =>
         named(i + 1, i === 0 ? 0 : 1, `Page ${i + 1}`),
       )
       many[2] = named(3, 1, 'Zebra')

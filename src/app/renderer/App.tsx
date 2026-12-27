@@ -10,19 +10,20 @@ import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
-import { StackHeader } from '../../features/stacks/ui/StackHeader'
+import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 
 /**
- * The chrome UI: page area on the left (the page view is laid over it), then the debugger, then
- * the assistant panel on the right. Features mount their UI here.
+ * The chrome UI: the stacks panel on the left, the page area (the page view is laid over it), then
+ * the debugger, then the assistant panel on the right. Features mount their UI here.
  */
 export function App() {
   const { chrome, electron } = window.antimony.versions
   return (
     <div className="shell">
       <ThemeApplier />
+      <StacksPanel />
       <div className="workspace">
         <ActingFrame>
           <PageArea>
@@ -38,11 +39,7 @@ export function App() {
         <AppearanceView />
         <DebugPanel />
       </div>
-      <AssistantPanel
-        header={<StackHeader />}
-        conversation={<Conversation />}
-        overlay={<HistoryView />}
-      />
+      <AssistantPanel conversation={<Conversation />} overlay={<HistoryView />} />
     </div>
   )
 }

@@ -230,7 +230,7 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
 
     // Ctrl+L pressed in the page still reaches the hidden menu's accelerator.
-    const pressInPage = (keys: { keyCode: string; modifiers?: ['control'] }[]) =>
+    const pressInPage = (keys: { keyCode: string; modifiers?: ('control' | 'alt')[] }[]) =>
       app.evaluate(({ BrowserWindow }, keys) => {
         const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
         const page = (view as Electron.WebContentsView).webContents
@@ -243,9 +243,9 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
     await pressInPage([{ keyCode: 'L', modifiers: ['control'] }])
     await expect(prompt).toBeFocused()
 
-    // Ctrl+B in the page hides the assistant and keeps the page focused; again shows it.
+    // Ctrl+Alt+B in the page hides the assistant and keeps the page focused; again shows it.
     const assistant = window.getByRole('complementary', { name: 'Assistant' })
-    await pressInPage([{ keyCode: 'B', modifiers: ['control'] }])
+    await pressInPage([{ keyCode: 'B', modifiers: ['control', 'alt'] }])
     await expect(assistant).toBeHidden()
     await expect
       .poll(() =>
@@ -255,7 +255,7 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
         }),
       )
       .toBe(true)
-    await pressInPage([{ keyCode: 'B', modifiers: ['control'] }])
+    await pressInPage([{ keyCode: 'B', modifiers: ['control', 'alt'] }])
     await expect(assistant).toBeVisible()
     await expect(prompt).toBeFocused()
 
@@ -307,7 +307,7 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
   }
 })
 
-test('Ctrl+B hides and shows the assistant, and the page view follows each time', async () => {
+test('Ctrl+Alt+B hides and shows the assistant, Ctrl+B the stacks, and the page view follows each time', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -317,32 +317,43 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
 
     const assistant = window.getByRole('complementary', { name: 'Assistant' })
-    /** Presses Ctrl+B in the page view or in the chrome UI, as keyboard input to that view. */
-    const pressB = (target: 'page' | 'chrome', repeat = false) =>
+    const stacks = window.getByRole('complementary', { name: 'Stacks' })
+    /**
+     * Presses Ctrl+Alt+B (without `alt` Ctrl+B) in the page view or in the chrome UI, as keyboard
+     * input to that view.
+     */
+    const pressB = (target: 'page' | 'chrome', repeat = false, alt = true) =>
       app.evaluate(
-        ({ BrowserWindow }, { target, repeat }) => {
+        ({ BrowserWindow }, { target, repeat, alt }) => {
           const window = BrowserWindow.getAllWindows()[0]!
           const [view] = window.contentView.children
           const contents =
             target === 'page' ? (view as Electron.WebContentsView).webContents : window.webContents
           contents.focus()
-          const key = { keyCode: 'B', modifiers: ['control'] as ['control'] }
+          const modifiers: ('control' | 'alt')[] = alt ? ['control', 'alt'] : ['control']
+          const key = { keyCode: 'B', modifiers }
           contents.sendInputEvent({ type: 'keyDown', ...key })
           if (repeat) {
             contents.sendInputEvent({
               type: 'keyDown',
               ...key,
-              modifiers: ['control', 'isautorepeat'],
+              modifiers: [...modifiers, 'isautorepeat'],
             })
           }
           contents.sendInputEvent({ type: 'keyUp', ...key })
         },
-        { target, repeat },
+        { target, repeat, alt },
       )
-    // The page view fills the window's width when hidden, and ends where the panel starts when shown.
-    const fullWidth = async () => {
+    // The page view reaches the window's right edge when the assistant is hidden, and ends where it
+    // starts when shown; likewise on the left with the stacks.
+    const toRightEdge = async () => {
       const page = (await pageBounds(app))!
-      return page.x === 0 && page.width === page.windowWidth
+      return page.x + page.width === page.windowWidth
+    }
+    const besideStacks = async () => {
+      const page = (await pageBounds(app))!
+      const box = await stacks.boundingBox()
+      return box !== null && Math.abs(page.x - Math.round(box.x + box.width)) <= 1
     }
     const besidePanel = async () => {
       const page = (await pageBounds(app))!
@@ -355,7 +366,7 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     }
     const hidden = async () => {
       await expect(assistant).toBeHidden()
-      await expect.poll(fullWidth).toBe(true)
+      await expect.poll(toRightEdge).toBe(true)
     }
     const shown = async () => {
       await expect(assistant).toBeVisible()
@@ -405,6 +416,31 @@ test('Ctrl+B hides and shows the assistant, and the page view follows each time'
     await pressB('page')
     await shown()
     expect((await assistant.boundingBox())!.width).toBe(width)
+
+    // Ctrl+B does the same for the stacks on the left, without moving focus or the assistant.
+    await expect.poll(besideStacks).toBe(true)
+    for (const target of ['page', 'chrome', 'page'] as const) {
+      await pressB(target, target === 'page', false)
+      await expect(stacks).toBeHidden()
+      await expect.poll(async () => (await pageBounds(app))!.x).toBe(0)
+      await expect(assistant).toBeVisible()
+      await expect.poll(besidePanel).toBe(true)
+      await pressB(target, target === 'page', false)
+      await expect(stacks).toBeVisible()
+      await expect.poll(besideStacks).toBe(true)
+    }
+    // Both hidden: the page fills the window.
+    await pressB('page', false, false)
+    await pressB('page')
+    await hidden()
+    await expect.poll(async () => (await pageBounds(app))!.x).toBe(0)
+
+    // In a window too narrow for both panels the page still starts where the stacks end.
+    await pressB('page')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(520, 600))
+    await expect.poll(async () => (await pageBounds(app))!.x).toBe(0)
+    await pressB('page', false, false)
+    await expect.poll(besideStacks).toBe(true)
   } finally {
     await app.close()
   }
@@ -427,10 +463,10 @@ test('a question runs the assistant, which drives the browser and stores the act
     // Page access is off by default: navigation tools only.
     expect(requests[0]!.body.tools.map((tool) => tool.name)).not.toContain('read_page')
 
-    // The page sits left of the assistant panel and keeps its size while the conversation grows.
+    // The page sits between the stacks and the assistant panel and keeps its size while the conversation grows.
     await expect(window.getByRole('status')).toHaveCount(0)
     // The page view follows the acting frame's removal a moment after the status line goes.
-    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 0, y: 0 })
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: 0 })
     const before = (await pageBounds(app))!
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')
@@ -599,15 +635,15 @@ test('the debugger shows requests, responses and tool calls', async () => {
         const [content = 0] = window.getContentSize()
         return { content, page: window.contentView.children[0]?.getBounds().width ?? 0 }
       })
-    // The assistant panel takes the right edge (400 px at start).
+    // The stacks take the left edge (280 px at start), the assistant panel the right one (400 px).
     // Polled: the page view's bounds follow the chrome UI's reported insets, which can arrive a
-    // moment after the conversation finishes (CI once measured 404 instead of 400 here).
+    // moment after the conversation finishes (CI once measured 404 instead of 400 here, before the stacks had a panel).
     await expect
       .poll(async () => {
         const { content, page } = await widths()
         return content - page
       })
-      .toBe(400)
+      .toBe(680)
     const start = await widths()
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()!.getMenuItemById('toggle-debugger')!.click(),

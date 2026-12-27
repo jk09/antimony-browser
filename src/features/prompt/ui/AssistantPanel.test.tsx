@@ -48,7 +48,7 @@ describe('AssistantPanel', () => {
     expect(screen.queryByRole('button', { name: /hide|close/i })).toBeNull()
   })
 
-  it('hides with Ctrl/Cmd+B and shows again with Ctrl/Cmd+L, focusing the prompt', async () => {
+  it('hides with Ctrl/Cmd+Alt+B and shows again with Ctrl/Cmd+L, focusing the prompt', async () => {
     const { emit } = await renderPanel()
     act(() => emit.toggle())
     expect(panel()).toBeNull()
@@ -57,7 +57,7 @@ describe('AssistantPanel', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Prompt' }))
   })
 
-  it('toggles with Ctrl/Cmd+B: hiding focuses the page, showing focuses the prompt', async () => {
+  it('toggles with Ctrl/Cmd+Alt+B: hiding focuses the page, showing focuses the prompt', async () => {
     const { api, emit } = await renderPanel()
     act(() => emit.toggle())
     expect(panel()).toBeNull()
@@ -85,7 +85,7 @@ describe('AssistantPanel', () => {
     expect(panel()).toBeTruthy()
   })
 
-  it('stays shown on Ctrl/Cmd+B while an approval is pending', async () => {
+  it('stays shown on Ctrl/Cmd+Alt+B while an approval is pending', async () => {
     const { api, emit } = await renderPanel()
     act(() =>
       emit.state({ ...idleState, status: 'awaiting-approval', approval: { description: 'Click' } }),

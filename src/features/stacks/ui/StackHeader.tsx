@@ -23,9 +23,9 @@ import { shortcutLabel } from '../shared/keys'
 import { collapse, slug, uniqueName, type CollapsedItem } from '../shared/tree'
 import { matchRanges, queryWords, searchPages, urlPrefixLength } from '../shared/search'
 
-export const MAX_ROWS = 8
-export const MAX_HEIGHT_SHARE = 0.35
-export const ROW_HEIGHT = 22
+/** A tree row's height, and what the panel shows besides them (paddings, switcher row, URL line). */
+export const ROW_HEIGHT = 23
+export const CHROME_HEIGHT = 80
 /** Pages of all stacks the stack list's search shows at most. */
 export const MAX_PAGE_HITS = 50
 /** How long a mouse click on a stack waits for a second click (rename) before switching. */
@@ -33,9 +33,9 @@ export const RENAME_CLICK_MS = 250
 const INDENT_PX = 12
 const MAX_INDENT_DEPTH = 8
 
-/** Lines the tree may use in a window `height` px high: ≤ 8 and ≤ 35 % of it, at least 4. */
+/** Lines of the tree that fit the panel in a window `height` px high, at least 4. */
 export const maxRowsFor = (height: number) =>
-  Math.max(4, Math.min(MAX_ROWS, Math.floor((height * MAX_HEIGHT_SHARE) / ROW_HEIGHT)))
+  Math.max(4, Math.floor((height - CHROME_HEIGHT) / ROW_HEIGHT))
 
 function useLive<T>(load: () => Promise<T>, subscribe: (fn: (value: T) => void) => () => void) {
   const [value, setValue] = useState<T | null>(null)
@@ -328,7 +328,6 @@ function Results({
   selected,
   query,
   activeId,
-  maxHeight,
   onPick,
   onSelect,
 }: {
@@ -338,7 +337,6 @@ function Results({
   selected: number
   query: string
   activeId: number | null
-  maxHeight: number
   onPick: (row: StackRow) => void
   onSelect: (index: number) => void
 }) {
@@ -357,14 +355,7 @@ function Results({
       {hits.length === 0 ? (
         <p className="stack-results-empty">No matching pages</p>
       ) : (
-        <ul
-          ref={list}
-          id={id}
-          role="listbox"
-          aria-label="Matching pages"
-          className="stack-results"
-          style={{ maxHeight }}
-        >
+        <ul ref={list} id={id} role="listbox" aria-label="Matching pages" className="stack-results">
           {hits.map((index, n) => {
             const row = rows[index]!
             return (
@@ -400,11 +391,12 @@ function Results({
 }
 
 /**
- * The assistant panel's header for the current tab: the stack switcher and the navigation tree.
- * Clicking a row goes to that page and leaves the tree as it is; a tree taller than the space
- * the header may take collapses its middle into ellipses that open the full stack.
+ * The stacks panel's content for the current tab: the stack switcher and the navigation tree.
+ * Clicking a row goes to that page and leaves the tree as it is; a tree taller than the panel
+ * collapses its middle into ellipses that open the full stack. `onReveal` shows the panel, before
+ * Ctrl/Cmd+E focuses something in it.
  */
-export function StackHeader() {
+export function StackHeader({ onReveal }: { onReveal?: () => void }) {
   const api = window.antimony
   const stacks = useLive<StacksState>(api.stacks.state, api.stacks.onChanged)
   const agent = useLive<AgentState>(api.agent.state, api.agent.onStateChanged)
@@ -566,8 +558,12 @@ export function StackHeader() {
   // Ctrl/Cmd+E: into the tree on the active page (the search box while searching), or back to the
   // page when already in the panel.
   const focusTree = () => {
-    if (panel.current?.contains(document.activeElement)) void api.prompt.focusPage()
-    else if (searching) search.current?.focus()
+    if (panel.current?.contains(document.activeElement)) {
+      void api.prompt.focusPage()
+      return
+    }
+    onReveal?.()
+    if (searching) search.current?.focus()
     else focusActiveRow()
   }
 
@@ -615,7 +611,9 @@ export function StackHeader() {
         else if (command === 'focus-tree') run.focusTree()
         else if (command === 'cycle-next') run.cycleStep(1)
         else if (command === 'cycle-previous') run.cycleStep(-1)
-        else run.cycleEnd(command === 'cycle-end')
+        else if (command === 'cycle-end' || command === 'cycle-cancel') {
+          run.cycleEnd(command === 'cycle-end')
+        }
       }),
     [api],
   )
@@ -1090,7 +1088,6 @@ export function StackHeader() {
           selected={selectedHit}
           query={query}
           activeId={activeId}
-          maxHeight={maxRowsFor(height) * ROW_HEIGHT * 1.5}
           onPick={(row) => {
             pick(row)
             endSearch()
@@ -1099,7 +1096,7 @@ export function StackHeader() {
         />
       )}
       {rows.length > 0 && !searching && (
-        <div ref={tree}>
+        <div ref={tree} className="stack-tree-wrap">
           <Tree
             label="Navigation stack"
             rows={rows}

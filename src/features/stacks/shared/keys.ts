@@ -18,12 +18,13 @@ const KEYS: Record<string, StackCommand> = {
   t: 'new-page',
   w: 'close-page',
   e: 'focus-tree',
+  b: 'toggle-panel',
 }
 
 /** A key of the Ctrl+Tab stack cycle. */
 export type CycleKey = 'next' | 'previous' | 'release' | 'escape'
 
-/** Ctrl/Cmd+R, +N, +T, +W or +E pressed (not held) → its command, else null. */
+/** Ctrl/Cmd+R, +N, +T, +W, +E or +B pressed (not held) → its command, else null. */
 export function stackCommandFor(input: KeyInput, platform: string): StackCommand | null {
   const command =
     platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
@@ -32,6 +33,11 @@ export function stackCommandFor(input: KeyInput, platform: string): StackCommand
   }
   return KEYS[input.key.toLowerCase()] ?? null
 }
+
+/** A repeat of a held Ctrl/Cmd+B: it must not reach the menu, which would toggle the panel again. */
+export const isHeldToggle = (input: KeyInput, platform: string): boolean =>
+  input.isAutoRepeat &&
+  stackCommandFor({ ...input, isAutoRepeat: false }, platform) === 'toggle-panel'
 
 /** How the shortcut of `command` reads on `platform`: `Ctrl+R`, `Cmd+R`. */
 export function shortcutLabel(command: StackCommand, platform: string): string {

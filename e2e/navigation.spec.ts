@@ -85,7 +85,7 @@ test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () 
       )
       .toBe(true)
 
-    // Ctrl+B hides the panel (it has no close button); Ctrl+L brings it back.
+    // Ctrl+Alt+B hides the panel (it has no close button); Ctrl+L brings it back.
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()!.getMenuItemById('prompt-toggle')!.click(),
     )

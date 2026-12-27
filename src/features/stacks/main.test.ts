@@ -688,6 +688,7 @@ describe('stacks main', () => {
       ['New Page', 'CmdOrCtrl+T'],
       ['Close Page', 'CmdOrCtrl+W'],
       ['Focus Stack', 'CmdOrCtrl+E'],
+      ['Toggle Stacks', 'CmdOrCtrl+B'],
       ['Next Stack', 'Ctrl+Tab'],
       ['Previous Stack', 'Ctrl+Shift+Tab'],
     ])
@@ -696,13 +697,17 @@ describe('stacks main', () => {
     expect(press('t')).toBe(true)
     expect(press('w')).toBe(true)
     expect(press('e')).toBe(true)
-    expect(press('b')).toBe(false)
+    expect(press('b')).toBe(true)
+    // Held: swallowed, or the menu accelerator would toggle on each repeat.
+    expect(press('b', { isAutoRepeat: true })).toBe(true)
+    expect(press('b', { alt: true })).toBe(false)
     expect(send.mock.calls.filter(([channel]) => channel === channels.command)).toEqual([
       [channels.command, 'reload'],
       [channels.command, 'new'],
       [channels.command, 'new-page'],
       [channels.command, 'close-page'],
       [channels.command, 'focus-tree'],
+      [channels.command, 'toggle-panel'],
     ])
   })
 

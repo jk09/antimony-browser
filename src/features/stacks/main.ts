@@ -18,7 +18,7 @@ import {
   type StackPages,
   type StacksState,
 } from './ipc'
-import { cycleKeyFor, stackCommandFor } from './shared/keys'
+import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
 import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './shared/stored'
 import {
@@ -608,10 +608,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
 
   // Ctrl/Cmd+R, +N, +T, +W and +E go to the UI, which runs them like its buttons (and knows whether the
-  // assistant runs). They're caught before the page or the menu sees them, like Ctrl/Cmd+B:
+  // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
+  // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
   const command = (name: StackCommand) => {
-    window.webContents.focus()
+    if (name !== 'toggle-panel') window.webContents.focus()
     ipc.send(channels.command, name)
   }
   fileMenu.push(
@@ -644,6 +645,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       label: 'Focus Stack',
       accelerator: 'CmdOrCtrl+E',
       click: () => command('focus-tree'),
+    },
+    {
+      id: 'stacks-toggle',
+      label: 'Toggle Stacks',
+      accelerator: 'CmdOrCtrl+B',
+      click: () => command('toggle-panel'),
     },
     // From the menu there's no Ctrl to release: one step, then switch. The keys are only shown
     // here; before-input-event handles them (registered, they would also run this click).
@@ -694,6 +701,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         event.preventDefault()
         return finishCycle('cycle-cancel')
       }
+      if (isHeldToggle(input, process.platform)) return event.preventDefault()
       const name = stackCommandFor(input, process.platform)
       if (name === null) return
       event.preventDefault()
