@@ -1290,20 +1290,18 @@ textarea {
   min-width: 0;
 }
 
-/* The page's address over the page: a button that turns into a text box with a Copy button. Both
-   have the same height, and a long address never widens the page area (contain), so the page keeps
+/* The page's address over the page: a button that turns into a text box, and a copy icon. The
+   bar's height never changes, and a long address never widens the page area (contain), so the page keeps
    its size. */
 .address-bar {
   contain: inline-size;
   display: flex;
   flex: 0 0 26px;
   align-items: center;
-  gap: 6px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   height: 26px;
-  padding: 0 4px 0 10px;
   border: 0;
   border-bottom: 1px solid var(--card-border);
   background: var(--panel-bg);
@@ -1350,7 +1348,21 @@ textarea {
   display: none;
 }
 
+.address-form,
 .address-display {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+}
+
+.address-display {
+  border: 0;
+  background: transparent;
   color: var(--muted);
   text-align: left;
   cursor: text;
@@ -1394,23 +1406,28 @@ textarea {
 }
 
 .address-copy {
-  flex-shrink: 0;
-  min-width: 52px;
-  height: 20px;
-  padding: 0 8px;
-  border: 1px solid var(--field-border);
-  border-radius: 4px;
-  background: var(--field-bg);
-  font-size: 11px;
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
 }
 
 .address-copy:not(:disabled):hover {
-  background: var(--hover);
+  color: var(--text);
 }
 
+.address-copy.copied:not(:disabled) {
+  color: var(--ok);
+}
+
+/* Inside the bar: the page view covers anything past its edge. */
 .address-copy:focus-visible {
-  outline-offset: 0;
+  outline-offset: -2px;
 }
 
 .address-copy:disabled {

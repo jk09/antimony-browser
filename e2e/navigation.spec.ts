@@ -113,19 +113,27 @@ test('the address bar over the page shows, copies and changes the address', asyn
         const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
         return view!.getBounds()
       })
-    const bar = (await display.boundingBox())!
+    const bar = (await window.locator('.address-bar').boundingBox())!
     expect(bar.y).toBe(0)
     await expect.poll(async () => (await bounds()).y).toBe(bar.height)
     const before = await bounds()
+
+    // The copy icon is there without opening the text box, and one click copies.
+    const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+    await app.evaluate(({ clipboard }) => clipboard.clear())
+    await window.getByRole('button', { name: 'Copy address' }).click()
+    await expect(window.getByRole('button', { name: 'Address copied' })).toBeVisible()
+    expect(await readClipboard()).toBe(`${origin}/hello`)
+    await expect(display).toBeVisible()
 
     await display.click()
     const box = window.getByRole('textbox', { name: 'Page address' })
     await expect(box).toBeFocused()
     await expect(box).toHaveValue(`${origin}/hello`)
     await app.evaluate(({ clipboard }) => clipboard.clear())
-    await window.getByRole('button', { name: 'Copy' }).click()
-    await expect(window.getByRole('button', { name: 'Copied' })).toBeVisible()
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(`${origin}/hello`)
+    await window.getByRole('button', { name: 'Copy address' }).click()
+    await expect(window.getByRole('button', { name: 'Address copied' })).toBeVisible()
+    expect(await readClipboard()).toBe(`${origin}/hello`)
     expect(await bounds()).toEqual(before)
 
     // Leaving by clicking the page isn't tested here: Playwright emulates focus, so nothing blurs.
