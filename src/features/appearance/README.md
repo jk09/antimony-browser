@@ -10,7 +10,7 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 
 ## Invariants
 - Contrast follows WCAG 2.2: text tokens ≥ 4.5:1 on every background, button text ≥ 4.5:1 on the accent, focus ring, field borders and cloud colours ≥ 3:1; failing colours are repaired (lightness only) or the theme dropped – `shared/contrast.test.ts`, `shared/theme.test.ts`
-- The built-in light and dark palettes (`src/app/renderer/styles.css`) pass the same rules unrepaired, with field borders ≥ 3:1 also on the window ground – `src/app/renderer/styles.test.ts`
+- The built-in light and dark palettes (`src/app/renderer/styles.css`) pass the same rules unrepaired, with field borders ≥ 3:1 and the focus colour, also used as link text, ≥ 4.5:1 on every ground including code – `src/app/renderer/styles.test.ts`
 - Model output is data: only `#rrggbb` values for known tokens are accepted, never CSS text; `set` and the stored file are checked again in main – `shared/theme.test.ts › parseTheme`, `main.test.ts › rejects malformed…`, `› ignores a stored theme…`
 - Only the description and the token names go to the model – `main/generate.test.ts`, `main.test.ts › generates themes…`
 - While the model works the picker shows a progress bar, the elapsed seconds and Cancel; Cancel aborts the model request in main and drops a late answer – `ui/ThemePicker.test.tsx › shows progress while the model works…`, `main.test.ts › Cancel stops…`

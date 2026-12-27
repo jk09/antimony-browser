@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 17:00 +00:00 |
-| **Last updated** | 2026-12-27 17:00 +00:00 |
+| **Last updated** | 2026-12-27 17:30 +00:00 |
 | **Affected features** | appearance, agent, history, prompt, stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [fitting-palette-t7q3mw](./fitting-palette-t7q3mw.md) (contrast rules), ADR 0016 |
@@ -51,6 +51,7 @@
 ## 11. Acceptance Criteria
 
 - [x] Both built-in palettes pass `checkTheme` unrepaired, and field borders reach 3:1 on all four grounds
+- [x] Field borders also reach 3:1 on the code ground (key caps), and the focus colour 4.5:1 on every ground
 - [x] Attachment names are readable in the bubble in light and dark
 - [x] The history map's controls are styled, with the chosen range filled
 - [x] The dots hold still with reduced motion
@@ -67,3 +68,4 @@
 ## 14. Changes during implementation
 
 - Written and implemented in one go from the request; review happens on the pull request.
+- Follow-up after the first pull request (#111) was merged: a recheck found key-cap borders at 2.6:1 on the code ground in dark, and the focus colour at 4.496:1 as text on the light window ground. Dark `--field-border` and light `--focus` (with `--cloud-1`, which equals it) moved again, lightness only, and the test covers both.
