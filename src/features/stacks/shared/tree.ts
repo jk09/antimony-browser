@@ -225,41 +225,6 @@ export function pathTo(stack: Stack, id: number | null): number[] {
   return path
 }
 
-export type CollapsedItem =
-  | { kind: 'row'; index: number }
-  /** Hidden rows `from`..`to` (inclusive). */
-  | { kind: 'more'; from: number; to: number }
-
-/**
- * Which rows to show when only `maxRows` lines fit (ellipsis lines included, at least 4): the
- * root, an ellipsis, then the last rows; if that would hide the active row, the rows up to it
- * and a second ellipsis for the rest.
- */
-export function collapse(count: number, active: number, maxRows: number): CollapsedItem[] {
-  const all = (from: number, to: number): CollapsedItem[] =>
-    Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => ({ kind: 'row', index: from + i }))
-  const max = Math.max(4, maxRows)
-  if (count <= max) return all(0, count - 1)
-  const tailStart = count - (max - 2)
-  if (active <= 0 || active >= tailStart) {
-    return [
-      ...all(0, 0),
-      { kind: 'more', from: 1, to: tailStart - 1 },
-      ...all(tailStart, count - 1),
-    ]
-  }
-  const start = active - (max - 3) + 1
-  if (start <= 1) {
-    return [...all(0, max - 2), { kind: 'more', from: max - 1, to: count - 1 }]
-  }
-  return [
-    ...all(0, 0),
-    { kind: 'more', from: 1, to: start - 1 },
-    ...all(start, active),
-    { kind: 'more', from: active + 1, to: count - 1 },
-  ]
-}
-
 /** The stack as text for the model: one line per page, indented by depth, the current one marked. */
 export function outline(stack: Stack, limit = OUTLINE_LIMIT): string {
   const all = rows(stack)

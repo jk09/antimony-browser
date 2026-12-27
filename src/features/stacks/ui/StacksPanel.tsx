@@ -1,27 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { StackHeader } from './StackHeader'
+import { ResizeEdge } from './ResizeEdge'
+import { StackColumns } from './StackColumns'
 
-export const MIN_WIDTH = 200
-export const MAX_WIDTH = 600
-export const DEFAULT_WIDTH = 280
-const KEY_STEP = 16
-
-/** The panel width for a requested one: within the limits, rounded to whole pixels. */
-export function clampWidth(requested: number): number {
-  return Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, requested)))
-}
+export const PANEL_WIDTH = { min: 320, max: 900 }
+export const DEFAULT_WIDTH = 400
 
 /**
- * The stacks panel, docked on the left edge of the window: the stack switcher and the current
- * stack's tree. Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the tree. It stays
+ * The stacks panel, docked on the left edge of the window: all stacks, and beside them the
+ * current stack's pages. Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the pages. It stays
  * mounted while hidden, so the stack shortcuts keep working.
  */
 export function StacksPanel() {
@@ -53,28 +40,6 @@ export function StacksPanel() {
     [api, show],
   )
 
-  const startResize = (event: PointerEvent<HTMLDivElement>) => {
-    const handle = event.currentTarget
-    const left = panel.current?.getBoundingClientRect().left ?? 0
-    handle.setPointerCapture(event.pointerId)
-    const move = (moveEvent: globalThis.PointerEvent) =>
-      setWidth(clampWidth(moveEvent.clientX - left))
-    const up = () => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-    }
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-  }
-
-  // The handle is on the right edge: → widens the panel, ← narrows it.
-  const resizeByKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const delta = { ArrowRight: KEY_STEP, ArrowLeft: -KEY_STEP }[event.key]
-    if (delta === undefined) return
-    event.preventDefault()
-    setWidth((current) => clampWidth(current + delta))
-  }
-
   return (
     <aside
       ref={panel}
@@ -84,18 +49,12 @@ export function StacksPanel() {
       style={{ flexBasis: width }}
     >
       {/* Rendered at once, so the tree can take focus right after. */}
-      <StackHeader onReveal={() => flushSync(() => show(true))} />
-      <div
-        className="stacks-resize"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize stacks"
-        aria-valuemin={MIN_WIDTH}
-        aria-valuemax={MAX_WIDTH}
-        aria-valuenow={width}
-        tabIndex={0}
-        onPointerDown={startResize}
-        onKeyDown={resizeByKey}
+      <StackColumns onReveal={() => flushSync(() => show(true))} />
+      <ResizeEdge
+        label="Resize stacks panel"
+        width={width}
+        limits={PANEL_WIDTH}
+        onResize={setWidth}
       />
     </aside>
   )

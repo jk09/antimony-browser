@@ -11,7 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { StackRow, StacksState } from '../ipc'
-import { maxRowsFor, RENAME_CLICK_MS, StackHeader } from './StackHeader'
+import { DEFAULT_COLUMN_WIDTH, RENAME_CLICK_MS, StackColumns } from './StackColumns'
 
 afterEach(cleanup)
 
@@ -34,7 +34,7 @@ const state = (rows: StackRow[], activeId: number): StacksState => ({
 
 async function renderHeader(stacks: StacksState) {
   const fake = fakeApi({ stacks })
-  render(<StackHeader />)
+  render(<StackColumns />)
   await act(async () => {})
   return fake
 }
@@ -44,17 +44,12 @@ const items = () =>
     .getAllByRole('treeitem')
     .map((item) => `${item.getAttribute('aria-level')}:${item.textContent!.replace(/×$/, '')}`)
 
-describe('StackHeader', () => {
+describe('StackColumns', () => {
   it('shows the stack as a tree with only the active page highlighted', async () => {
     // A → B → C, then C′ from B (C′ active).
     await renderHeader(state([row(1, 0), row(2, 1), row(3, 2, false), row(4, 2)], 4))
-    expect(screen.getByRole('button', { name: /@page-1/ })).toBeTruthy()
-    expect(items()).toEqual([
-      '1:Page 1',
-      '2:└Page 2',
-      '3:├Page 3',
-      '3:└Page 4https://site.example/4',
-    ])
+    expect(screen.getByRole('button', { name: /^@page-1/ })).toBeTruthy()
+    expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3', '3:Page 4https://site.example/4'])
     const current = screen.getAllByRole('treeitem').filter((item) => item.ariaCurrent === 'page')
     expect(current.map((item) => item.getAttribute('aria-level'))).toEqual(['3'])
   })
@@ -73,46 +68,54 @@ describe('StackHeader', () => {
     expect(api.stacks.goToNode).toHaveBeenLastCalledWith(2)
   })
 
-  it('collapses a long stack and opens the full stack from the ellipsis', async () => {
-    const rows = Array.from({ length: 60 }, (_, i) => row(i + 1, Math.min(i, 1)))
-    await renderHeader(state(rows, 60))
-    const shown = screen.getAllByRole('treeitem')
-    expect(shown.length).toBeLessThan(maxRowsFor(window.innerHeight))
-    expect(shown[0]!.textContent).toBe('Page 1×')
-    expect(shown.at(-1)!.textContent).toContain('Page 60')
-    fireEvent.click(screen.getByRole('button', { name: /Show \d+ more pages/ }))
-    const overlay = screen.getByRole('dialog', { name: 'Full stack' })
-    expect(within(overlay).getAllByRole('treeitem')).toHaveLength(60)
-    expect(document.activeElement?.textContent).toContain('Page 60')
-    fireEvent.keyDown(overlay, { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'Full stack' })).toBeNull()
+  it('lists every page of a long stack', async () => {
+    const rows = Array.from({ length: 400 }, (_, i) => row(i + 1, i))
+    await renderHeader(state(rows, 400))
+    expect(screen.getAllByRole('treeitem')).toHaveLength(400)
   })
 
-  it('limits the tree to the rows that fit the window, at least 4', () => {
-    expect(maxRowsFor(800)).toBe(31)
-    expect(maxRowsFor(440)).toBe(15)
-    expect(maxRowsFor(100)).toBe(4)
+  it('joins the pages with guide lines: straight on for a run of links, aside for a branch', async () => {
+    // A → B → C, then D from A.
+    await renderHeader(state([row(1, 0), row(2, 1, false), row(3, 2), row(4, 1)], 4))
+    const drawn = screen
+      .getAllByRole('treeitem')
+      .map((item) =>
+        Array.from(item.querySelectorAll<HTMLElement>('.stack-guide, .stack-dot')).map(
+          (line) => `${line.className.replace(/stack-(guide )?/, '')}@${line.style.left}`,
+        ),
+      )
+    expect(drawn).toEqual([
+      ['down@6px', 'dot@6px'],
+      ['guide@6px', 'branch@6px', 'down@18px', 'dot@18px'],
+      ['guide@6px', 'up@18px', 'dot@18px'],
+      ['up@6px', 'dot@6px'],
+    ])
+  })
+
+  it('resizes the stack list with the arrow keys on its edge', async () => {
+    await renderHeader(state([row(1, 0)], 1))
+    const edge = screen.getByRole('separator', { name: 'Resize stack list' })
+    fireEvent.keyDown(edge, { key: 'ArrowRight' })
+    expect(screen.getByRole('region', { name: 'All stacks' }).style.width).toBe(
+      `${DEFAULT_COLUMN_WIDTH + 16}px`,
+    )
   })
 
   it('lists, switches, creates and closes stacks; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
-    fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
-    fireEvent.click(within(list).getByRole('button', { name: /^@docsDocs/ }))
+    const list = screen.getByRole('region', { name: 'All stacks' })
+    fireEvent.click(within(list).getByRole('button', { name: /^@docs/ }))
     expect(api.stacks.switch).toHaveBeenCalledWith('s2')
 
-    fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Close @docs' }))
     expect(api.stacks.close).toHaveBeenCalledWith('s2')
-    fireEvent.click(screen.getByRole('button', { name: '+ New stack' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New stack' }))
     expect(api.stacks.create).toHaveBeenCalled()
 
     act(() => emit.state({ ...idleState, status: 'running' }))
-    fireEvent.click(screen.getByRole('button', { name: /@page-1/ }))
-    expect(screen.getByText('Stop the assistant first to switch stacks')).toBeTruthy()
-    expect((screen.getByRole('button', { name: /^@docsDocs/ }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
+    const docs = screen.getByRole('button', { name: /^@docs/ }) as HTMLButtonElement
+    expect(docs.disabled).toBe(true)
+    expect(docs.title).toBe('Stop the assistant first to switch stacks')
   })
 
   it('reloads and opens a new stack from the buttons and the shortcuts, with hints', async () => {
@@ -204,11 +207,8 @@ describe('StackHeader', () => {
       recent: ['s1', 's2', 's3'],
     }
     const { api, emit } = await renderHeader(three)
-    const switcher = screen.getByRole('button', { name: /@page-1/ })
-    expect(switcher.title).toBe('All stacks (3): click to switch or search (Ctrl+Tab)')
-    expect(switcher.textContent).toBe('@page-13 stacks▾')
     const highlighted = () =>
-      within(screen.getByRole('dialog', { name: 'Stacks' }))
+      within(screen.getByRole('region', { name: 'All stacks' }))
         .getAllByRole('listitem')
         .filter((item) => item.getAttribute('aria-selected') === 'true')
         .map((item) => item.textContent)
@@ -219,7 +219,6 @@ describe('StackHeader', () => {
     expect(highlighted()).toEqual([expect.stringContaining('@docs')])
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).toHaveBeenLastCalledWith('s2')
-    expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
 
     // Tab, Tab wraps to the current one; Shift+Tab goes back to the oldest.
     act(() => emit.stackCommand('cycle-next'))
@@ -238,7 +237,6 @@ describe('StackHeader', () => {
     act(() => emit.stackCommand('cycle-cancel'))
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
 
     // Not while the assistant runs.
     act(() => emit.state({ ...idleState, status: 'running' }))
@@ -247,7 +245,7 @@ describe('StackHeader', () => {
     expect(api.stacks.switch).toHaveBeenCalledTimes(2)
   })
 
-  it('opens the stack list with its search focused; finds stacks and pages of any stack', async () => {
+  it('searches the stack list; finds stacks and pages of any stack', async () => {
     const three: StacksState = {
       ...state([row(1, 0)], 1),
       stacks: [
@@ -291,23 +289,23 @@ describe('StackHeader', () => {
         },
       ],
     })
-    render(<StackHeader />)
+    render(<StackColumns />)
     await act(async () => {})
-    const switcher = screen.getByRole('button', { name: /@page-1/ })
-    fireEvent.click(switcher)
+    const box = screen.getByRole('combobox', {
+      name: 'Search stacks and pages',
+    }) as HTMLInputElement
+    act(() => box.focus())
     await act(async () => {})
-    const box = screen.getByRole('combobox', { name: 'Search stacks and pages' })
-    expect(document.activeElement).toBe(box)
     expect(fake.api.stacks.pages).toHaveBeenCalled()
 
     fireEvent.change(box, { target: { value: 'tempest' } })
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
+    const list = screen.getByRole('region', { name: 'All stacks' })
     const options = () =>
       within(list)
         .getAllByRole('listitem')
         .map((item) => `${item.getAttribute('aria-selected')}:${item.textContent}`)
     expect(options()).toEqual([
-      'true:@newsTempest news · 1 page✎×',
+      'true:@news1 page · Tempest news✎×',
       'false:Tempest manual@docs · https://site.example/manual',
       'false:Tempest news@news · https://site.example/tn',
     ])
@@ -320,28 +318,31 @@ describe('StackHeader', () => {
     )
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(fake.api.stacks.openPage).toHaveBeenCalledWith('s2', 2)
-    expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
 
-    // Enter on a stack switches; reopening clears the query.
-    fireEvent.click(switcher)
-    await act(async () => {})
-    const again = screen.getByRole('combobox', { name: 'Search stacks and pages' })
-    expect((again as HTMLInputElement).value).toBe('')
-    fireEvent.change(again, { target: { value: 'doc' } })
-    fireEvent.keyDown(again, { key: 'Enter' })
+    expect(box.value).toBe('')
+
+    // Enter on a stack switches and clears the search; with nothing typed it does nothing.
+    fireEvent.change(box, { target: { value: 'doc' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
     expect(fake.api.stacks.switch).toHaveBeenCalledWith('s2')
+    expect(box.value).toBe('')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(fake.api.stacks.switch).toHaveBeenCalledTimes(1)
 
-    // Escape clears the query first, then closes and returns to the switcher.
-    fireEvent.click(switcher)
-    await act(async () => {})
-    const third = screen.getByRole('combobox', { name: 'Search stacks and pages' })
-    fireEvent.change(third, { target: { value: 'zzz' } })
+    // Escape clears the search first, then returns to the page.
+    fireEvent.change(box, { target: { value: 'zzz' } })
     expect(screen.getByText('No matching stacks or pages')).toBeTruthy()
-    fireEvent.keyDown(third, { key: 'Escape' })
-    expect((third as HTMLInputElement).value).toBe('')
-    fireEvent.keyDown(third, { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
-    expect(document.activeElement).toBe(switcher)
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box.value).toBe('')
+    expect(fake.api.prompt.focusPage).not.toHaveBeenCalled()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(fake.api.prompt.focusPage).toHaveBeenCalledOnce()
+
+    // ↓ goes to the current stack in the list, ↑ and ↓ walk it.
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toContain('@page-1')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toContain('@docs')
   })
 
   it('shows sound indicators that mute or unmute a stack without switching', async () => {
@@ -354,20 +355,16 @@ describe('StackHeader', () => {
       ],
       recent: ['s1', 's2', 's3'],
     })
-    // The current stack's indicator sits next to its name.
-    fireEvent.click(screen.getByRole('button', { name: 'Mute @page-1' }))
+    const list = screen.getByRole('region', { name: 'All stacks' })
+    fireEvent.click(within(list).getByRole('button', { name: 'Mute @page-1' }))
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', true)
-
-    fireEvent.click(screen.getByRole('button', { name: /^@page-1/ }))
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
-    expect(within(list).getByRole('button', { name: 'Mute @page-1' })).toBeTruthy()
     expect(within(list).queryByRole('button', { name: /mute @news/i })).toBeNull()
     const unmute = within(list).getByRole('button', { name: 'Unmute @docs' })
     expect(unmute.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(unmute)
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s2', false)
     expect(api.stacks.switch).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog', { name: 'Stacks' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'All stacks' })).toBeTruthy()
   })
 
   it('lists stacks in their order but cycles them most recent first', async () => {
@@ -381,13 +378,11 @@ describe('StackHeader', () => {
       recent: ['s1', 's2', 's3'],
     }
     const { api, emit } = await renderHeader(ordered)
-    fireEvent.click(screen.getByRole('button', { name: /^@page-1/ }))
     await act(async () => {})
-    const names = within(screen.getByRole('dialog', { name: 'Stacks' }))
+    const names = within(screen.getByRole('region', { name: 'All stacks' }))
       .getAllByRole('listitem')
-      .map((item) => item.textContent!.split(' ')[0])
-    expect(names).toEqual(['@newsNews', '@page-1Page', '@docsDocs'])
-    fireEvent.click(screen.getByTitle(/^All stacks/))
+      .map((item) => item.querySelector('.stack-list-name')!.textContent)
+    expect(names).toEqual(['@news', '@page-1', '@docs'])
     // One Ctrl+Tab goes to the previously used stack, not the next one in the list.
     act(() => emit.stackCommand('cycle-next'))
     act(() => emit.stackCommand('cycle-end'))
@@ -405,10 +400,9 @@ describe('StackHeader', () => {
       recent: ['s1', 's2', 's3'],
     }
     const { api } = await renderHeader(ordered)
-    fireEvent.click(screen.getByTitle(/^All stacks/))
     await act(async () => {})
     const rows = () =>
-      within(screen.getByRole('dialog', { name: 'Stacks' })).getAllByRole('listitem')
+      within(screen.getByRole('region', { name: 'All stacks' })).getAllByRole('listitem')
     // Each row is 20 px high: the upper half drops above it, the lower half below.
     rows().forEach((item, n) => {
       item.getBoundingClientRect = () =>
@@ -460,9 +454,8 @@ describe('StackHeader', () => {
 
   it('renames a stack by double-click or F2, previewing the name it will get', async () => {
     const { api } = await renderHeader(state([row(1, 0)], 1))
-    fireEvent.click(screen.getByTitle(/^All stacks/))
     await act(async () => {})
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
+    const list = screen.getByRole('region', { name: 'All stacks' })
     const docs = within(list).getByRole('button', { name: /^@docs/ })
     expect(docs.title).toContain('Double-click or F2 to rename')
 
@@ -492,14 +485,13 @@ describe('StackHeader', () => {
     fireEvent.keyDown(within(list).getByRole('button', { name: /^@docs/ }), { key: 'F2' })
     fireEvent.keyDown(within(list).getByRole('textbox', { name: /New name/ }), { key: 'Escape' })
     expect(api.stacks.rename).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('dialog', { name: 'Stacks' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'All stacks' })).toBeTruthy()
   })
 
   it('renames from the pencil button, without switching; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
-    fireEvent.click(screen.getByTitle(/^All stacks/))
     await act(async () => {})
-    const list = screen.getByRole('dialog', { name: 'Stacks' })
+    const list = screen.getByRole('region', { name: 'All stacks' })
     fireEvent.click(within(list).getByRole('button', { name: 'Rename @docs' }))
     const field = within(list).getByRole('textbox', { name: 'New name for @docs' })
     // The pencil gives way to the field while renaming.
@@ -518,10 +510,9 @@ describe('StackHeader', () => {
     vi.useFakeTimers()
     try {
       const { api } = await renderHeader(state([row(1, 0)], 1))
-      fireEvent.click(screen.getByTitle(/^All stacks/))
       await act(async () => {})
       const docs = () =>
-        within(screen.getByRole('dialog', { name: 'Stacks' })).getByRole('button', {
+        within(screen.getByRole('region', { name: 'All stacks' })).getByRole('button', {
           name: /^@docs/,
         })
       fireEvent.click(docs(), { detail: 1 })
@@ -546,14 +537,14 @@ describe('StackHeader', () => {
       recent: ['s1'],
     })
     act(() => emit.stackCommand('cycle-next'))
-    expect(screen.queryByRole('dialog', { name: 'Stacks' })).toBeNull()
     act(() => emit.stackCommand('cycle-end'))
     expect(api.stacks.switch).not.toHaveBeenCalled()
   })
 
-  it('shows "New tab" without a stack', async () => {
+  it('shows empty columns without a stack', async () => {
     await renderHeader({ current: null, stacks: [], recent: [] })
-    expect(screen.getByRole('button', { name: /New tab/ })).toBeTruthy()
+    expect(screen.getByText('No pages yet')).toBeTruthy()
+    expect(screen.queryByRole('listitem')).toBeNull()
     expect(screen.queryByRole('tree')).toBeNull()
   })
 
@@ -595,7 +586,7 @@ describe('StackHeader', () => {
         'Hotel dealshttps://site.example/2',
         'Hockeyhttps://site.example/4',
       ])
-      expect(screen.getByRole('status').textContent).toBe('3 matching pages')
+      expect(screen.getByText('3 matching pages')).toBeTruthy()
       fireEvent.change(box(), { target: { value: 'deals example/2' } })
       expect(results()).toEqual(['Hotel dealshttps://site.example/2'])
       expect(
@@ -649,13 +640,12 @@ describe('StackHeader', () => {
       expect(results()).toHaveLength(3)
     })
 
-    it('searches the whole stack, also pages the collapsed tree hides', async () => {
+    it('searches the whole stack', async () => {
       const many = Array.from({ length: 80 }, (_, i) =>
         named(i + 1, i === 0 ? 0 : 1, `Page ${i + 1}`),
       )
       many[2] = named(3, 1, 'Zebra')
       await renderHeader(state(many, 1))
-      expect(screen.queryByText('Zebra')).toBeNull()
       screen.getByText('Page 1').closest('li')!.focus()
       type('z')
       expect(results()).toEqual(['Zebrahttps://site.example/3'])

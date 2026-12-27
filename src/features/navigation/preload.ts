@@ -9,6 +9,7 @@ export const navigationBridge: NavigationApi = {
   reload: () => ipcRenderer.invoke(channels.reload),
   stop: () => ipcRenderer.invoke(channels.stop),
   setInsets: (insets) => ipcRenderer.invoke(channels.setInsets, insets),
+  state: () => ipcRenderer.invoke(channels.state),
   onStateChanged: (listener) => {
     const wrapped = (_: unknown, state: NavigationState) => listener(state)
     ipcRenderer.on(channels.stateChanged, wrapped)

@@ -571,6 +571,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   ipc.handle(channels.forward, () => pageControls.forward())
   ipc.handle(channels.reload, () => pageControls.reload())
   ipc.handle(channels.stop, () => pageControls.stop())
+  ipc.handle(channels.state, state)
   ipc.handle(channels.setInsets, (value) => {
     insets = parseInsets(value)
     layout()

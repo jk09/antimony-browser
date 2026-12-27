@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
-import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, StacksPanel } from './StacksPanel'
+import { clampWidth } from './ResizeEdge'
+import { DEFAULT_WIDTH, PANEL_WIDTH, StacksPanel } from './StacksPanel'
 
 afterEach(cleanup)
 
@@ -64,11 +65,11 @@ describe('StacksPanel', () => {
 
   it('resizes with the arrow keys on its edge, within the limits', async () => {
     await renderPanel()
-    const edge = screen.getByRole('separator', { name: 'Resize stacks' })
+    const edge = screen.getByRole('separator', { name: 'Resize stacks panel' })
     fireEvent.keyDown(edge, { key: 'ArrowRight' })
     expect(panel()!.style.flexBasis).toBe(`${DEFAULT_WIDTH + 16}px`)
     for (let i = 0; i < 40; i++) fireEvent.keyDown(edge, { key: 'ArrowLeft' })
-    expect(edge.getAttribute('aria-valuenow')).toBe(String(MIN_WIDTH))
-    expect(clampWidth(5000)).toBe(MAX_WIDTH)
+    expect(edge.getAttribute('aria-valuenow')).toBe(String(PANEL_WIDTH.min))
+    expect(clampWidth(5000, PANEL_WIDTH)).toBe(PANEL_WIDTH.max)
   })
 })

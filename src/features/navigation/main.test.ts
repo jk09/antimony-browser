@@ -438,6 +438,7 @@ describe('navigation main', () => {
       canGoBack: true,
       canGoForward: false,
     })
+    expect(call(channels.state)).toMatchObject({ url: 'https://example.com/', title: 'Example' })
     call(channels.back)
     call(channels.reload)
     expect(page.webContents.navigationHistory.goBack).toHaveBeenCalled()

@@ -164,6 +164,13 @@ export function fakeApi(
       forward: vi.fn(async () => {}),
       reload: vi.fn(async () => {}),
       stop: vi.fn(async () => {}),
+      state: vi.fn(async (): Promise<NavigationState> => ({
+        url: '',
+        title: '',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+      })),
       setInsets: vi.fn(async () => {}),
       onStateChanged: navigation.subscribe,
       toUrl,
