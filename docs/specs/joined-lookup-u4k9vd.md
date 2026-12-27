@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | History search finds pages by words and by meaning in one search; every visited page has a thumbnail |
 | **Spec ID** | joined-lookup-u4k9vd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:30 +00:00 |
-| **Last updated** | 2026-12-27 18:50 +00:00 |
+| **Last updated** | 2026-12-27 18:32 +00:00 |
 | **Affected features** | history, agent |
 | **Target release** | 0.1.0 |
-| **Related links** | specs ember-ledger-h3x8vq, patient-archive-h6q2wn; ADRs 0023, 0024 (supersede parts of 0006, 0012) |
+| **Related links** | PR #118; specs ember-ledger-h3x8vq, patient-archive-h6q2wn; ADRs 0023, 0024 (supersede parts of 0006, 0012) |
 
 ## 2. Summary
 
