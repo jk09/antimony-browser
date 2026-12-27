@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import {
-  MAX_NOTE,
-  SNIPPET_END,
-  SNIPPET_START,
-  type HistoryPage,
-  type SearchMode,
-  type SearchResult,
-} from '../ipc'
+import { MAX_NOTE, SNIPPET_END, SNIPPET_START, type HistoryPage, type SearchResult } from '../ipc'
 
 const SEARCH_DELAY_MS = 200
 
@@ -19,6 +12,9 @@ export function formatDwell(ms: number): string {
   const hours = Math.floor(minutes / 60)
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`
 }
+
+/** The site's first letter, for a page without a picture. */
+const siteLetter = (url: string) => bare(url).charAt(0).toUpperCase()
 
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '')
 
@@ -93,7 +89,8 @@ function NoteEditor({
 
 function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => void }) {
   const api = window.antimony
-  const [thumbnail, setThumbnail] = useState<string | null>(null)
+  // undefined while loading; null when there is no picture.
+  const [thumbnail, setThumbnail] = useState<string | null | undefined>()
   const [editing, setEditing] = useState(false)
 
   useEffect(() => {
@@ -104,7 +101,10 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
       .then((url) => {
         if (!stale) setThumbnail(url)
       })
-      .catch((reason: unknown) => console.error(reason))
+      .catch((reason: unknown) => {
+        console.error(reason)
+        if (!stale) setThumbnail(null)
+      })
     return () => {
       stale = true
     }
@@ -125,6 +125,9 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
     <li className="history-row">
       <div className="history-thumb" aria-hidden="true">
         {thumbnail && <img src={thumbnail} alt="" />}
+        {(!page.hasScreenshot || thumbnail === null) && (
+          <span className="history-letter">{siteLetter(page.url)}</span>
+        )}
       </div>
       <div className="history-main">
         <button
@@ -181,7 +184,8 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
 }
 
 /**
- * Browsing history over the assistant panel's conversation: full-text or by-meaning search,
+ * Browsing history over the assistant panel's conversation: one search (words as you type, Enter
+ * adds pages related by meaning),
  * bookmarks (pages with a note), and the note editor for the current page (Ctrl/Cmd+D, /note).
  * Opened by /history and closed with × or Escape.
  */
@@ -189,13 +193,12 @@ export function HistoryView() {
   const api = window.antimony
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [mode, setMode] = useState<SearchMode>('text')
   const [bookmarked, setBookmarked] = useState(false)
   const [result, setResult] = useState<SearchResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [relating, setRelating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [current, setCurrent] = useState<HistoryPage | null | 'missing'>(null)
-  // Bumped to search again: Enter in Meaning mode, a change in history.
+  // Bumped to search again after a change in history.
   const [request, setRequest] = useState(0)
   const search = useRef<HTMLInputElement>(null)
 
@@ -204,10 +207,7 @@ export function HistoryView() {
       api.history.onOpen((openRequest) => {
         setOpen(true)
         setError(null)
-        if (openRequest.query !== undefined) {
-          setQuery(openRequest.query)
-          setMode('text')
-        }
+        if (openRequest.query !== undefined) setQuery(openRequest.query)
         if (openRequest.note) {
           api.history
             .current()
@@ -224,11 +224,11 @@ export function HistoryView() {
   useEffect(() => api.history.onChanged(() => setRequest((n) => n + 1)), [api])
 
   const run = useCallback(
-    (searchMode: SearchMode) => {
+    (related: boolean) => {
       let stale = false
-      setBusy(true)
+      if (related) setRelating(true)
       api.history
-        .search({ query, mode: searchMode, bookmarked })
+        .search({ query, related, bookmarked })
         .then((found) => {
           if (stale) return
           setResult(found)
@@ -238,38 +238,49 @@ export function HistoryView() {
           if (!stale) setError(reason instanceof Error ? reason.message : String(reason))
         })
         .finally(() => {
-          if (!stale) setBusy(false)
+          if (related && !stale) setRelating(false)
         })
       return () => {
         stale = true
+        if (related) setRelating(false)
       }
     },
     [api, query, bookmarked],
   )
 
-  // Text search follows typing; search by meaning asks the model, so it waits for Enter.
+  // Matching words follows typing. It never asks the model.
+  const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     if (!open) return
-    if (mode === 'semantic' && query.trim()) return
     let cancel = () => {}
-    const timer = setTimeout(() => {
-      cancel = run('text')
+    typing.current = setTimeout(() => {
+      cancel = run(false)
     }, SEARCH_DELAY_MS)
     return () => {
-      clearTimeout(timer)
+      clearTimeout(typing.current)
       cancel()
     }
-  }, [open, mode, query, bookmarked, request, run])
+  }, [open, request, run])
 
-  const cancelSemantic = useRef<(() => void) | null>(null)
-  const runSemantic = () => {
+  // Enter also asks the model for related pages; another query or filter makes its answer stale.
+  const cancelRelated = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelRelated.current?.(), [run])
+  const submit = () => {
+    clearTimeout(typing.current)
+    cancelRelated.current?.()
+    cancelRelated.current = null
+    // The word matches show at once, the merged list when the model has answered.
+    const cancelWords = run(false)
     if (!query.trim()) return
-    cancelSemantic.current?.()
-    cancelSemantic.current = run('semantic')
+    const cancelAnswer = run(true)
+    cancelRelated.current = () => {
+      cancelWords()
+      cancelAnswer()
+    }
   }
 
   const close = () => {
-    cancelSemantic.current?.()
+    cancelRelated.current?.()
     setOpen(false)
     setCurrent(null)
   }
@@ -327,41 +338,25 @@ export function HistoryView() {
         role="search"
         onSubmit={(event) => {
           event.preventDefault()
-          if (mode === 'semantic') runSemantic()
-          else setRequest((n) => n + 1)
+          submit()
         }}
       >
         <input
           ref={search}
           type="search"
           aria-label="Search history"
-          placeholder={mode === 'semantic' ? 'Describe the page, then Enter' : 'Search history'}
+          placeholder="Search history"
+          title="Enter also finds related pages with the selected model (titles, addresses, summaries and notes of pages in history are sent to it)"
           value={query}
           maxLength={500}
           onChange={(event) => setQuery(event.target.value)}
         />
         <div className="history-filters">
-          <div role="radiogroup" aria-label="Search by">
-            {(['text', 'semantic'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                title={
-                  value === 'semantic'
-                    ? 'The selected model ranks pages by meaning (their titles, addresses, summaries and notes are sent to it)'
-                    : 'Words in the page, its title, summary or note'
-                }
-                onClick={() => {
-                  setMode(value)
-                  if (value === 'semantic' && mode !== 'semantic') runSemantic()
-                }}
-              >
-                {value === 'text' ? 'Text' : 'Meaning'}
-              </button>
-            ))}
-          </div>
+          <span className="history-hint">
+            {relating
+              ? 'Looking for related pages…'
+              : query.trim() && 'Enter also finds related pages'}
+          </span>
           <label>
             <input
               type="checkbox"
@@ -378,8 +373,7 @@ export function HistoryView() {
         </p>
       )}
       {result?.notice && <p className="history-notice">{result.notice}</p>}
-      {busy && <p className="history-notice">Searching…</p>}
-      {result && !busy && result.pages.length === 0 && (
+      {result && !relating && result.pages.length === 0 && (
         <p className="history-notice">
           {bookmarked ? 'No noted pages match.' : 'No pages in history match.'}
         </p>

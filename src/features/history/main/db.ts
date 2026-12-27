@@ -11,7 +11,8 @@ export type Transition =
   'typed' | 'link' | 'back_forward' | 'assistant' | 'reload' | 'in_page' | 'import'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
-const SCHEMA_VERSION = 1
+const DAY_MS = 24 * 60 * 60 * 1000
+const SCHEMA_VERSION = 2
 
 // Columns of pages_fts, in order, with their bm25 weights.
 const ftsColumns = [
@@ -109,8 +110,19 @@ CREATE TRIGGER pages_fts_update AFTER UPDATE OF ${ftsNames} ON pages BEGIN
 END;
 `
 
+// Version 2: a small picture of every visited page, however short the visit (the CHECK on
+// pages.screenshot keeps that column for long visits).
+const thumbnailSchema = `
+CREATE TABLE thumbnails (
+  page_id INTEGER PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,
+  taken_at INTEGER NOT NULL,
+  jpeg BLOB NOT NULL
+);
+`
+
 const pageColumns = `p.id, p.url, p.title, p.description, p.last_visit_at, p.visit_count,
-  p.dwell_ms, p.note, p.summary, p.screenshot IS NOT NULL AS has_screenshot`
+  p.dwell_ms, p.note, p.summary, (p.screenshot IS NOT NULL
+    OR EXISTS (SELECT 1 FROM thumbnails t WHERE t.page_id = p.id)) AS has_screenshot`
 
 type Row = Record<string, unknown>
 
@@ -179,7 +191,13 @@ export class HistoryDb {
     if (version < 1) {
       this.transaction(() => {
         this.db.exec(schema)
-        this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+        this.db.exec('PRAGMA user_version = 1')
+      })
+    }
+    if (version < 2) {
+      this.transaction(() => {
+        this.db.exec(thumbnailSchema)
+        this.db.exec('PRAGMA user_version = 2')
       })
     }
   }
@@ -374,6 +392,7 @@ export class HistoryDb {
         text === null ? null : hashText(text),
         pageId,
       )
+    if (meta.sensitive) this.db.prepare('DELETE FROM thumbnails WHERE page_id = ?').run(pageId)
   }
 
   /**
@@ -466,6 +485,35 @@ export class HistoryDb {
     const row = this.db.prepare('SELECT screenshot FROM pages WHERE id = ?').get(pageId) as
       Row | undefined
     return (row?.['screenshot'] as Uint8Array | null | undefined) ?? null
+  }
+
+  /** True when the page has no thumbnail, or one older than a day. */
+  needsThumbnail(pageId: number, now: number): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT p.sensitive, t.taken_at FROM pages p LEFT JOIN thumbnails t ON t.page_id = p.id
+         WHERE p.id = ?`,
+      )
+      .get(pageId) as Row | undefined
+    if (!row || Number(row['sensitive']) === 1) return false
+    const at = row['taken_at'] as number | null
+    return at === null || now - Number(at) > DAY_MS
+  }
+
+  setThumbnail(pageId: number, jpeg: Uint8Array, at: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO thumbnails (page_id, taken_at, jpeg)
+         SELECT id, ?, ? FROM pages WHERE id = ? AND sensitive = 0
+         ON CONFLICT(page_id) DO UPDATE SET taken_at = excluded.taken_at, jpeg = excluded.jpeg`,
+      )
+      .run(at, jpeg, pageId)
+  }
+
+  thumbnail(pageId: number): Uint8Array | null {
+    const row = this.db.prepare('SELECT jpeg FROM thumbnails WHERE page_id = ?').get(pageId) as
+      Row | undefined
+    return (row?.['jpeg'] as Uint8Array | undefined) ?? null
   }
 
   summarySource(pageId: number): SummarySource | null {
@@ -686,7 +734,7 @@ export class HistoryDb {
 
   /**
    * Removes history. Without `all`, noted pages (bookmarks) keep their URL, title and note but
-   * lose their visits, times, text, screenshot and summary.
+   * lose their visits, times, text, screenshot, thumbnail and summary.
    */
   clear(all: boolean): void {
     this.transaction(() => {
@@ -696,6 +744,7 @@ export class HistoryDb {
       }
       this.db.exec('DELETE FROM pages WHERE note IS NULL')
       this.db.exec('DELETE FROM visits')
+      this.db.exec('DELETE FROM thumbnails')
       this.db.exec(`UPDATE pages SET visit_count = 0, typed_count = 0, dwell_ms = 0,
         max_dwell_ms = 0, text = NULL, text_hash = NULL, screenshot = NULL, screenshot_at = NULL,
         summary = NULL, visual_description = NULL, summary_model = NULL, summary_text_hash = NULL,

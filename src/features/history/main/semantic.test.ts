@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Candidate } from './db'
-import { parseRanking, rankingPrompt, SEMANTIC_LIMIT } from './semantic'
+import { mergeResults, parseRanking, rankingPrompt, SEMANTIC_LIMIT } from './semantic'
 
 const candidate = (id: number, overrides: Partial<Candidate> = {}): Candidate => ({
   id,
@@ -51,6 +51,17 @@ describe('semantic search', () => {
     const known = new Set([1])
     expect(parseRanking('No idea', known)).toBeNull()
     expect(parseRanking('[1, oops]', known)).toBeNull()
+  })
+
+  it('merges word matches and related pages into one list, pages in both first', () => {
+    const word = (id: number) => ({ id, snippet: 'x' })
+    const merged = mergeResults([word(1), word(2), word(3)], [{ id: 9 }, { id: 3 }, { id: 8 }] as {
+      id: number
+      snippet?: string
+    }[])
+    expect(merged.map((page) => page.id)).toEqual([3, 1, 9, 2, 8])
+    expect(merged[0]!).toEqual(word(3))
+    expect(mergeResults([word(2), word(1)], []).map((page) => page.id)).toEqual([2, 1])
   })
 
   it('caps the number of results', () => {
