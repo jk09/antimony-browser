@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The browser's own UI follows the six written rules of the Antimony design system it broke |
 | **Spec ID** | even-focus-n4r7wd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 17:35 +00:00 |
-| **Last updated** | 2026-12-27 17:45 +00:00 |
+| **Last updated** | 2026-12-27 17:39 +00:00 |
 | **Affected features** | agent, appearance, history, prompt, skills, stacks, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [Antimony design system](https://claude.ai/artifact/Af1jzRLYeD9gx9Tott3spR), [the check that found the gaps](https://claude.ai/artifact/Rj6AF3tKSd1vdJ7b2k4tuf), [legible-hairline-v6k2rn](./legible-hairline-v6k2rn.md), ADR 0016 |
