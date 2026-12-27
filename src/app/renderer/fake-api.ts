@@ -33,7 +33,13 @@ import type {
 } from '../../features/passwords/ipc'
 import { toUrl } from '../../features/navigation/shared/to-url'
 import type { Skill } from '../../features/skills/ipc'
-import type { StackCommand, StackPages, StacksState } from '../../features/stacks/ipc'
+import type {
+  RecordedPage,
+  RecordedStack,
+  StackCommand,
+  StackPages,
+  StacksState,
+} from '../../features/stacks/ipc'
 import type { AntimonyApi } from '../../shared/api'
 
 type Listener<T> = (value: T) => void
@@ -106,6 +112,7 @@ export function fakeApi(
   const recallShown = channel<RecallShown>()
   const mapOpen = channel<void>()
   const stacks = channel<StacksState>()
+  const stackHistory = channel<string>()
   const stackCommand = channel<StackCommand>()
   const welcomeOpen = channel<void>()
   const passwordsOpen = channel<PasswordsOpen>()
@@ -253,6 +260,16 @@ export function fakeApi(
         home = url
       }),
       setMuted: vi.fn(async (_stackId: string, _muted: boolean) => {}),
+      history: vi.fn(async (_query: string): Promise<RecordedStack[]> => []),
+      historyPages: vi.fn(async (_stackId: string): Promise<RecordedPage[]> => []),
+      historyPicture: vi.fn(
+        async (_stackId: string, _pageId: number): Promise<string | null> => null,
+      ),
+      restore: vi.fn(async (_stackId: string) => {}),
+      restorePage: vi.fn(async (_stackId: string, _pageId: number) => {}),
+      deleteRecord: vi.fn(async (_stackId: string) => {}),
+      requestHistory: vi.fn(async (query: string) => stackHistory.emit(query)),
+      onOpenHistory: stackHistory.subscribe,
       onChanged: stacks.subscribe,
       onCommand: stackCommand.subscribe,
     },
@@ -329,6 +346,7 @@ export function fakeApi(
       passwordsOffer: passwordsOffer.emit,
       passwordsChanged: () => passwordsChanged.emit(),
       stacks: stacks.emit,
+      stackHistory: stackHistory.emit,
       stackCommand: stackCommand.emit,
       welcomeOpen: () => welcomeOpen.emit(),
       themeChanged: themeChanged.emit,

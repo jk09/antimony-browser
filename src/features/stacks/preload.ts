@@ -17,6 +17,19 @@ export const stacksBridge: StacksApi = {
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
   setMuted: (stackId, muted) => ipcRenderer.invoke(channels.setMuted, { stackId, muted }),
+  history: (query) => ipcRenderer.invoke(channels.history, query),
+  historyPages: (stackId) => ipcRenderer.invoke(channels.historyPages, stackId),
+  historyPicture: (stackId, pageId) =>
+    ipcRenderer.invoke(channels.historyPicture, { stackId, pageId }),
+  restore: (stackId) => ipcRenderer.invoke(channels.restore, stackId),
+  restorePage: (stackId, pageId) => ipcRenderer.invoke(channels.restorePage, { stackId, pageId }),
+  deleteRecord: (stackId) => ipcRenderer.invoke(channels.deleteRecord, stackId),
+  requestHistory: (query) => ipcRenderer.invoke(channels.requestHistory, query),
+  onOpenHistory: (listener) => {
+    const wrapped = (_: unknown, query: string) => listener(query)
+    ipcRenderer.on(channels.openHistory, wrapped)
+    return () => ipcRenderer.off(channels.openHistory, wrapped)
+  },
   onChanged: (listener) => {
     const wrapped = (_: unknown, state: StacksState) => listener(state)
     ipcRenderer.on(channels.stateChanged, wrapped)

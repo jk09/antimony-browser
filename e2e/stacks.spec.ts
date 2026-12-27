@@ -286,3 +286,44 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
     await app.close()
   }
 })
+
+test('a closed stack is found in the stack history with pictures and restored', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    await expect(prompt).toBeVisible()
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    const pageA = await pageWindow(app, '/a')
+    await pageA.waitForLoadState('load')
+    // The thumbnail is taken 0.4 s after the page loaded.
+    await window.waitForTimeout(900)
+    await pageA.getByRole('link', { name: 'to B' }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await window.waitForTimeout(900)
+    // A row's × shows while the pointer is over it.
+    const close = window.getByRole('button', { name: 'Close page-a' })
+    await window.getByRole('listitem').filter({ has: close }).hover()
+    await close.click()
+    await expect.poll(() => shownUrl(app)).not.toBe(`${origin}/b`)
+
+    // From the pages view of /history to its stacks view.
+    await prompt.fill('/history')
+    await prompt.press('Enter')
+    await window.getByRole('button', { name: 'Stacks', exact: true }).click()
+    const view = window.getByRole('region', { name: 'Stack history' })
+    await view.getByRole('button', { name: /^page-a.*2 pages · closed/ }).click()
+    const cards = view.getByRole('list', { name: 'Pages of page-a' })
+    await expect(cards.getByRole('listitem')).toHaveCount(2)
+    await expect(cards.locator('img')).toHaveCount(2)
+    await view.getByRole('button', { name: 'Restore stack' }).click()
+    await expect(view).toBeHidden()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await expect(
+      window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem'),
+    ).toHaveCount(2)
+  } finally {
+    await app.close()
+  }
+})

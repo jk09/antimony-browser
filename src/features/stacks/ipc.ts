@@ -13,8 +13,16 @@ export const channels = {
   openPage: 'stacks:open-page',
   move: 'stacks:move',
   rename: 'stacks:rename',
+  history: 'stacks:history',
+  historyPages: 'stacks:history-pages',
+  historyPicture: 'stacks:history-picture',
+  restore: 'stacks:restore',
+  restorePage: 'stacks:restore-page',
+  deleteRecord: 'stacks:delete-record',
+  requestHistory: 'stacks:request-history',
   setLook: 'stacks:set-look',
   stateChanged: 'stacks:state-changed',
+  openHistory: 'stacks:open-history',
   // A shortcut or File menu item (main → UI), not a state change; the UI runs it like its button.
   command: 'stacks:command',
 } as const
@@ -177,6 +185,39 @@ export interface StackPages {
   activeId: number | null
 }
 
+/** Longest search in the stack history. */
+export const MAX_STACK_QUERY = 500
+
+/** A stack in the stack history: open, or closed and restorable. */
+export interface RecordedStack {
+  id: string
+  /** '' for a stack closed before it got a name. */
+  name: string
+  /** Title (else address) of its first page. */
+  title: string
+  /** All pages ever open in it. */
+  pages: number
+  color?: StackColor
+  icon?: StackIconName
+  lastUsedAt: number
+  /** Epoch milliseconds; null while the stack is open. */
+  closedAt: number | null
+  /** The search matched its name (always without a search), not only some of its pages. */
+  named: boolean
+}
+
+/** A page of a recorded stack. */
+export interface RecordedPage {
+  id: number
+  url: string
+  title: string
+  /** Epoch milliseconds. */
+  openedAt: number
+  lastVisitedAt: number
+  /** Closed while its stack was open. */
+  closed: boolean
+}
+
 export interface StacksState {
   /** The current stack; null with no stack at all ("New tab"). */
   current: { id: string; name: string; rows: StackRow[]; activeId: number | null } | null
@@ -219,6 +260,24 @@ export interface StacksApi {
    * changes nothing. Resolves with the name the stack has now.
    */
   rename(stackId: string, name: string): Promise<string>
+  /**
+   * All stacks ever open, last used first; with a query those whose name, or one of whose pages,
+   * has every word.
+   */
+  history(query: string): Promise<RecordedStack[]>
+  /** Every page ever open in a recorded stack, in the order they were opened. */
+  historyPages(stackId: string): Promise<RecordedPage[]>
+  /** History's picture of a recorded page as a `data:image/jpeg` URL, or null. */
+  historyPicture(stackId: string, pageId: number): Promise<string | null>
+  /** Reopens a closed stack with all its recorded pages and makes it current. */
+  restore(stackId: string): Promise<void>
+  /** Opens a recorded page in its stack, restoring the stack or the page if it was closed. */
+  restorePage(stackId: string, pageId: number): Promise<void>
+  /** Deletes a closed stack from the stack history; browsing history keeps its pages. */
+  deleteRecord(stackId: string): Promise<void>
+  /** Opens the stack history (/history-stacks); main answers with an `openHistory` event. */
+  requestHistory(query: string): Promise<void>
+  onOpenHistory(listener: (query: string) => void): () => void
   /** Sets a stack's colour and icon. */
   setLook(stackId: string, look: { color: StackColor; icon: StackIconName }): Promise<void>
   /** Called whenever stacks or the current tree change. Returns an unsubscribe function. */

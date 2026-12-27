@@ -14,6 +14,7 @@ import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
 import { SaveBar } from '../../features/passwords/ui/SaveBar'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
+import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
@@ -44,6 +45,7 @@ export function App() {
         </ActingFrame>
         <RecallView />
         <MapView />
+        <StackHistoryView />
         <SkillsView />
         <PasswordsView />
         <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
