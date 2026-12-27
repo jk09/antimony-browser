@@ -109,6 +109,7 @@ export function DebugPanel() {
         <button
           type="button"
           aria-label="Close debugger"
+          title="Close debugger"
           onClick={() => setVisible(false)}
           className="debug-close"
         >

@@ -140,7 +140,13 @@ export function SkillsView() {
     <section className="skills-view" aria-label="Skills" onKeyDown={onKeyDown}>
       <header className="skills-header">
         <h2>Skills</h2>
-        <button type="button" className="assistant-hide" aria-label="Close skills" onClick={close}>
+        <button
+          type="button"
+          className="assistant-hide"
+          aria-label="Close skills"
+          title="Close skills (Esc)"
+          onClick={close}
+        >
           ×
         </button>
       </header>

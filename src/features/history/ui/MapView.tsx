@@ -195,6 +195,7 @@ export function MapView() {
           type="button"
           className="assistant-hide"
           aria-label="Close history map"
+          title="Close history map (Esc)"
           onClick={close}
         >
           ×
@@ -224,10 +225,10 @@ export function MapView() {
           ))}
         </div>
         <div className="map-zoom">
-          <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}>
+          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}>
             +
           </button>
-          <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)}>
+          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(0.8)}>
             −
           </button>
         </div>

@@ -7,7 +7,7 @@ export const MAX_CANDIDATES = 4
 export const THEME_SYSTEM = `You design colour themes for the user interface of a web browser called Antimony, for people with specific visual needs. Answer with JSON only, no prose and no code fences.
 
 Usability guidance to apply:
-- WCAG 2.2: body and secondary text need at least 4.5:1 contrast (AAA 7:1 helps low vision); focus rings, field borders and chart colours at least 3:1 against what they sit on.
+- WCAG 2.2: body and secondary text need at least 4.5:1 contrast (AAA 7:1 helps low vision); the focus colour (links and the focus ring) 4.5:1 too; field borders and chart colours at least 3:1 against what they sit on.
 - Astigmatism: light themes are usually easier (dark backgrounds make bright text halate and blur). Prefer a soft off-white background, dark grey (not pure black) text, and calm, not neon, accents. If a dark theme is wanted, use dark grey (#1e1e1e or lighter), not pure black, and light grey text, not pure white.
 - Light sensitivity / photophobia / migraine: dark themes with low overall luminance, no large bright areas, muted accents; still meet 4.5:1 for text.
 - Low vision: high contrast (aim for 7:1), a strong, clearly visible focus ring, distinct borders.

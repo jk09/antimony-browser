@@ -28,4 +28,4 @@ Walks new users through setup on a welcome page over the page area: asks whether
 |---|---|---|---|
 | – | | | |
 
-Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy · ADRs: 0015, 0016, 0018
+Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd · ADRs: 0015, 0016, 0018

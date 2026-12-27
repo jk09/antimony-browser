@@ -68,9 +68,10 @@ describe('checkTheme', () => {
     for (const bg of [c['panel-bg'], c['card-bg'], c['field-bg'], c['toolbar-bg']]) {
       expect(contrast(c.muted, bg)).toBeGreaterThanOrEqual(4.5)
       expect(contrast(c.accent, bg)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(c.focus, bg)).toBeGreaterThanOrEqual(4.5)
     }
+    expect(contrast(c.focus, c['code-bg'])).toBeGreaterThanOrEqual(4.5)
     expect(contrast(c['accent-text'], c.accent)).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(c.focus, c['panel-bg'])).toBeGreaterThanOrEqual(3)
     expect(contrast(c['field-border'], c['field-bg'])).toBeGreaterThanOrEqual(3)
     expect(contrast(c['cloud-3'], c['card-bg'])).toBeGreaterThanOrEqual(3)
     expect(lowest).toBeGreaterThanOrEqual(4.5)

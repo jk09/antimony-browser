@@ -51,4 +51,4 @@ The assistant panel docked on the right of the window, with a location bar shape
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, slate-compass-m5t2rw, amber-switch-b6t1qx, branching-trail-k4w9zp, fresh-anchor-w6p3jd, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, glass-meridian-f5y2nq, quiet-ledger-t9m4rx, nested-mention-r6q4zd, spoken-macro-m4q7zt, first-light-w5k8rd, fitting-palette-t7q3mw, candid-signal-f4r8kz, open-manual-t4h8mz, twin-harbor-c4n8vy, paired-column-j6w3rk · ADRs: 0003, 0004, 0006, 0007, 0008, 0009, 0013, 0015, 0016, 0019
+Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, slate-compass-m5t2rw, amber-switch-b6t1qx, branching-trail-k4w9zp, fresh-anchor-w6p3jd, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, glass-meridian-f5y2nq, quiet-ledger-t9m4rx, nested-mention-r6q4zd, spoken-macro-m4q7zt, first-light-w5k8rd, fitting-palette-t7q3mw, candid-signal-f4r8kz, open-manual-t4h8mz, twin-harbor-c4n8vy, paired-column-j6w3rk, even-focus-n4r7wd · ADRs: 0003, 0004, 0006, 0007, 0008, 0009, 0013, 0015, 0016, 0019
