@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Fill and save logins from an encrypted Windows store and from Bitwarden; passkeys through Windows |
 | **Spec ID** | guarded-cedar-k7p3xw |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:45 +00:00 |
-| **Last updated** | 2026-12-27 19:00 +00:00 |
+| **Last updated** | 2026-12-27 19:05 +00:00 |
 | **Affected features** | passwords (new), navigation, agent, prompt, history |
 | **Target release** | – |
 | **Related links** | ADRs 0004, 0009, 0015, 0019; ADRs 0025–0027; PRs #121 (address bar over the page), #123 |
