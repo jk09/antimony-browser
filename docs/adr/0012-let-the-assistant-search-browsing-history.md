@@ -1,6 +1,6 @@
 # 0012. Let the assistant search browsing history
 
-- Status: Accepted
+- Status: Accepted (Text and Meaning modes superseded by 0023)
 - Date: 2026-10-04
 - Features: agent, history
 - Spec: patient-archive-h6q2wn

@@ -28,7 +28,6 @@ import {
   type RecallRequest,
   type RecallResult,
   type RecallShown,
-  type SearchMode,
   type SearchRequest,
   type SearchResult,
   SNIPPET_END,
@@ -52,6 +51,7 @@ import {
 import { Recorder, type Visit } from './main/recorder'
 import {
   MATCH_CANDIDATES,
+  mergeResults,
   parseRanking,
   rankingPrompt,
   RECENT_CANDIDATES,
@@ -69,6 +69,11 @@ const TICK_MS = 5_000
 const IDLE_SECONDS = 60
 const MAX_TEXT = 50_000
 const SCREENSHOT_WIDTH = 800
+const THUMBNAIL_WIDTH = 320
+/** A thumbnail is taken this long after the page loaded, so it had time to paint. */
+const THUMBNAIL_DELAY_MS = 400
+/** …or this long after the visit started, when no load follows (a tab shown again, in-page). */
+const THUMBNAIL_FALLBACK_MS = 3_000
 const SUGGEST_LIMIT = 8
 const SEARCH_LIMIT = 50
 const MODEL_TIMEOUT_MS = 60_000
@@ -85,14 +90,14 @@ export function parseId(value: unknown): number {
 
 export function parseSearch(value: unknown): SearchRequest {
   if (!isRecord(value))
-    throw new TypeError(`${channels.search} expects { query, mode, bookmarked }`)
-  const { query, mode, bookmarked } = value
+    throw new TypeError(`${channels.search} expects { query, related, bookmarked }`)
+  const { query, related, bookmarked } = value
   if (typeof query !== 'string' || query.length > MAX_QUERY) {
     throw new TypeError(`query must be a string of up to ${MAX_QUERY} characters`)
   }
-  if (mode !== 'text' && mode !== 'semantic') throw new TypeError('mode must be text or semantic')
+  if (typeof related !== 'boolean') throw new TypeError('related must be a boolean')
   if (typeof bookmarked !== 'boolean') throw new TypeError('bookmarked must be a boolean')
-  return { query, mode: mode as SearchMode, bookmarked }
+  return { query, related, bookmarked }
 }
 
 export function parseNote(value: unknown): string | null {
@@ -313,17 +318,44 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     return pageId
   }
 
-  const captureScreenshot = async (pageId: number): Promise<string | null> => {
+  /** A JPEG of the page view, if it still shows `visit`. */
+  const capture = async (visit: Visit, maxWidth: number, quality: number) => {
+    const showsVisit = () => recorder.visit()?.visitId === visit.visitId
     const contents = getPage()?.contents()
-    if (!contents) return null
+    if (!contents || !showsVisit()) return null
     const image = await contents.capturePage()
-    if (image.isEmpty()) return null
+    // Another page may have come up meanwhile.
+    if (image.isEmpty() || !showsVisit()) return null
     const { width } = image.getSize()
-    const jpeg = (
-      width > SCREENSHOT_WIDTH ? image.resize({ width: SCREENSHOT_WIDTH }) : image
-    ).toJPEG(70)
+    return (width > maxWidth ? image.resize({ width: maxWidth }) : image).toJPEG(quality)
+  }
+
+  const captureScreenshot = async (visit: Visit, pageId: number): Promise<string | null> => {
+    const jpeg = await capture(visit, SCREENSHOT_WIDTH, 70)
+    if (!jpeg) return null
     db.setScreenshot(pageId, jpeg, Date.now())
     return jpeg.toString('base64')
+  }
+
+  /** Takes the visit's thumbnail; the metadata read first says whether the page is sensitive. */
+  const takeThumbnail = async (visit: Visit) => {
+    const stored = await refreshMeta(visit)
+    if (!stored || stored.meta.sensitive) return
+    try {
+      if (!db.needsThumbnail(stored.pageId, Date.now())) return
+      const jpeg = await capture(visit, THUMBNAIL_WIDTH, 60)
+      if (!jpeg) return
+      db.setThumbnail(stored.pageId, jpeg, Date.now())
+      changed()
+    } catch (error) {
+      console.warn('Could not take a thumbnail', error)
+    }
+  }
+
+  let thumbnailTimer: ReturnType<typeof setTimeout> | undefined
+  const scheduleThumbnail = (visit: Visit, delay: number) => {
+    clearTimeout(thumbnailTimer)
+    thumbnailTimer = setTimeout(() => void takeThumbnail(visit), delay)
   }
 
   // One summary at a time, in the order pages reached high dwell.
@@ -378,7 +410,9 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     if (meta.sensitive) return
     let screenshot: string | null = null
     try {
-      if (db.needsScreenshot(pageId, Date.now())) screenshot = await captureScreenshot(pageId)
+      if (db.needsScreenshot(pageId, Date.now())) {
+        screenshot = await captureScreenshot(visit, pageId)
+      }
     } catch (error) {
       console.warn('Could not capture the page', error)
     }
@@ -395,6 +429,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     // dwell (content rendered late, the text of a page the user stayed on).
     onVisitStarted: (visit, transition) => {
       if (transition === 'in_page') void refreshMeta(visit)
+      scheduleThumbnail(visit, THUMBNAIL_FALLBACK_MS)
     },
   })
 
@@ -420,7 +455,10 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
         return
       case 'loaded': {
         const visit = recorder.visit()
-        if (visit) void refreshMeta(visit)
+        if (visit) {
+          void refreshMeta(visit)
+          scheduleThumbnail(visit, THUMBNAIL_DELAY_MS)
+        }
         return
       }
     }
@@ -453,6 +491,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   app.on('will-quit', () => {
     visitImporter = null
     clearInterval(ticker)
+    clearTimeout(thumbnailTimer)
     recorder.dispose()
     settings.flush()
     db.close()
@@ -474,49 +513,74 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   const textSearch = (query: string, bookmarked: boolean) =>
     db.search(ftsQuery(query), { bookmarked, limit: SEARCH_LIMIT })
 
-  const semanticSearch = async (query: string, bookmarked: boolean): Promise<SearchResult> => {
+  /** Pages the selected model finds related to `query`, best first; rejects if it can't. */
+  const relatedPages = async (query: string, bookmarked: boolean): Promise<string[]> => {
     const or = ftsQuery(query, 'or')
     const matched = or
       ? db.search(or, { bookmarked, limit: MATCH_CANDIDATES }).map((p) => p.id)
       : []
     const ids = [...new Set([...matched, ...db.recentDescribed(RECENT_CANDIDATES)])]
     const candidates = db.candidates(ids).filter((page) => !bookmarked || page.note !== null)
-    if (candidates.length === 0) return { pages: [] }
+    if (candidates.length === 0) return []
+    const answer = await complete({
+      system: SEMANTIC_SYSTEM,
+      text: rankingPrompt(query, candidates),
+      signal: withTimeout(),
+    })
+    const ranked = parseRanking(answer.text, new Set(candidates.map((page) => page.id)))
+    if (ranked === null) throw new Error('the model did not answer with a list of pages')
+    const urls = new Map(candidates.map((page) => [page.id, page.url]))
+    return ranked.map((id) => urls.get(id)!)
+  }
+
+  /** The word matches, merged with the related pages that are still in history. */
+  const merged = (query: string, bookmarked: boolean, related: string[]): HistoryPage[] => {
+    const ids = related.flatMap((url) => db.pageIdOf(url) ?? [])
+    return mergeResults(textSearch(query, bookmarked), db.pages(ids, bookmarked))
+  }
+
+  const fullSearch = async (
+    query: string,
+    bookmarked: boolean,
+    onRelated?: (urls: string[]) => void,
+  ): Promise<SearchResult> => {
+    let related: string[]
     try {
-      const answer = await complete({
-        system: SEMANTIC_SYSTEM,
-        text: rankingPrompt(query, candidates),
-        signal: withTimeout(),
-      })
-      const ranked = parseRanking(answer.text, new Set(candidates.map((page) => page.id)))
-      if (ranked === null) throw new Error('the model did not answer with a list of pages')
-      return { pages: db.pages(ranked, bookmarked) }
+      related = await relatedPages(query, bookmarked)
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       return {
         pages: textSearch(query, bookmarked),
-        notice: `Search by meaning failed (${reason}); showing text matches.`,
+        notice: `Could not look for related pages (${reason}); showing pages with these words.`,
       }
     }
+    onRelated?.(related)
+    return { pages: merged(query, bookmarked, related) }
   }
 
-  const search = (
-    query: string,
-    mode: SearchMode,
-    bookmarked: boolean,
-  ): SearchResult | Promise<SearchResult> => {
-    if (mode === 'semantic' && query.trim()) return semanticSearch(query.trim(), bookmarked)
-    return { pages: textSearch(query, bookmarked) }
+  // The panel's last answer from the model, so the list can be refreshed (a note, a deleted page)
+  // without asking again. By URL: SQLite may give a deleted page's id to a new one.
+  let lastRelated: { query: string; bookmarked: boolean; urls: string[] } | null = null
+
+  const panelSearch = ({
+    query: raw,
+    related,
+    bookmarked,
+  }: SearchRequest): SearchResult | Promise<SearchResult> => {
+    const query = raw.trim()
+    if (related && query) {
+      return fullSearch(query, bookmarked, (urls) => {
+        lastRelated = { query, bookmarked, urls }
+      })
+    }
+    const known = lastRelated?.query === query && lastRelated.bookmarked === bookmarked
+    return { pages: merged(query, bookmarked, known ? lastRelated!.urls : []) }
   }
 
-  // The assistant's search_history tool runs the same searches as the history panel.
+  // The assistant's search_history tool runs the same search as the history panel.
   provideHistorySearch({
-    search: async (query, mode, bookmarked) => {
-      const { pages, notice } = await search(
-        query,
-        mode === 'meaning' ? 'semantic' : 'text',
-        bookmarked,
-      )
+    search: async (query, bookmarked) => {
+      const { pages, notice } = await fullSearch(query, bookmarked)
       return {
         pages: pages.slice(0, SEMANTIC_LIMIT).map(historyHit),
         ...(notice && { notice }),
@@ -665,11 +729,11 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     return db.suggest(text, SUGGEST_LIMIT, Date.now())
   })
   ipc.handle(channels.search, (value): SearchResult | Promise<SearchResult> => {
-    const { query, mode, bookmarked } = parseSearch(value)
-    return search(query, mode, bookmarked)
+    return panelSearch(parseSearch(value))
   })
   ipc.handle(channels.screenshot, (id) => {
-    const jpeg = db.screenshot(parseId(id))
+    const pageId = parseId(id)
+    const jpeg = db.screenshot(pageId) ?? db.thumbnail(pageId)
     return jpeg ? `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` : null
   })
   ipc.handle(channels.current, () => {
@@ -690,6 +754,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     if (typeof all !== 'boolean') throw new TypeError(`${channels.clear} expects a boolean`)
     recorder.dispose()
     db.clear(all)
+    lastRelated = null
     changed()
     for (const listener of clearedListeners) listener(all)
   })

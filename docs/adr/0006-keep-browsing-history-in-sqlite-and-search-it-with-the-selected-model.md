@@ -1,6 +1,6 @@
 # 0006. Keep browsing history in SQLite and search it with the selected model
 
-- Status: Accepted
+- Status: Accepted (the separate Meaning search superseded by 0023, pictures only after 30 s by 0024)
 - Date: 2026-10-01
 - Features: history, navigation, agent, prompt
 - Spec: ember-ledger-h3x8vq

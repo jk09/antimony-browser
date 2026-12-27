@@ -37,7 +37,6 @@ export type {
   HistoryPort,
   HistoryRecall,
   HistoryRecallRequest,
-  HistorySearchMode,
   ImportPort,
   LinkSummaryPort,
   MacroInfo,

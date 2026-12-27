@@ -195,21 +195,13 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "get_page_state",
   },
   {
-    "description": "Search the user's browsing history (pages they visited before, with their notes). mode 'meaning' (default) finds pages about a topic even without the exact words; 'text' matches exact words in the pages' titles, addresses and text. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
+    "description": "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "bookmarked": {
           "description": "Only pages the user noted (default false).",
           "type": "boolean",
-        },
-        "mode": {
-          "description": "How to search (default meaning).",
-          "enum": [
-            "meaning",
-            "text",
-          ],
-          "type": "string",
         },
         "query": {
           "description": "What to look for, in a few words.",

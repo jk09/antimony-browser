@@ -128,8 +128,8 @@ describe('history main', () => {
     const bad: [string, ...unknown[]][] = [
       [channels.suggest, 42],
       [channels.suggest, 'x'.repeat(501)],
-      [channels.search, { query: 'a', mode: 'fuzzy', bookmarked: false }],
-      [channels.search, { query: 1, mode: 'text', bookmarked: false }],
+      [channels.search, { query: 'a', related: 'yes', bookmarked: false }],
+      [channels.search, { query: 1, related: false, bookmarked: false }],
       [channels.search, 'a'],
       [channels.screenshot, '1'],
       [channels.screenshot, 1.5],
@@ -158,9 +158,9 @@ describe('history main', () => {
     for (const [channel, ...args] of bad) {
       expect(() => call(channel, ...args), `${channel} ${JSON.stringify(args)}`).toThrow(TypeError)
     }
-    expect(parseSearch({ query: '', mode: 'semantic', bookmarked: true })).toEqual({
+    expect(parseSearch({ query: '', related: true, bookmarked: true })).toEqual({
       query: '',
-      mode: 'semantic',
+      related: true,
       bookmarked: true,
     })
     expect(parseOpen(undefined)).toEqual({})
@@ -186,7 +186,7 @@ describe('history main', () => {
     ])
     const found = (await call(channels.search, {
       query: 'readers',
-      mode: 'text',
+      related: false,
       bookmarked: false,
     })) as { pages: { url: string; snippet?: string }[] }
     expect(found.pages.map((p) => p.url)).toEqual(['https://www.example.com/wal'])
@@ -201,7 +201,7 @@ describe('history main', () => {
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.changed, null)
     const bookmarks = (await call(channels.search, {
       query: '',
-      mode: 'text',
+      related: false,
       bookmarked: true,
     })) as { pages: { note: string }[] }
     expect(bookmarks.pages.map((p) => p.note)).toEqual(['Compare with Postgres'])
@@ -222,8 +222,10 @@ describe('history main', () => {
     const { call, page } = setup()
     page({ type: 'navigated', url: 'https://example.com/wal', status: 200, transition: 'link' })
     await vi.advanceTimersByTimeAsync(HIGH_DWELL_MS - 5000)
-    expect(pageContents.capturePage).not.toHaveBeenCalled()
+    // Only the thumbnail so far.
+    expect(pageContents.capturePage).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(10_000)
+    expect(pageContents.capturePage).toHaveBeenCalledTimes(2)
     const { id } = call(channels.current) as { id: number }
     expect(call(channels.screenshot, id)).toBe(
       `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0x01]).toString('base64')}`,
@@ -241,7 +243,7 @@ describe('history main', () => {
     expect(request.imageJpegBase64).toBe(Buffer.from([0xff, 0xd8, 0x01]).toString('base64'))
     const found = (await call(channels.search, {
       query: 'diagram',
-      mode: 'text',
+      related: false,
       bookmarked: false,
     })) as { pages: { url: string; summary: string }[] }
     expect(found.pages).toEqual([
@@ -291,48 +293,68 @@ describe('history main', () => {
     expect(call(channels.suggest, 'example.com/a')).toHaveLength(1)
   })
 
-  it('ranks by meaning with the model, and falls back to text matches', async () => {
+  it('asks the model for related pages only when told to, and merges them with word matches', async () => {
     const { call, page } = setup()
-    page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
-    const a = call(channels.current) as { id: number }
-    call(channels.setNote, a.id, 'vector database pricing')
-    page({ type: 'navigated', url: 'https://example.com/b', status: 200, transition: 'link' })
-    const b = call(channels.current) as { id: number }
-    call(channels.setNote, b.id, 'cat pictures')
+    const noted = (path: string, note: string) => {
+      page({
+        type: 'navigated',
+        url: `https://example.com/${path}`,
+        status: 200,
+        transition: 'link',
+      })
+      const { id } = call(channels.current) as { id: number }
+      call(channels.setNote, id, note)
+      return id
+    }
+    const a = noted('a', 'kittens for sale')
+    const b = noted('b', 'cat pictures')
+    noted('c', 'tax forms')
+    const search = async (query: string, related: boolean, bookmarked = false) => {
+      const found = (await call(channels.search, { query, related, bookmarked })) as {
+        pages: { id: number; snippet?: string }[]
+        notice?: string
+      }
+      return { ids: found.pages.map((p) => p.id), ...found }
+    }
 
-    complete.mockResolvedValue({ text: `[${b.id}, 12345]`, model: 'm' })
-    const ranked = (await call(channels.search, {
-      query: 'kittens',
-      mode: 'semantic',
-      bookmarked: false,
-    })) as { pages: { id: number }[]; notice?: string }
-    expect(ranked).toEqual({ pages: [expect.objectContaining({ id: b.id })] })
+    expect((await search('kittens', false)).ids).toEqual([a])
+    expect(complete).not.toHaveBeenCalled()
+
+    complete.mockResolvedValue({ text: `[${b}, ${a}, 12345]`, model: 'm' })
+    const found = await search(' kittens ', true)
+    expect(found.ids).toEqual([a, b])
+    expect(found.pages[0]!.snippet).toContain('kittens')
+    expect(found.notice).toBeUndefined()
     const [request] = complete.mock.calls[0]! as [{ text: string }]
-    expect(request.text).toContain('vector database pricing')
+    expect(request.text).toContain('cat pictures')
     expect(request.text).toContain('Request: kittens')
 
-    complete.mockRejectedValue(new Error('No Anthropic API key is set.'))
-    const fallback = (await call(channels.search, {
-      query: 'vector',
-      mode: 'semantic',
-      bookmarked: false,
-    })) as { pages: { id: number }[]; notice?: string }
-    expect(fallback.pages.map((p) => p.id)).toEqual([a.id])
-    expect(fallback.notice).toMatch(/No Anthropic API key/)
+    // Refreshing the same search keeps the related pages without asking again.
+    expect((await search('kittens', false)).ids).toEqual([a, b])
+    expect((await search('kitten', false)).ids).toEqual([a])
+    call(channels.delete, b)
+    expect((await search('kittens', false)).ids).toEqual([a])
+    expect(complete).toHaveBeenCalledTimes(1)
+
+    complete.mockRejectedValue(new Error('Claude is not set up.'))
+    const fallback = await search('kittens', true)
+    expect(fallback.ids).toEqual([a])
+    expect(fallback.notice).toMatch(/Claude is not set up/)
   })
 
-  it("gives the assistant's search_history the same text and meaning search", async () => {
+  it("gives the assistant's search_history the same search", async () => {
     const { call, page } = setup()
     page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
     page({ type: 'loaded', url: 'https://example.com/a' })
-    await vi.advanceTimersByTimeAsync(1500)
+    await vi.advanceTimersByTimeAsync(500)
     const a = call(channels.current) as { id: number }
     call(channels.setNote, a.id, 'vector database pricing')
     page({ type: 'navigated', url: 'https://example.com/b', status: 200, transition: 'link' })
     const b = call(channels.current) as { id: number }
 
-    const text = await historySearch!.search('readers', 'text', false)
-    expect(text.pages).toEqual([
+    complete.mockResolvedValue({ text: '[]', model: 'm' })
+    const words = await historySearch!.search('readers', false)
+    expect(words.pages).toEqual([
       {
         title: 'Write-ahead logging',
         url: 'https://example.com/a',
@@ -344,17 +366,61 @@ describe('history main', () => {
         snippet: expect.stringContaining('«Readers»'),
       },
     ])
-    expect(complete).not.toHaveBeenCalled()
 
     complete.mockResolvedValue({ text: `[${b.id}, ${a.id}]`, model: 'm' })
-    const meaning = await historySearch!.search('databases', 'meaning', true)
-    expect(meaning.pages.map((p) => p.url)).toEqual(['https://example.com/a'])
-    expect((complete.mock.calls[0]![0] as { text: string }).text).toContain('Request: databases')
+    const related = await historySearch!.search('storage engines', true)
+    expect(related.pages.map((p) => p.url)).toEqual(['https://example.com/a'])
 
-    complete.mockRejectedValue(new Error('No Anthropic API key is set.'))
-    const fallback = await historySearch!.search('vector', 'meaning', false)
+    complete.mockRejectedValue(new Error('Claude is not set up.'))
+    const fallback = await historySearch!.search('vector', false)
     expect(fallback.pages.map((p) => p.url)).toEqual(['https://example.com/a'])
-    expect(fallback.notice).toMatch(/No Anthropic API key/)
+    expect(fallback.notice).toMatch(/Claude is not set up/)
+  })
+
+  it('takes a thumbnail of every visited page soon after it loads', async () => {
+    const { call, page, ctx } = setup()
+    const recent = async () =>
+      (
+        (await call(channels.search, { query: '', related: false, bookmarked: false })) as {
+          pages: { id: number; hasScreenshot: boolean }[]
+        }
+      ).pages
+    page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://example.com/a' })
+    await vi.advanceTimersByTimeAsync(1500)
+    const [a] = await recent()
+    expect(a!.hasScreenshot).toBe(true)
+    // An open history list shows it at once.
+    expect(ctx.ipc.send).toHaveBeenCalledWith(channels.changed, null)
+    expect(call(channels.screenshot, a!.id)).toMatch(/^data:image\/jpeg;base64,/)
+
+    // No load event: a tab shown again. The fresh thumbnail of a page isn't taken again.
+    page({ tabId: 1, type: 'activated', url: 'https://example.com/b' })
+    await vi.advanceTimersByTimeAsync(3500)
+    expect((await recent())[0]!.hasScreenshot).toBe(true)
+    page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://example.com/a' })
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(pageContents.capturePage).toHaveBeenCalledTimes(2)
+  })
+
+  it('never stores a thumbnail of the page that came next', async () => {
+    const { call, page } = setup()
+    page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://example.com/a' })
+    const a = call(channels.current) as { id: number }
+    pageContents.capturePage.mockImplementationOnce(async () => {
+      page({ type: 'navigated', url: 'https://example.com/b', status: 200, transition: 'link' })
+      return {
+        isEmpty: () => false,
+        getSize: () => ({ width: 100, height: 100 }),
+        resize: () => ({ toJPEG: () => Buffer.from([1]) }),
+        toJPEG: () => Buffer.from([1]),
+      }
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(pageContents.capturePage).toHaveBeenCalledTimes(1)
+    expect(call(channels.screenshot, a.id)).toBeNull()
   })
 
   it('recalls pages with keywords, and sends screenshots only with a sketch', async () => {

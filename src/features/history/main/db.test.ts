@@ -360,6 +360,60 @@ describe('HistoryDb on disk', () => {
     second.close()
   })
 
+  it('keeps a thumbnail for any visited page, but not for sensitive or cleared ones', () => {
+    const { pageId } = visit('https://example.com/a')
+    const jpeg = new Uint8Array([1, 2, 3])
+    expect(db.page(pageId)!.hasScreenshot).toBe(false)
+    expect(db.needsThumbnail(pageId, NOW)).toBe(true)
+    db.setThumbnail(pageId, jpeg, NOW)
+    expect(Array.from(db.thumbnail(pageId)!)).toEqual([1, 2, 3])
+    expect(db.page(pageId)!.hasScreenshot).toBe(true)
+    expect(db.needsThumbnail(pageId, NOW + DAY / 2)).toBe(false)
+    expect(db.needsThumbnail(pageId, NOW + 2 * DAY)).toBe(true)
+    db.setThumbnail(pageId, new Uint8Array([4]), NOW + 2 * DAY)
+    expect(Array.from(db.thumbnail(pageId)!)).toEqual([4])
+    // Not offered to the model as a screenshot.
+    expect(db.recentWithScreenshot(10)).toEqual([])
+    expect(db.candidates([pageId])[0]!.hasScreenshot).toBe(false)
+
+    db.setMeta(pageId, meta({ sensitive: true }), NOW)
+    expect(db.thumbnail(pageId)).toBeNull()
+    expect(db.needsThumbnail(pageId, NOW)).toBe(false)
+    db.setThumbnail(pageId, jpeg, NOW)
+    expect(db.thumbnail(pageId)).toBeNull()
+
+    const noted = visit('https://example.com/noted').pageId
+    db.setNote(noted, 'keep', NOW)
+    db.setThumbnail(noted, jpeg, NOW)
+    db.clear(false)
+    expect(db.page(noted)!.hasScreenshot).toBe(false)
+    db.setThumbnail(noted, jpeg, NOW)
+    db.delete(noted)
+    expect(db.raw('SELECT * FROM thumbnails')).toEqual([])
+  })
+
+  it('adds thumbnails to a version 1 database and keeps its pages', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'antimony-history-'))
+    const file = join(dir, 'history.sqlite')
+    const old = new HistoryDb(file)
+    old.startVisit({
+      url: 'https://example.com/a',
+      title: 'A',
+      transition: 'link',
+      at: NOW,
+      referrerPageId: null,
+    })
+    old.raw('DROP TABLE thumbnails')
+    old.raw('PRAGMA user_version = 1')
+    old.close()
+    const migrated = new HistoryDb(file)
+    expect(migrated.page(1)).toMatchObject({ title: 'A', hasScreenshot: false })
+    migrated.setThumbnail(1, new Uint8Array([1]), NOW)
+    expect(migrated.page(1)!.hasScreenshot).toBe(true)
+    migrated.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it('refuses a database from a newer version', () => {
     const file = join(dir, 'history.sqlite')
     const first = new HistoryDb(file)
