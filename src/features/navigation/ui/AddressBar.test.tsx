@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
 import type { NavigationState } from '../ipc'
 import { AddressBar } from './AddressBar'
@@ -17,11 +17,16 @@ const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Page ad
 const shown = (url: string) => screen.getByRole('button', { name: `Page address: ${url}` })
 
 describe('AddressBar', () => {
-  // jsdom has no execCommand.
-  const execCommand = vi.fn(() => true)
+  // jsdom has no execCommand: fire the copy event Chromium would.
+  let copied: string | null = null
   beforeEach(() => {
-    execCommand.mockClear()
-    document.execCommand = execCommand
+    copied = null
+    document.execCommand = () => {
+      const setData = (_type: string, text: string) => (copied = text)
+      return document.dispatchEvent(
+        Object.assign(new Event('copy', { cancelable: true }), { clipboardData: { setData } }),
+      )
+    }
   })
   afterEach(cleanup)
 
@@ -69,20 +74,40 @@ describe('AddressBar', () => {
     expect(document.activeElement).toBe(shown('https://a.example/one'))
     fireEvent.click(shown('https://a.example/one'))
     expect(box().value).toBe('https://a.example/one')
-    fireEvent.blur(box(), { relatedTarget: screen.getByRole('button', { name: 'Copy' }) })
+    fireEvent.blur(box(), { relatedTarget: screen.getByRole('button', { name: 'Copy address' }) })
     expect(box()).toBeTruthy()
     fireEvent.blur(box(), { relatedTarget: null })
     expect(shown('https://a.example/one')).toBeTruthy()
   })
 
-  it('copies the text in the box and stays open', () => {
+  it('copies the address in one click without opening the text box', () => {
+    const { emit } = fakeApi()
+    render(<AddressBar />)
+    const copy = screen.getByRole<HTMLButtonElement>('button', { name: 'Copy address' })
+    expect(copy.disabled).toBe(true)
+    act(() => emit.navigation(at('https://a.example/one')))
+    fireEvent.click(copy)
+    expect(copied).toBe('https://a.example/one')
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Address copied' })).toBeTruthy()
+  })
+
+  it('copies the text in the box while editing and stays open', () => {
     open()
-    const copy = screen.getByRole('button', { name: 'Copy' })
-    // Pressing the button must not take focus from the box.
+    fireEvent.change(box(), { target: { value: 'half typed' } })
+    const copy = screen.getByRole('button', { name: 'Copy address' })
+    // Pressing the icon must not take focus from the box.
     expect(fireEvent.mouseDown(copy)).toBe(false)
     fireEvent.click(copy)
-    expect(execCommand).toHaveBeenCalledWith('copy')
+    expect(copied).toBe('half typed')
     expect(document.activeElement).toBe(box())
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy()
+    expect(box().value).toBe('half typed')
+  })
+
+  it('does not say copied when the browser refused to copy', () => {
+    open()
+    document.execCommand = () => false
+    fireEvent.click(screen.getByRole('button', { name: 'Copy address' }))
+    expect(screen.queryByRole('button', { name: 'Address copied' })).toBeNull()
   })
 })
