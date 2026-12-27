@@ -97,6 +97,12 @@ test('records visited pages, finds them by text, notes them as bookmarks', async
       '2 visits',
     )
 
+    // Pages looked at only briefly have a picture; a page left before it loaded has a letter.
+    await expect(
+      results.getByRole('listitem').filter({ hasText: 'Item view' }).locator('.history-thumb img'),
+    ).toBeVisible()
+    await expect(results.locator('.history-thumb > *')).toHaveCount(5)
+
     const search = view.getByRole('searchbox', { name: 'Search history' })
     await search.fill('zebra')
     await expect(results.getByRole('listitem')).toHaveCount(1)

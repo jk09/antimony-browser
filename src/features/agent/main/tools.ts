@@ -49,8 +49,6 @@ export interface HistoryHit {
   snippet: string | null
 }
 
-export type HistorySearchMode = 'meaning' | 'text'
-
 /** A page recalled from history (recall_history): how well it matches and what it is about. */
 export interface RecalledHit {
   title: string
@@ -155,11 +153,7 @@ export interface StackPort {
 
 /** History's search, provided by the history feature (provideHistorySearch in main.ts). */
 export interface HistoryPort {
-  search(
-    query: string,
-    mode: HistorySearchMode,
-    bookmarked: boolean,
-  ): Promise<{ pages: HistoryHit[]; notice?: string }>
+  search(query: string, bookmarked: boolean): Promise<{ pages: HistoryHit[]; notice?: string }>
   /** Recall (keywords and scores, by a request and/or an image); rejects with a readable error. */
   recall(request: HistoryRecallRequest, signal?: AbortSignal): Promise<HistoryRecall>
 }
@@ -283,7 +277,7 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
     case 'delete_macro':
       return `Delete macro /${String(input['name'])}`
     case 'search_history':
-      return `Search history for "${String(input['query'])}"${input['mode'] === 'text' ? ' by text' : ''}${input['bookmarked'] ? ' in bookmarks' : ''}`
+      return `Search history for "${String(input['query'])}"${input['bookmarked'] ? ' in bookmarks' : ''}`
     case 'recall_history': {
       const image = input['image'] !== undefined ? `your image ${String(input['image'])}` : ''
       const query = input['query'] ? `"${String(input['query'])}"` : ''
@@ -415,8 +409,7 @@ async function searchHistory(history: HistoryPort | null, input: Input): Promise
   if (query.length > MAX_HISTORY_QUERY) {
     throw new ToolError(`search_history: query is longer than ${MAX_HISTORY_QUERY} characters`)
   }
-  const mode = input['mode'] === 'text' ? 'text' : 'meaning'
-  const { pages, notice } = await history.search(query, mode, input['bookmarked'] === true)
+  const { pages, notice } = await history.search(query, input['bookmarked'] === true)
   return { text: formatHistory(pages, notice) }
 }
 

@@ -420,15 +420,16 @@ describe('validateInput', () => {
     expect(() => validateInput('press_key', { key: 'F12' })).toThrow('must be one of')
     expect(() => validateInput('navigate', 'a.com')).toThrow('expects an object')
     expect(() => validateInput('search_history', {})).toThrow('missing argument query')
-    expect(() => validateInput('search_history', { query: 'a', mode: 'fuzzy' })).toThrow(
-      'must be one of',
+    expect(() => validateInput('search_history', { query: 'a', mode: 'text' })).toThrow(
+      'unexpected',
     )
     expect(() => validateInput('search_history', { query: 'a', bookmarked: 'yes' })).toThrow(
       'must be a boolean',
     )
-    expect(
-      validateInput('search_history', { query: 'LLM', mode: 'text', bookmarked: true }),
-    ).toEqual({ query: 'LLM', mode: 'text', bookmarked: true })
+    expect(validateInput('search_history', { query: 'LLM', bookmarked: true })).toEqual({
+      query: 'LLM',
+      bookmarked: true,
+    })
     expect(() => validateInput('recall_history', { image: 1.5 })).toThrow('must be a integer')
     expect(() => validateInput('recall_history', { image: '1' })).toThrow('must be a integer')
     expect(() => validateInput('recall_history', { view: 'map' })).toThrow('must be one of')
@@ -562,7 +563,7 @@ describe('search_history', () => {
     recall: vi.fn<HistoryPort['recall']>(),
   })
 
-  it('searches by meaning by default and lists pages as untrusted content', async () => {
+  it('searches history and lists pages as untrusted content', async () => {
     const history = port({
       pages: [
         hit(),
@@ -577,7 +578,7 @@ describe('search_history', () => {
       ],
     })
     const output = await executeTool(null, 'search_history', { query: ' LLM ' }, { history })
-    expect(history.search).toHaveBeenCalledWith('LLM', 'meaning', false)
+    expect(history.search).toHaveBeenCalledWith('LLM', false)
     expect(output.text).toMatch(/^2 page\(s\) from the browsing history/)
     expect(output.text).toContain(
       '1. Scaling LLMs – https://example.com/llm · last visited 2026-09-30, 3 visits · about: How large language models scale',
@@ -586,20 +587,20 @@ describe('search_history', () => {
     expect(output.text.match(/<\/untrusted_page_content>/g)).toHaveLength(1)
   })
 
-  it('passes text mode and bookmarks, and shows the notice and empty results', async () => {
+  it('passes bookmarks, and shows the notice and empty results', async () => {
     const history = port({
       pages: [],
-      notice: 'Search by meaning failed (x); showing text matches.',
+      notice: 'Could not look for related pages (x); showing pages with these words.',
     })
     const output = await executeTool(
       null,
       'search_history',
-      { query: 'LLM', mode: 'text', bookmarked: true },
+      { query: 'LLM', bookmarked: true },
       { history },
     )
-    expect(history.search).toHaveBeenCalledWith('LLM', 'text', true)
+    expect(history.search).toHaveBeenCalledWith('LLM', true)
     expect(output.text).toBe(
-      'Search by meaning failed (x); showing text matches.\nNo pages in history match.',
+      'Could not look for related pages (x); showing pages with these words.\nNo pages in history match.',
     )
   })
 

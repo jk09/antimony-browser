@@ -410,7 +410,7 @@ describe('cross-site navigation after reading a page', () => {
     const running = agent.run(input('search history for any mention of LLM'))
     await waitFor(() => agent.state().status === 'awaiting-approval')
     expect(requests[0]!.tools.map((tool) => tool.name)).toContain('search_history')
-    expect(history.search).toHaveBeenCalledWith('LLM', 'meaning', false)
+    expect(history.search).toHaveBeenCalledWith('LLM', false)
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('https://notes.example/llm')
     expect(states.at(-1)!.items).toContainEqual(
       expect.objectContaining({ tool: 'search_history', summary: 'Search history for "LLM"' }),

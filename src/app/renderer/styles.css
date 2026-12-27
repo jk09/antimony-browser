@@ -1479,7 +1479,6 @@ textarea {
   font-size: 12px;
 }
 
-.history-filters [role='radio'],
 .history-actions button,
 .history-note-buttons button {
   padding: 2px 8px;
@@ -1496,11 +1495,14 @@ textarea {
   color: var(--error);
 }
 
-.history-filters [role='radio'][aria-checked='true'],
 .history-note-buttons button[type='submit'] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-text);
+}
+
+.history-hint {
+  color: var(--muted);
 }
 
 .history-notice {
@@ -1565,6 +1567,15 @@ textarea {
   height: 100%;
   object-fit: cover;
   object-position: top;
+}
+
+.history-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 22px;
 }
 
 .history-main {

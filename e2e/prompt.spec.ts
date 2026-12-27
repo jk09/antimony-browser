@@ -134,7 +134,7 @@ test('/help lists tools, commands and skills, and explains one, without the mode
     await prompt.fill('/help')
     await prompt.press('Enter')
     const help = window.getByRole('region', { name: 'Help' })
-    await expect(help).toContainText('search_history <query> [mode] [bookmarked]')
+    await expect(help).toContainText('search_history <query> [bookmarked]')
     await expect(help).toContainText('/page-access on|off')
     await expect(help).toContainText('/link-summaries')
     // Longer than the panel: it starts at its first line.

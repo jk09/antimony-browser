@@ -55,7 +55,7 @@ describe('HistoryView', () => {
     await waitFor(() =>
       expect(api.history.search).toHaveBeenLastCalledWith({
         query: 'block',
-        mode: 'text',
+        related: false,
         bookmarked: false,
       }),
     )
@@ -76,7 +76,7 @@ describe('HistoryView', () => {
     await waitFor(() =>
       expect(api.history.search).toHaveBeenLastCalledWith({
         query: 'cats',
-        mode: 'text',
+        related: false,
         bookmarked: false,
       }),
     )
@@ -84,7 +84,7 @@ describe('HistoryView', () => {
     await waitFor(() =>
       expect(api.history.search).toHaveBeenLastCalledWith({
         query: 'cats',
-        mode: 'text',
+        related: false,
         bookmarked: true,
       }),
     )
@@ -114,29 +114,63 @@ describe('HistoryView', () => {
     await waitFor(() => expect(api.history.search.mock.calls.length).toBeGreaterThan(searches))
   })
 
-  it('searches by meaning only on request and shows why results fell back', async () => {
+  it('has one search: words as you type, related pages merged in on Enter', async () => {
     const { api } = await openView({ query: 'blue pricing table' })
     await waitFor(() => expect(api.history.search).toHaveBeenCalled())
-    api.history.search.mockResolvedValue({
-      pages: [page()],
-      notice: 'Search by meaning failed (no key); showing text matches.',
-    } as never)
-    fireEvent.click(screen.getByRole('radio', { name: 'Meaning' }))
-    await waitFor(() =>
-      expect(api.history.search).toHaveBeenLastCalledWith({
-        query: 'blue pricing table',
-        mode: 'semantic',
-        bookmarked: false,
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.getByText('Enter also finds related pages')).toBeTruthy()
+
+    let answer = (_: unknown) => {}
+    api.history.search.mockImplementation(((request: { related: boolean }) =>
+      request.related
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ pages: [page({ title: 'Word match' })] })) as never)
+    fireEvent.submit(screen.getByRole('search'))
+    expect(api.history.search).toHaveBeenLastCalledWith({
+      query: 'blue pricing table',
+      related: true,
+      bookmarked: false,
+    })
+    // The word matches stay in view while the model works.
+    expect(await screen.findByRole('button', { name: 'Word match' })).toBeTruthy()
+    expect(screen.getByText('Looking for related pages…')).toBeTruthy()
+    await act(async () =>
+      answer({
+        pages: [page({ title: 'Word match' }), page({ id: 3, title: 'Related page' })],
+        notice: 'Could not look for related pages (x); showing pages with these words.',
       }),
     )
-    expect(await screen.findByText(/showing text matches/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Related page' })).toBeTruthy()
+    expect(screen.getByText(/showing pages with these words/)).toBeTruthy()
+    expect(screen.queryByText('Looking for related pages…')).toBeNull()
+  })
 
-    const calls = api.history.search.mock.calls.length
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'blue pricing tables' } })
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(api.history.search.mock.calls.length).toBe(calls)
+  it('drops the answer for a query that has changed, and typing never asks the model', async () => {
+    const { api } = await openView({ query: 'blue' })
+    await waitFor(() => expect(api.history.search).toHaveBeenCalled())
+    let answer = (_: unknown) => {}
+    api.history.search.mockImplementation(((request: { related: boolean }) =>
+      request.related
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve({ pages: [page({ title: 'Word match' })] })) as never)
     fireEvent.submit(screen.getByRole('search'))
-    await waitFor(() => expect(api.history.search.mock.calls.length).toBe(calls + 1))
+    api.history.search.mockClear()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'green' } })
+    await act(async () => answer({ pages: [page({ title: 'Stale' })] }))
+    await waitFor(() =>
+      expect(api.history.search.mock.calls).toEqual([
+        [{ query: 'green', related: false, bookmarked: false }],
+      ]),
+    )
+    expect(screen.queryByRole('button', { name: 'Stale' })).toBeNull()
+  })
+
+  it("shows the site's letter for a page without a picture", async () => {
+    await openView()
+    const rows = await screen.findAllByRole('listitem')
+    await waitFor(() => expect(rows[0]!.querySelector('.history-thumb img')).not.toBeNull())
+    expect(rows[0]!.querySelector('.history-letter')).toBeNull()
+    expect(rows[1]!.querySelector('.history-thumb')!.textContent).toBe('E')
   })
 
   it('edits the note of the current page (Ctrl/Cmd+D) and closes with Escape', async () => {

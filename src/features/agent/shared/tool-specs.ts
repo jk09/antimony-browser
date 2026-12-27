@@ -227,19 +227,13 @@ export const toolSpecs: readonly ToolSpec[] = [
     replayable: false,
     summary: 'Search the pages you visited before.',
     description:
-      "Search the user's browsing history (pages they visited before, with their notes). mode 'meaning' (default) finds pages about a topic even without the exact words; 'text' matches exact words in the pages' titles, addresses and text. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
+      "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
     params: [
       {
         name: 'query',
         type: 'string',
         description: 'What to look for, in a few words.',
         required: true,
-      },
-      {
-        name: 'mode',
-        type: 'string',
-        description: 'How to search (default meaning).',
-        enum: ['meaning', 'text'],
       },
       {
         name: 'bookmarked',
@@ -251,11 +245,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     examples: [
       {
         input: { query: 'sourdough recipes' },
-        explanation: 'Pages about this topic, even without these words.',
-      },
-      {
-        input: { query: 'borrow checker', mode: 'text' },
-        explanation: 'Pages that contain these words.',
+        explanation: 'Pages with these words or about this topic.',
       },
       { input: { query: 'travel', bookmarked: true }, explanation: 'Only pages you noted.' },
     ],

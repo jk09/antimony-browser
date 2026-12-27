@@ -30,12 +30,14 @@ export const MAX_QUERY = 500
 /** Longest sketch, as a `data:image/jpeg;base64,` URL. */
 export const MAX_SKETCH = 1_000_000
 
-export type SearchMode = 'text' | 'semantic'
-
 export interface SearchRequest {
   /** '' lists the most recent pages. */
   query: string
-  mode: SearchMode
+  /**
+   * Also ask the selected model for pages related by meaning and merge them in (sends candidate
+   * pages' titles, addresses, summaries and notes to it). Without it nothing leaves the computer.
+   */
+  related: boolean
   /** Only pages with a note. */
   bookmarked: boolean
 }
@@ -53,6 +55,7 @@ export interface HistoryPage {
   dwellMs: number
   note: string | null
   summary: string | null
+  /** There is a picture of the page: a screenshot or at least a thumbnail. */
   hasScreenshot: boolean
   /** Excerpt around the match, matched words wrapped in SNIPPET_START / SNIPPET_END. */
   snippet?: string
@@ -63,7 +66,7 @@ export const SNIPPET_END = '\u0003'
 
 export interface SearchResult {
   pages: HistoryPage[]
-  /** Why the results aren't what was asked for (e.g. semantic search fell back to text). */
+  /** Why the results aren't what was asked for (e.g. related pages could not be looked up). */
   notice?: string
 }
 
@@ -179,7 +182,7 @@ export interface HistoryApi {
   /** Visited pages whose URL (without scheme and www.) or domain starts with `text`. */
   suggest(text: string): Promise<VisitedSuggestion[]>
   search(request: SearchRequest): Promise<SearchResult>
-  /** The page's screenshot as a `data:image/jpeg` URL, or null. */
+  /** The page's picture (its screenshot, or else its thumbnail) as a `data:image/jpeg` URL, or null. */
   screenshot(id: number): Promise<string | null>
   /** The page shown in the page view, if history recorded it. */
   current(): Promise<HistoryPage | null>

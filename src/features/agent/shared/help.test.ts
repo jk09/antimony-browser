@@ -35,7 +35,7 @@ describe('the overview', () => {
       else expect(text).toContain(`\n  ${tool.name}`)
     }
     expect(text).toContain(
-      '  search_history <query> [mode] [bookmarked]\n    Search the pages you visited before.',
+      '  search_history <query> [bookmarked]\n    Search the pages you visited before.',
     )
     expect(text).toContain('  /model <model>\n    Choose the model')
     expect(text).toMatch(/Built-in skills\n {2}\/reload/)
@@ -62,14 +62,12 @@ describe('the details of a name', () => {
   it('shows arguments, returns, needs and examples of a tool', () => {
     expect(help('Search_History').text).toBe(
       [
-        'search_history <query> [mode] [bookmarked]',
+        'search_history <query> [bookmarked]',
         'Search the pages you visited before.',
         '',
         'Arguments',
         '  query – string, required',
         '    What to look for, in a few words.',
-        '  mode – meaning | text, optional',
-        '    How to search (default meaning).',
         '  bookmarked – boolean, optional',
         '    Only pages the user noted (default false).',
         '',
@@ -79,9 +77,7 @@ describe('the details of a name', () => {
         '',
         'Examples',
         '  {"query":"sourdough recipes"}',
-        '    Pages about this topic, even without these words.',
-        '  {"query":"borrow checker","mode":"text"}',
-        '    Pages that contain these words.',
+        '    Pages with these words or about this topic.',
         '  {"query":"travel","bookmarked":true}',
         '    Only pages you noted.',
       ].join('\n'),
