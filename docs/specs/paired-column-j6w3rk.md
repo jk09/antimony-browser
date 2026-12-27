@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | The left panel shows all stacks in one column and the selected stack's pages, joined by guide lines, in a second one |
 | **Spec ID** | paired-column-j6w3rk |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |

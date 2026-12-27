@@ -5,19 +5,19 @@
   --text: #16181b;
   --muted: #4f565d;
   --field-bg: #f6f7f8;
-  --field-border: #c4c9ce;
+  --field-border: #76828d;
   --card-bg: #ffffff;
   --card-border: rgba(22, 24, 27, 0.14);
-  --accent: #b8381a;
+  --accent: #b43719;
   --accent-text: #ffffff;
   --hover: rgba(22, 24, 27, 0.07);
   --focus: #1a5fd0;
   --error: #b3261e;
-  --ok: #2b7a4b;
+  --ok: #287246;
   --code-bg: #eceef0;
-  --cloud-0: #b8381a;
+  --cloud-0: #b43719;
   --cloud-1: #1a5fd0;
-  --cloud-2: #2b7a4b;
+  --cloud-2: #287246;
   --cloud-3: #8e44ad;
   --cloud-4: #9a5400;
   --card-radius: 0;
@@ -32,7 +32,7 @@
     --text: #e8eaec;
     --muted: #9aa1a9;
     --field-bg: #17191c;
-    --field-border: #3a4047;
+    --field-border: #5c6671;
     --card-bg: #17191c;
     --card-border: rgba(255, 255, 255, 0.14);
     --accent: #ff7a52;
@@ -114,7 +114,7 @@ textarea {
   height: 40px;
   box-sizing: border-box;
   padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--field-border);
+  border-bottom: 1px solid var(--card-border);
 }
 
 /* Stacks panel (stacks), docked on the left: all stacks and the current stack's pages side by side,
@@ -913,7 +913,7 @@ textarea {
   padding: 4px 0;
   overflow-x: hidden;
   overflow-y: auto;
-  border-bottom: 1px solid var(--field-border);
+  border-bottom: 1px solid var(--card-border);
   list-style: none;
 }
 
@@ -1041,9 +1041,9 @@ textarea {
   color: var(--toolbar-bg);
 }
 
+/* Inherits the bubble's text colour: --muted is unreadable on its --text ground. */
 .turn-attachments {
   display: block;
-  color: var(--muted);
   font-size: 12px;
 }
 
@@ -1203,7 +1203,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--field-border);
+  border-bottom: 1px solid var(--card-border);
 }
 
 .debug-header h2 {
@@ -1542,7 +1542,8 @@ textarea {
   min-width: 220px;
 }
 
-.recall-request input[type='search'] {
+.recall-request input[type='search'],
+.map-controls input[type='search'] {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
@@ -1560,7 +1561,8 @@ textarea {
 }
 
 .recall-controls button,
-.recall-sketch button {
+.recall-sketch button,
+.map-controls button {
   padding: 2px 8px;
   border: 1px solid var(--field-border);
   border-radius: 6px;
@@ -1570,6 +1572,7 @@ textarea {
 }
 
 .recall-controls [role='radio'][aria-checked='true'],
+.map-controls [role='radio'][aria-checked='true'],
 .recall-controls button[type='submit'] {
   border-color: var(--accent);
   background: var(--accent);
@@ -1828,6 +1831,12 @@ textarea {
     transition: none;
     animation: none;
   }
+
+  /* The status text and the dot itself stay; only the pulse stops. */
+  .prompt-status-dot,
+  .stack-loading {
+    animation: none;
+  }
 }
 
 /* Skills (skills): every /command, skill and macro with its script, over the page area. */
@@ -2017,6 +2026,12 @@ textarea {
 .map-controls input[type='search'] {
   flex: 1;
   min-width: 160px;
+}
+
+.map-controls [role='radiogroup'],
+.map-zoom {
+  display: flex;
+  gap: 4px;
 }
 
 .map-legend {
