@@ -1,6 +1,6 @@
 # 0023. Search history by words and meaning in one search
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: history, agent
 - Spec: joined-lookup-u4k9vd
