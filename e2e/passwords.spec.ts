@@ -37,16 +37,25 @@ function launch(userData: string, env: Record<string, string>) {
   })
 }
 
+async function windowAt(app: ElectronApplication, matches: (url: string) => boolean) {
+  const find = () => app.windows().find((candidate) => matches(candidate.url()))
+  await expect.poll(find).toBeTruthy()
+  const found = find()!
+  await found.waitForLoadState('load')
+  return found
+}
+
+/** The chrome UI. After a restart the restored page can appear first, so not `firstWindow()`. */
+const chromeWindow = (app: ElectronApplication) =>
+  windowAt(app, (url) => url.startsWith('file:') && url.endsWith('/renderer/index.html'))
+const testPage = (app: ElectronApplication) => windowAt(app, (url) => url === `${origin}/`)
+
 async function openPage(app: ElectronApplication): Promise<{ window: Page; page: Page }> {
-  const window = await app.firstWindow()
+  const window = await chromeWindow(app)
   const prompt = window.getByRole('textbox', { name: 'Prompt' })
   await prompt.fill(`${origin}/`)
   await prompt.press('Enter')
-  const find = () => app.windows().find((candidate) => candidate.url() === `${origin}/`)
-  await expect.poll(find).toBeTruthy()
-  const page = find()!
-  await page.waitForLoadState('load')
-  return { window, page }
+  return { window, page: await testPage(app) }
 }
 
 /** Native menus can't be clicked from here: keeps the last one shown and clicks its items. */
@@ -164,9 +173,10 @@ test('keeps logins on this computer only encrypted, and fills them after a resta
 
   app = await launch(userData, env)
   try {
-    await app.firstWindow()
+    const window = await chromeWindow(app)
     await encrypt(app)
-    const { window, page } = await openPage(app)
+    // The page from before the restart is restored.
+    const page = await testPage(app)
     const menu = await interceptMenus(app)
     await window.getByRole('button', { name: 'Passwords for this page' }).click()
     await expect.poll(menu.labels).toContain('ann — this computer')
