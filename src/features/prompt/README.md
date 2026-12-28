@@ -11,7 +11,7 @@ The assistant panel docked on the right of the window, with a location bar shape
 - Shared: `shared/classify.ts` (URL / command / query, no network), `shared/suggest.ts` (also nested arguments: `SuggestCommand.tree`, and `@` stacks and pages: `suggestMentions`, `mentionOnly`, `stackRefs`, `resolveRefs` for macro arguments; the pages come from `stacks.pages()` while an `@word` is typed, until stacks change), `shared/history.ts`
 
 ## Invariants
-- The empty prompt shows an example address, request and command; suggested commands, options and past questions are tagged Fixed or AI (`src/shared/result-kind.ts`), with a legend – `ui/Prompt.test.tsx › shows examples while empty…`, `shared/suggest.test.ts › says which results the model writes…`
+- The empty prompt shows an example address, request and command; suggested commands, options and past questions are tagged Script or AI (`src/shared/result-kind.ts`), with a legend – `ui/Prompt.test.tsx › shows examples while empty…`, `shared/suggest.test.ts › says which results the model writes…`
 - Another browser's internal address typed alone (`chrome://settings`) is explained without the model (`src/shared/special-page.ts`); an address inside a sentence is a question – `shared/classify.test.ts`, `ui/Prompt.test.tsx › explains another browser's page…`
 - An unknown command is quoted back with close names, also a tool's (`/go_back` → `/back`), and suggested while typing – `ui/Prompt.test.tsx › answers a tool name…`, `shared/suggest.test.ts › suggests what a mistyped…`
 - Switching page access puts the cursor back into the input – `ui/Prompt.test.tsx › returns to the input…`

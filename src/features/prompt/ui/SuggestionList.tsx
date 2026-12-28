@@ -44,7 +44,7 @@ export function SuggestionList({
     document.getElementById(suggestionId(selected))?.scrollIntoView?.({ block: 'nearest' })
   }, [selected])
 
-  const kinds = (['fixed', 'ai'] as const).filter((kind) =>
+  const kinds = (['script', 'ai'] as const).filter((kind) =>
     suggestions.some((suggestion) => suggestion.result === kind),
   )
 

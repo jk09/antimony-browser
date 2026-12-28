@@ -77,7 +77,7 @@ describe('agent main', () => {
       items: [
         {
           kind: 'help',
-          text: '/model <model>\nChoose the model\nFixed: does the same thing every time.',
+          text: '/model <model>\nChoose the model\nScript: does the same thing every time.',
         },
       ],
     })

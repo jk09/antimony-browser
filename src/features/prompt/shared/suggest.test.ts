@@ -89,7 +89,7 @@ describe('suggest', () => {
         text: '/reload',
         label: '/reload',
         detail: 'Reload the page',
-        result: 'fixed',
+        result: 'script',
       },
     ])
     // Commands with arguments leave the cursor after a space.
@@ -116,8 +116,8 @@ describe('suggest', () => {
     const recall = { name: 'recall', usage: '', description: '', ai: true }
     const results = (input: string) =>
       suggest(input, history, [recall, settings]).map((s) => s.result)
-    expect(results('/')).toEqual(['ai', 'fixed'])
-    expect(results('/settings theme ')).toEqual(['ai', 'fixed'])
+    expect(results('/')).toEqual(['ai', 'script'])
+    expect(results('/settings theme ')).toEqual(['ai', 'script'])
     expect(results('summarize')).toEqual(['ai'])
   })
 

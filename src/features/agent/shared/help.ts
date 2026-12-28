@@ -51,9 +51,9 @@ const toolUsage = (tool: ToolSpec) =>
     ...tool.params.map((param) => (param.required ? `<${param.name}>` : `[${param.name}]`)),
   ].join(' ')
 const commandUsage = (command: HelpCommand) => `/${command.name} ${command.usage}`.trimEnd()
-const label = (item: { ai?: boolean }) => resultKinds[item.ai ? 'ai' : 'fixed'].label
+const label = (item: { ai?: boolean }) => resultKinds[item.ai ? 'ai' : 'script'].label
 const kindLine = (item: { ai?: boolean }) => {
-  const kind = resultKinds[item.ai ? 'ai' : 'fixed']
+  const kind = resultKinds[item.ai ? 'ai' : 'script']
   return `${kind.label}: ${kind.meaning}.`
 }
 const skillUsage = (skill: HelpSkill) =>
@@ -127,7 +127,7 @@ function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAc
     section('2. A command starts with / and runs at once.', [
       ...starters.filter((line) => names.has(line.split(' ')[0]!)).map((line) => indent(line)),
       indent('Type / alone to see all of them. The list marks each one:'),
-      ...(['fixed', 'ai'] as const).map((kind) =>
+      ...(['script', 'ai'] as const).map((kind) =>
         indent(`${resultKinds[kind].label} – ${resultKinds[kind].meaning}`, 4),
       ),
     ]),

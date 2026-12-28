@@ -344,7 +344,7 @@ describe('Prompt', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('shows examples while empty, and marks commands as fixed or AI with a legend', async () => {
+  it('shows examples while empty, and marks commands as Script or AI with a legend', async () => {
     const { box } = await openPrompt()
     expect(box.placeholder).toContain('wikipedia.org')
     expect(box.placeholder).toContain('/history bread')
@@ -352,7 +352,7 @@ describe('Prompt', () => {
     expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('AI')
     expect(screen.getByText(/which can vary/)).toBeTruthy()
     type(box, '/note')
-    expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('Fixed')
+    expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('Script')
   })
 
   it('returns to the input after switching page access, so ↑ asks again', async () => {
@@ -603,8 +603,8 @@ describe('Prompt', () => {
     type(box, '/menu view ')
     const options = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(options.map((option) => option.textContent)).toEqual([
-      '↳View › Zoom InCtrl+PlusFixed',
-      '↳View › LockedDisabledFixed',
+      '↳View › Zoom InCtrl+PlusScript',
+      '↳View › LockedDisabledScript',
     ])
     press(box, 'ArrowDown')
     press(box, 'Enter')

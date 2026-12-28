@@ -58,9 +58,9 @@ describe('/help all', () => {
     expect(text).toContain(
       '  search_history [query] [bookmarked]\n    Search the pages you visited before.\n    Ask: find the bread recipe I read last week',
     )
-    expect(text).toContain('  /model <model> · Fixed\n    Choose the model')
+    expect(text).toContain('  /model <model> · Script\n    Choose the model')
     expect(text).toMatch(/Built-in skills \(type them too\)\n {2}\/reload/)
-    expect(text).toMatch(/Your macros\n {2}\/wiki <term> · Fixed\n {4}Open an article/)
+    expect(text).toMatch(/Your macros\n {2}\/wiki <term> · Script\n {4}Open an article/)
     expect(text).not.toContain('off, turn on')
   })
 
@@ -117,11 +117,11 @@ describe('the details of a name', () => {
 
   it('shows commands, skills and macros, with or without the slash', () => {
     expect(help('model').text).toBe(
-      '/model <model>\nChoose the model\nFixed: does the same thing every time.\n\nExamples\n  /model haiku',
+      '/model <model>\nChoose the model\nScript: does the same thing every time.\n\nExamples\n  /model haiku',
     )
     expect(help('/history')).toEqual(help('history'))
     expect(help('wiki').text).toBe(
-      '/wiki <term>\nYour macro\nOpen an article\nFixed: does the same thing every time.\n\nArguments\n  term – required\n    article title',
+      '/wiki <term>\nYour macro\nOpen an article\nScript: does the same thing every time.\n\nArguments\n  term – required\n    article title',
     )
   })
 
