@@ -36,6 +36,7 @@ import type { Skill } from '../../features/skills/ipc'
 import type {
   RecordedPage,
   RecordedStack,
+  StackCover,
   StackCommand,
   StackPages,
   StacksState,
@@ -265,6 +266,8 @@ export function fakeApi(
       historyPicture: vi.fn(
         async (_stackId: string, _pageId: number): Promise<string | null> => null,
       ),
+      historyCovers: vi.fn(async (_stackId: string): Promise<StackCover[]> => []),
+      summarizeHistory: vi.fn(async (_stackIds: string[]) => {}),
       restore: vi.fn(async (_stackId: string) => {}),
       restorePage: vi.fn(async (_stackId: string, _pageId: number) => {}),
       deleteRecord: vi.fn(async (_stackId: string) => {}),

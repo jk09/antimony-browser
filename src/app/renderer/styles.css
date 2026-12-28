@@ -2119,7 +2119,7 @@ textarea {
   white-space: nowrap;
 }
 
-/* Stack history (stacks): all stacks ever open beside the pictures of the selected one's pages.
+/* Stack history (stacks): a square for every stack ever open, or the pictures of one's pages.
    It shares the frame of the Recall page, so the page area shrinks to nothing as there. */
 
 .stack-history > input[type='search'] {
@@ -2139,42 +2139,97 @@ textarea {
   min-height: 0;
 }
 
-.stack-history-list {
-  flex: 0 1 260px;
-  min-width: 140px;
+.stack-history-write {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stack-squares {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
   margin: 0;
   padding: 2px;
   overflow: auto;
   list-style: none;
 }
 
-.stack-history-list button {
+.stack-squares[hidden] {
+  display: none;
+}
+
+.stack-squares > li {
+  min-width: 0;
+}
+
+.stack-square {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
+  aspect-ratio: 1;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
   cursor: pointer;
   text-align: left;
 }
 
-.stack-history-entry {
+.stack-square:hover {
+  border-color: var(--field-border);
+}
+
+/* Takes the height the text leaves: one picture fills it, two share it, the first of three spans a column. */
+.stack-covers {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  min-height: 0;
+}
+
+.stack-covers[data-count='1'] .stack-cover {
+  grid-column: span 2;
+}
+
+.stack-covers[data-count='3'] .stack-cover:first-child {
+  grid-row: span 2;
+}
+
+.stack-cover {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.stack-square-name {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-.stack-history-list button:hover {
-  background: var(--hover);
-}
-
-.stack-history-list button[aria-current='true'] {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+.stack-square-summary {
+  display: -webkit-box;
+  flex-shrink: 0;
+  /* Three lines whatever the text, so the pictures of a row line up. */
+  height: 3lh;
+  overflow: hidden;
+  font-size: 12px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
 }
 
 .stack-history-name,
@@ -2197,13 +2252,9 @@ textarea {
   font-size: 11px;
 }
 
-.stack-history-list [aria-current='true'] .stack-history-meta {
-  color: var(--text);
-}
-
 .stack-history-detail {
   display: flex;
-  flex: 1 1 420px;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
@@ -2222,6 +2273,7 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.stack-history-write button,
 .stack-history-title button {
   padding: 3px 10px;
   border: 1px solid var(--field-border);
@@ -2286,6 +2338,7 @@ textarea {
   background: var(--code-bg);
 }
 
+.stack-cover img,
 .stack-page-picture img {
   display: block;
   width: 100%;

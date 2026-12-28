@@ -16,6 +16,8 @@ export const channels = {
   history: 'stacks:history',
   historyPages: 'stacks:history-pages',
   historyPicture: 'stacks:history-picture',
+  historyCovers: 'stacks:history-covers',
+  summarizeHistory: 'stacks:summarize-history',
   restore: 'stacks:restore',
   restorePage: 'stacks:restore-page',
   deleteRecord: 'stacks:delete-record',
@@ -187,6 +189,8 @@ export interface StackPages {
 
 /** Longest search in the stack history. */
 export const MAX_STACK_QUERY = 500
+/** Most stacks one request for summaries covers. */
+export const MAX_SUMMARIZED_STACKS = 60
 
 /** A stack in the stack history: open, or closed and restorable. */
 export interface RecordedStack {
@@ -204,6 +208,18 @@ export interface RecordedStack {
   closedAt: number | null
   /** The search matched its name (always without a search), not only some of its pages. */
   named: boolean
+  /** What it was about: written by a model on request, else the titles of its first pages. */
+  summary: string
+  /** A model wrote `summary`, and the stack has as many pages as then. */
+  summarized: boolean
+}
+
+/** One of the few pages that stand for a recorded stack. */
+export interface StackCover {
+  id: number
+  url: string
+  /** A `data:image/jpeg` URL, or null when history has no picture of the page. */
+  picture: string | null
 }
 
 /** A page of a recorded stack. */
@@ -269,6 +285,14 @@ export interface StacksApi {
   historyPages(stackId: string): Promise<RecordedPage[]>
   /** History's picture of a recorded page as a `data:image/jpeg` URL, or null. */
   historyPicture(stackId: string, pageId: number): Promise<string | null>
+  /** Up to four pages that stand for a recorded stack: last visited first, with pictures first. */
+  historyCovers(stackId: string): Promise<StackCover[]>
+  /**
+   * Has the selected model write the summaries of these recorded stacks (at most
+   * `MAX_SUMMARIZED_STACKS`), from their names and their pages' titles and sites. `onChanged`
+   * tells as they arrive. Rejects when the model can't be asked, or is still busy with a request.
+   */
+  summarizeHistory(stackIds: string[]): Promise<void>
   /** Reopens a closed stack with all its recorded pages and makes it current. */
   restore(stackId: string): Promise<void>
   /** Opens a recorded page in its stack, restoring the stack or the page if it was closed. */

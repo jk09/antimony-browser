@@ -6,7 +6,7 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
-import type { RecordedPage, RecordedStack, StackPages, StacksState } from './ipc'
+import type { RecordedPage, RecordedStack, StackCover, StackPages, StacksState } from './ipc'
 
 let userData = ''
 const quitListeners: (() => void)[] = []
@@ -93,7 +93,10 @@ vi.mock('../navigation/main', () => ({
   },
 }))
 let stackPort: StackPort | null = null
+const complete = vi.fn<(request: { system: string; text: string }) => Promise<{ text: string }>>()
+vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'English' }))
 vi.mock('../agent/main', () => ({
+  complete: (request: { system: string; text: string }) => complete(request),
   provideStacks: (port: StackPort) => {
     stackPort = port
   },
@@ -110,7 +113,7 @@ vi.mock('../history/main', () => ({
   },
   onPageMoved: () => () => {},
   pageKey: (url: string) => url,
-  pagePicture: (key: string) => `picture of ${key}`,
+  pagePicture: (key: string) => (key.endsWith('/bare') ? null : `picture of ${key}`),
 }))
 
 const { register, importStacks } = await import('./main')
@@ -1070,8 +1073,61 @@ describe('stacks main', () => {
       call(channels.close, stackId)
       call(channels.deleteRecord, stackId)
       expect(list()).toEqual([])
+      expect(call(channels.historyCovers, stackId)).toEqual([])
+      expect(() => call(channels.historyCovers, 1)).toThrow(TypeError)
       call(channels.requestHistory, 'lions')
       expect(send).toHaveBeenCalledWith(channels.openHistory, 'lions')
+    })
+  })
+
+  describe('stack history squares', () => {
+    it('picks up to four covers, last visited first, pages with pictures first', () => {
+      const { call, state, visit } = setup()
+      tabs.open.add(1)
+      tabs.activeId = 1
+      const urls = () =>
+        (call(channels.historyCovers, state().current!.id) as StackCover[]).map(
+          ({ url, picture }) => `${url.split('/').at(-1)}${picture ? '' : ' without'}`,
+        )
+      for (const name of ['A', 'B', 'bare']) {
+        vi.advanceTimersByTime(1000)
+        visit(1, name)
+      }
+      expect(urls()).toEqual(['B', 'A', 'bare without'])
+      for (const name of ['C', 'D', 'E']) {
+        vi.advanceTimersByTime(1000)
+        visit(1, name)
+      }
+      expect(urls()).toEqual(['E', 'D', 'C', 'B'])
+    })
+
+    it('asks the model for summaries only on request, one request at a time', async () => {
+      const { call, state, visit } = setup()
+      tabs.open.add(1)
+      tabs.activeId = 1
+      visit(1, 'A')
+      const { id } = state().current!
+      const listed = () => call(channels.history, '') as RecordedStack[]
+      expect(listed()).toMatchObject([{ summary: 'A', summarized: false }])
+      expect(complete).not.toHaveBeenCalled()
+
+      let answer = (_: { text: string }) => {}
+      complete.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      const writing = call(channels.summarizeHistory, [id, 'gone', id]) as Promise<void>
+      await expect(call(channels.summarizeHistory, [id])).rejects.toThrow('already being written')
+      answer({ text: '1: Letters of the alphabet.' })
+      await writing
+      expect(complete).toHaveBeenCalledTimes(1)
+      const { text } = complete.mock.calls[0]![0]
+      expect(text).toContain('- A (site.example)')
+      expect(text).not.toContain('https://')
+      expect(listed()).toMatchObject([{ summary: 'Letters of the alphabet.', summarized: true }])
+
+      complete.mockRejectedValueOnce(new Error('Not logged in'))
+      await expect(call(channels.summarizeHistory, [id])).rejects.toThrow('Not logged in')
+      for (const bad of [id, [1], Array.from({ length: 61 }, String)]) {
+        await expect(call(channels.summarizeHistory, bad)).rejects.toThrow(TypeError)
+      }
     })
   })
 

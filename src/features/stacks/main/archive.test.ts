@@ -151,6 +151,88 @@ describe('StackArchive', () => {
     expect(archive.pages('one')).toEqual([])
   })
 
+  it('keeps a written summary until the stack’s pages change, over a restart too', () => {
+    const first = archiveAt()
+    const stack = chain('one', 'a', 'b')
+    first.sync([stack], 10)
+    expect(first.list('')).toMatchObject([{ summary: 'A and B', summarized: false }])
+    const { stacks, store } = first.summarySources(['one', 'gone'])
+    expect(stacks).toEqual([
+      {
+        id: 'one',
+        name: 'one',
+        pages: [
+          { title: 'A', url: url('a') },
+          { title: 'B', url: url('b') },
+        ],
+      },
+    ])
+    store(
+      new Map([
+        ['one', 'Letters.'],
+        ['gone', 'Nothing.'],
+      ]),
+    )
+    first.close()
+    const archive = archiveAt(first.file)
+    expect(archive.list('')).toMatchObject([{ summary: 'Letters.', summarized: true }])
+    navigated(stack, { url: url('c'), entry: 'new', target: null }, 20)
+    archive.sync([stack], 20)
+    expect(archive.list('')).toMatchObject([{ summary: 'Letters.', summarized: false }])
+  })
+
+  it('drops summaries with a deleted page, cleared history and their stack', () => {
+    const archive = archiveAt()
+    const all = [chain('one', 'a', 'b'), chain('two', 'c')]
+    archive.sync(all, 10)
+    const write = () =>
+      archive.summarySources(['one', 'two']).store(
+        new Map([
+          ['one', 'First.'],
+          ['two', 'Second.'],
+        ]),
+      )
+    const summaries = () => archive.list('').map((stack) => stack.summary)
+    write()
+    archive.forgetPage(url('a'))
+    expect(summaries().sort()).toEqual(['A and B', 'Second.'])
+    // The deleted page is still open, but a model no longer reads of it.
+    const asked = archive.summarySources(['one'])
+    expect(asked.stacks[0]!.pages.map((page) => page.title)).toEqual(['B'])
+    archive.forgetPage(url('b'))
+    asked.store(new Map([['one', 'Written too late.']]))
+    expect(summaries()).not.toContain('Written too late.')
+    expect(archive.summarySources(['one']).stacks).toEqual([])
+    archive.clear()
+    expect(summaries()).not.toContain('Second.')
+    write()
+    archive.closeStack(all[1]!, 20)
+    archive.delete('two')
+    archive.close()
+    const db = new DatabaseSync(archive.file)
+    expect(db.prepare("SELECT * FROM summaries WHERE stack_id = 'two'").all()).toEqual([])
+    db.close()
+  })
+
+  it('opens a database written before summaries, with its stacks', () => {
+    const first = archiveAt()
+    first.closeStack(chain('one', 'a'), 10)
+    first.close()
+    const db = new DatabaseSync(first.file)
+    db.exec('DROP TABLE summaries; PRAGMA user_version = 1')
+    db.close()
+    expect(archiveAt(first.file).list('')).toMatchObject([{ id: 'one', summary: 'A' }])
+  })
+
+  it('names each page once by its history key, last visited first', () => {
+    const archive = archiveAt()
+    archive.sync([chain('one', 'a?q=1', 'b', 'a?q=2')], 10)
+    expect(archive.pageKeys('one')).toEqual([
+      { id: 3, url: url('a?q=2'), key: url('a') },
+      { id: 2, url: url('b'), key: url('b') },
+    ])
+  })
+
   it('refuses a database of a newer version', () => {
     const archive = archiveAt()
     archive.close()
