@@ -1,6 +1,6 @@
 # 0030. Write stack summaries only when asked
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Features: stacks
 - Spec: mosaic-shelf-t6w2np
