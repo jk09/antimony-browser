@@ -11,13 +11,14 @@ import {
 } from 'react'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
-import type {
-  StackCommand,
-  StackPageRow,
-  StackPages,
-  StackRow,
-  StacksState,
-  StackSummary,
+import {
+  SYSTEM_STACK,
+  type StackCommand,
+  type StackPageRow,
+  type StackPages,
+  type StackRow,
+  type StacksState,
+  type StackSummary,
 } from '../ipc'
 import { shortcutLabel } from '../shared/keys'
 import { guides, type Guide } from '../shared/guides'
@@ -427,8 +428,10 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   const running = agent !== null && agent.status !== 'idle'
   const current = stacks?.current ?? null
   const rows = useMemo(() => current?.rows ?? [], [current])
+  /** The browser's own pages show: there's no web page to reload or add a page to. */
+  const onSystem = current?.id === SYSTEM_STACK
   const activeId = current?.activeId ?? null
-  const loading = navigation?.loading ?? false
+  const loading = !onSystem && (navigation?.loading ?? false)
   const report = (reason: unknown) => console.error(reason)
 
   const hits = useMemo(() => searchPages(current?.rows ?? [], query), [current, query])
@@ -471,17 +474,17 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   const blocked = running ? 'Stop the assistant first to switch stacks' : undefined
 
   const reload = () => {
-    if (activeId !== null) api.navigation.reload().catch(report)
+    if (activeId !== null && !onSystem) api.navigation.reload().catch(report)
   }
   const newStack = () => {
     if (running) return
     api.stacks.create().catch(report)
   }
   // Ctrl/Cmd+T: the home page as a new branch of the current stack (nothing without a home page);
-  // an empty or missing stack is New stack's business.
+  // an empty or missing stack, and the browser's own pages, are New stack's business.
   const newPage = () => {
     if (running) return
-    if (activeId === null) return newStack()
+    if (activeId === null || onSystem) return newStack()
     api.stacks
       .home()
       .then((home) => (home === null ? undefined : api.navigation.go(home)))
@@ -592,6 +595,9 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   // stack (title or URL). Ctrl+Tab shows the whole list while it highlights a stack.
   const listWords = queryWords(listQuery)
   const allStacks = stacks?.stacks ?? []
+  /** The System stack stays on top of the user's order, which main counts without it. */
+  const pinned = allStacks[0]?.system ? 1 : 0
+  const ownCount = allStacks.length - pinned
   const shownStacks =
     listWords.length === 0 || cycle
       ? allStacks
@@ -626,7 +632,8 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   /** Moves a stack from position `from` to the gap `gap` of the shown order (as main will). */
   const moveStack = (id: string, from: number, gap: number) => {
     const to = gap > from ? gap - 1 : gap
-    if (to !== from) api.stacks.move(id, to).catch(report)
+    const index = Math.max(0, to - pinned)
+    if (index !== from - pinned) api.stacks.move(id, index).catch(report)
   }
   const onRowDragOver = (event: DragEvent<HTMLLIElement>, n: number) => {
     if (!drag) return
@@ -663,9 +670,9 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
     if (!canReorder) return
     event.preventDefault()
     const to = n + step
-    if (to < 0 || to >= allStacks.length) return
+    if (stack.system || to < pinned || to >= allStacks.length) return
     refocusStack.current = stack.id
-    api.stacks.move(stack.id, to).catch(report)
+    api.stacks.move(stack.id, to - pinned).catch(report)
   }
   useEffect(() => {
     const id = refocusStack.current
@@ -691,7 +698,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   // A click from the keyboard (detail 0) switches at once; a mouse click waits for a second one.
   const onRowClick = (event: ReactMouseEvent, stack: StackSummary) => {
     cancelPendingSwitch()
-    if (event.detail === 0 || !canRename) return switchStack(stack)
+    if (event.detail === 0 || !canRename || stack.system) return switchStack(stack)
     if (event.detail === 1) {
       pendingSwitch.current = setTimeout(() => {
         pendingSwitch.current = null
@@ -703,7 +710,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
   const canRename = !running && !cycle
   const startRename = (stack: StackSummary) => {
     cancelPendingSwitch()
-    if (canRename) setRenaming({ id: stack.id, text: stack.name })
+    if (canRename && !stack.system) setRenaming({ id: stack.id, text: stack.name })
   }
   const endRename = (save: boolean) => {
     const edit = renaming
@@ -786,7 +793,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
             aria-activedescendant={
               listWords.length > 0 && listIndex >= 0 ? listOptionId(listIndex) : undefined
             }
-            placeholder={`Search ${allStacks.length} ${allStacks.length === 1 ? 'stack' : 'stacks'}`}
+            placeholder={`Search ${ownCount} ${ownCount === 1 ? 'stack' : 'stacks'}`}
             title="Search all stacks and their pages (Ctrl+Tab switches stacks)"
             spellCheck={false}
             autoComplete="off"
@@ -827,7 +834,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                 key={stack.id}
                 id={listOptionId(n)}
                 data-stack-id={stack.id}
-                draggable={canReorder}
+                draggable={canReorder && !stack.system}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = 'move'
                   // Dropped into the prompt it is a reference, so it keeps the @.
@@ -858,17 +865,23 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                 }
                 onMouseMove={() => listWords.length > 0 && n !== listIndex && setListSelected(n)}
               >
-                <button
-                  type="button"
-                  className="stack-look"
-                  aria-label={`Colour and icon of ${labelOf(stack)}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={styling?.id === stack.id}
-                  title="Change colour and icon"
-                  onClick={(event) => toggleLook(event, stack)}
-                >
-                  <StackBadge color={stack.color} icon={stack.icon} />
-                </button>
+                {stack.system ? (
+                  <span className="stack-look system">
+                    <StackBadge color={stack.color} icon={stack.icon} system />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="stack-look"
+                    aria-label={`Colour and icon of ${labelOf(stack)}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={styling?.id === stack.id}
+                    title="Change colour and icon"
+                    onClick={(event) => toggleLook(event, stack)}
+                  >
+                    <StackBadge color={stack.color} icon={stack.icon} />
+                  </button>
+                )}
                 {renaming?.id === stack.id ? (
                   <span className="stack-list-item stack-rename">
                     <input
@@ -913,15 +926,18 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                     title={
                       (blocked ??
                         [
-                          canRename && 'Double-click or F2 to rename',
-                          canReorder && 'drag or Alt+↑/↓ to reorder',
+                          canRename && !stack.system && 'Double-click or F2 to rename',
+                          canReorder && !stack.system && 'drag or Alt+↑/↓ to reorder',
                         ]
                           .filter(Boolean)
                           .join('; ')) ||
                       undefined
                     }
                     aria-keyshortcuts={
-                      [canRename && 'F2', canReorder && 'Alt+ArrowUp Alt+ArrowDown']
+                      [
+                        canRename && !stack.system && 'F2',
+                        canReorder && !stack.system && 'Alt+ArrowUp Alt+ArrowDown',
+                      ]
                         .filter(Boolean)
                         .join(' ') || undefined
                     }
@@ -944,7 +960,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
                   </button>
                 )}
                 <AudioButton stack={stack} label={labelOf(stack)} />
-                {renaming?.id !== stack.id && (
+                {!stack.system && renaming?.id !== stack.id && (
                   <button
                     type="button"
                     className="stack-list-rename"
@@ -1052,7 +1068,7 @@ export function StackColumns({ onReveal }: { onReveal?: () => void }) {
             aria-label="Reload page"
             title={`Reload page (${hint('reload')})`}
             aria-keyshortcuts={ariaShortcut('reload')}
-            disabled={activeId === null}
+            disabled={activeId === null || onSystem}
             onClick={reload}
           >
             ↻

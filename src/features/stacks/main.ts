@@ -5,7 +5,7 @@ import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
-import { complete, provideStacks, type StackInfo } from '../agent/main'
+import { complete, onRunStart, provideStacks, type StackInfo } from '../agent/main'
 import { onHistoryCleared, onPageDeleted, onPageMoved, pageKey, pagePicture } from '../history/main'
 import { getTabs, onPageEvent, setHistoryResolver, type PageEvent } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
@@ -13,6 +13,7 @@ import {
   channels,
   DEFAULT_HOME,
   MAX_STACK_QUERY,
+  SYSTEM_STACK,
   MAX_SUMMARIZED_STACKS,
   type ImportedStack,
   type ImportedStacks,
@@ -22,6 +23,8 @@ import {
   type StackCover,
   type StackPages,
   type StacksState,
+  type StackSummary,
+  type SystemPageId,
 } from './ipc'
 import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
@@ -29,6 +32,13 @@ import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './m
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
+import {
+  isSystemPage,
+  SYSTEM_TITLE,
+  SystemStack,
+  systemNodeId,
+  systemPageAt,
+} from './shared/system'
 import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './shared/stored'
 import {
   backTarget,
@@ -105,6 +115,13 @@ export function importStacks(groups: ImportedStack[]): ImportedStacks {
   return stackImporter(groups)
 }
 
+let systemPageFocus: (() => boolean) | null = null
+
+/** Gives the browser's own page the keyboard if one is shown (prompt's `focusPage`); else false. */
+export function focusSystemPage(): boolean {
+  return systemPageFocus?.() ?? false
+}
+
 export function register({ window, browsingSession, ipc, fileMenu }: MainContext): void {
   const tabs = getTabs()
   if (!tabs) throw new Error('stacks needs navigation to be registered first')
@@ -159,6 +176,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   const byRecentUse = () => [...stacks.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt)
   const current = () => (currentId === null ? null : (stacks.get(currentId) ?? null))
 
+  // The browser's own pages (history, skills…) have a stack of their own, kept apart from the
+  // others: no tab, not stored, not in the stack history and unknown to the assistant.
+  const system = new SystemStack()
+
   const audioOf = (stack: Stack): StackAudio => {
     const tabId = tabOfStack.get(stack.id)
     const audio = tabId === undefined ? null : tabs.audio(tabId)
@@ -171,32 +192,70 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return node ? node.title || node.url : ''
   }
 
+  const systemPages = () => ({
+    id: SYSTEM_STACK,
+    name: SYSTEM_STACK,
+    rows: system.rows(),
+    activeId: system.active === null ? null : systemNodeId(system.active),
+  })
+  /** For Ctrl+Tab: what is shown comes first, also after a web page behind it was used by itself. */
+  const recentIds = () => {
+    const ids = byRecentUse().map((s) => s.id)
+    if (system.size === 0) return ids
+    const newer = [...stacks.values()].filter((s) => s.lastUsedAt >= system.lastUsedAt).length
+    ids.splice(system.shown ? 0 : Math.max(newer, currentId === null ? 0 : 1), 0, SYSTEM_STACK)
+    return ids
+  }
+
   const state = (): StacksState => {
     const stack = current()
+    const own: StackSummary[] =
+      system.size === 0
+        ? []
+        : [
+            {
+              id: SYSTEM_STACK,
+              name: SYSTEM_STACK,
+              rootTitle: SYSTEM_TITLE,
+              pages: system.size,
+              audio: null,
+              color: 'blue',
+              icon: 'case',
+              system: true,
+            },
+          ]
+    const others = inOrder().map((s): StackSummary => ({
+      id: s.id,
+      name: s.name ?? '',
+      rootTitle: rootTitle(s),
+      pages: nodeCount(s),
+      audio: audioOf(s),
+      color: s.color,
+      icon: s.icon,
+    }))
     return {
-      current: stack && {
-        id: stack.id,
-        name: stack.name ?? '',
-        rows: rows(stack),
-        activeId: stack.activeId,
-      },
-      stacks: inOrder().map((s) => ({
-        id: s.id,
-        name: s.name ?? '',
-        rootTitle: rootTitle(s),
-        pages: nodeCount(s),
-        audio: audioOf(s),
-        color: s.color,
-        icon: s.icon,
-      })),
-      recent: byRecentUse().map((s) => s.id),
+      current: system.shown
+        ? systemPages()
+        : stack && {
+            id: stack.id,
+            name: stack.name ?? '',
+            rows: rows(stack),
+            activeId: stack.activeId,
+          },
+      // On top, so it isn't lost below the user's stacks.
+      stacks: [...own, ...others],
+      recent: recentIds(),
     }
   }
 
+  let systemSent = JSON.stringify(system.state())
   let timer: ReturnType<typeof setTimeout> | null = null
   const publish = () => {
     timer ??= setTimeout(() => {
       timer = null
+      const own = system.state()
+      if (JSON.stringify(own) !== systemSent) ipc.send(channels.systemChanged, own)
+      systemSent = JSON.stringify(own)
       ipc.send(channels.stateChanged, state())
     }, PUBLISH_DELAY_MS)
   }
@@ -220,6 +279,38 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     currentId = stack.id
     stack.lastUsedAt = Date.now()
   }
+
+  /** Shows the web page again; the browser's own pages stay open in their stack. */
+  const leaveSystem = () => {
+    if (!system.shown) return
+    system.shown = false
+    const stack = current()
+    if (stack) stack.lastUsedAt = Date.now()
+    publish()
+  }
+  const showSystemPage = (page: SystemPageId | null) => {
+    system.show(page, Date.now())
+    // The page is drawn by the chrome UI; the hidden web page must not keep the keyboard.
+    window.webContents.focus()
+    publish()
+  }
+  const closeSystemPage = (page: SystemPageId) => {
+    const emptied = system.close(page)
+    if (emptied) {
+      const stack = current()
+      const tabId = stack && tabOfStack.get(stack.id)
+      if (stack) stack.lastUsedAt = Date.now()
+      if (typeof tabId === 'number') tabs.focus(tabId)
+    }
+    publish()
+  }
+  systemPageFocus = () => {
+    if (!system.shown) return false
+    showSystemPage(system.active)
+    return true
+  }
+  // What the assistant or a skill does to the page must be seen (and captured at its real size).
+  onRunStart(leaveSystem)
 
   const closeStack = (stack: Stack) => {
     const tabId = tabOfStack.get(stack.id)
@@ -245,7 +336,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   const takenNames = (except: Stack) =>
-    new Set([...stacks.values()].flatMap((s) => (s !== except && s.name !== null ? [s.name] : [])))
+    new Set([
+      SYSTEM_STACK,
+      ...[...stacks.values()].flatMap((s) => (s !== except && s.name !== null ? [s.name] : [])),
+    ])
 
   /**
    * A new name the user asked for (the stack list or the assistant): slugged like derived names, made
@@ -302,6 +396,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   const switchTo = (stack: Stack) => {
+    leaveSystem()
     makeCurrent(stack)
     const tabId = tabOfStack.get(stack.id)
     if (tabId !== undefined) tabs.activate(tabId)
@@ -347,7 +442,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         changed()
         return
       }
+      // The user or the assistant asked something of the shown tab: a typed address, back, reload.
+      case 'requested':
+        return leaveSystem()
       case 'activated': {
+        leaveSystem()
         const id = stackOfTab.get(event.tabId)
         if (id !== undefined && id !== currentId) {
           makeCurrent(stacks.get(id)!)
@@ -451,14 +550,37 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   ipc.handle(channels.state, () => state())
+  ipc.handle(channels.system, () => system.state())
+  const parseSystemPage = (channel: string, value: unknown): SystemPageId => {
+    if (!isSystemPage(value)) throw new TypeError(`${channel} expects one of the browser's pages`)
+    return value
+  }
+  ipc.handle(channels.openSystemPage, (value) =>
+    showSystemPage(parseSystemPage(channels.openSystemPage, value)),
+  )
+  ipc.handle(channels.closeSystemPage, (value) =>
+    closeSystemPage(parseSystemPage(channels.closeSystemPage, value)),
+  )
+  /** An open page of the System stack by its node id. */
+  const parseSystemNode = (channel: string, value: unknown): SystemPageId => {
+    const page = systemPageAt(value)
+    if (!page || !system.has(page)) {
+      throw new TypeError(`${channel} expects an open page of the ${SYSTEM_STACK} stack`)
+    }
+    return page
+  }
   ipc.handle(channels.goToNode, (value) => {
+    if (system.shown) return showSystemPage(parseSystemNode(channels.goToNode, value))
     const stack = current()
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.goToNode} expects a node of the current stack`)
     }
     goToNode(stack, value)
   })
-  ipc.handle(channels.switch, (value) => switchTo(parseStackId(channels.switch, value)))
+  ipc.handle(channels.switch, (value) => {
+    if (value === SYSTEM_STACK && system.size > 0) return showSystemPage(system.active)
+    switchTo(parseStackId(channels.switch, value))
+  })
   ipc.handle(channels.rename, (value) => {
     const { stackId, name } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
@@ -535,6 +657,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
    * the stack named after the next page), else empty at the prompt.
    */
   const openNewStack = () => {
+    leaveSystem()
     const cur = current()
     // An empty current stack already is a new one; it only needs the home page.
     const empty = cur && cur.rootId === null ? cur : null
@@ -640,15 +763,25 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
   const closeAndSwitch = (stack: Stack) => {
     const wasCurrent = stack.id === currentId
+    // Closing a stack from the list leaves the browser's own page that is shown in place.
+    const staysShown = system.shown
     closeStack(stack)
     const next = byRecentUse()[0]
     if (wasCurrent && next) switchTo(next)
     // The last stack closed: a new one at the home page.
     else if (wasCurrent && home !== null) openNewStack()
+    if (staysShown && !system.shown) showSystemPage(system.active)
     changed()
   }
-  ipc.handle(channels.close, (value) => closeAndSwitch(parseStackId(channels.close, value)))
+  ipc.handle(channels.close, (value) => {
+    if (value === SYSTEM_STACK && system.size > 0) {
+      for (const page of system.state().open) closeSystemPage(page)
+      return
+    }
+    closeAndSwitch(parseStackId(channels.close, value))
+  })
   ipc.handle(channels.closeNode, (value) => {
+    if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
     const stack = current()
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.closeNode} expects a node of the current stack`)
@@ -792,11 +925,18 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (typeof value !== 'string') throw new TypeError(`${channels.outline} expects a name`)
     const [name, ref] = value.replace(/^@/, '').split('/', 2)
     const stack = [...stacks.values()].find((s) => s.name === name)
+    if (!stack && name === SYSTEM_STACK && system.size > 0) {
+      const open = system.rows().filter((row) => ref === undefined || slug(row.title) === ref)
+      return `${SYSTEM_TITLE}, opened by these commands:\n${open.map((row) => `${row.title}: ${row.url}`).join('\n')}`
+    }
     if (!stack) return null
     return ref === undefined ? outline(stack) : pageOutline(stack, ref)
   })
-  ipc.handle(channels.pages, (): StackPages[] =>
-    byRecentUse()
+  ipc.handle(channels.pages, (): StackPages[] => [
+    ...(system.size === 0
+      ? []
+      : [{ ...systemPages(), rootTitle: SYSTEM_TITLE, rows: pageRefs(system.rows()) }]),
+    ...byRecentUse()
       .filter((stack) => stack.name)
       .map((stack) => ({
         id: stack.id,
@@ -805,9 +945,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         rows: pageRefs(rows(stack)),
         activeId: stack.activeId,
       })),
-  )
+  ])
   /** Goes to a page of an open stack, switching to the stack if needed; focuses the page. */
   const openPage = (stack: Stack, nodeId: number) => {
+    leaveSystem()
     if (stack.id !== currentId) {
       makeCurrent(stack)
       const tabId = tabOfStack.get(stack.id)
@@ -820,6 +961,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
   ipc.handle(channels.openPage, (value) => {
     const { stackId, nodeId } = (value ?? {}) as { stackId?: unknown; nodeId?: unknown }
+    if (stackId === SYSTEM_STACK) return showSystemPage(parseSystemNode(channels.openPage, nodeId))
     const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
     if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
       throw new TypeError(

@@ -112,6 +112,8 @@ export type PageEvent = { tabId: number } & (
   | { type: 'loaded'; url: string }
   /** The page asked for a new window; the tab was created for it (`active`: it was shown). */
   | { type: 'opened'; openerId: number; active: boolean }
+  /** The user or the assistant asked something of the active tab: an address, back, reload. */
+  | { type: 'requested' }
   /** The tab became the active one ('' before its first page). */
   | { type: 'activated'; url: string }
   /** The tab started or stopped playing sound, or was muted or unmuted. */
@@ -282,6 +284,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const open = (tab: Tab, input: string, transition: Transition) => {
     const url = toUrl(input)
     if (url === null) return null
+    if (tab === active) emit({ tabId: tab.id, type: 'requested' })
     tab.pending = transition
     load(tab, url)
     return url
@@ -438,7 +441,9 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
 
   const onActive = (action: (tab: Tab) => void) => () => {
-    if (live(active)) action(active)
+    if (!live(active)) return
+    emit({ tabId: active.id, type: 'requested' })
+    action(active)
   }
 
   const goBack = onActive((tab) => {

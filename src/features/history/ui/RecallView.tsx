@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { makeWay } from '../../../shared/make-way'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { MAX_QUERY, type RecalledPage, type RecallResult, type RecallView as View } from '../ipc'
 import { layoutCloud, scaleSize, type CloudItem } from '../shared/cloud-layout'
 import { sketchToJpeg, SketchPad, type Stroke } from './SketchPad'
@@ -137,6 +137,10 @@ function Cloud({
   )
 }
 
+const openRecall = () => {
+  window.antimony.stacks.openSystemPage('recall').catch((reason: unknown) => console.error(reason))
+}
+
 /**
  * Recall: pages from history that match a request or a sketch, chosen by the selected model and
  * shown as a keyword or picture cloud over the page area (the page view is hidden meanwhile).
@@ -144,7 +148,9 @@ function Cloud({
  */
 export function RecallView() {
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
+  /** Opened with an answer or a request: the keyboard stays where it is. */
+  const keepFocus = useRef(false)
   const [query, setQuery] = useState('')
   const [strokes, setStrokes] = useState<Stroke[]>([])
   const [result, setResult] = useState<RecallResult | null>(null)
@@ -197,11 +203,11 @@ export function RecallView() {
   useEffect(
     () =>
       api.history.onOpenRecall((text) => {
-        setOpen(true)
-        setQuery(text)
         // With a request the user stays in the prompt, where they typed it.
+        keepFocus.current = text.trim() !== ''
+        openRecall()
+        setQuery(text)
         if (text.trim()) recall(text)
-        else field.current?.focus()
       }),
     [api, recall],
   )
@@ -211,7 +217,8 @@ export function RecallView() {
     () =>
       api.history.onRecallShown((shown) => {
         latest.current++
-        setOpen(true)
+        keepFocus.current = true
+        openRecall()
         setBusy(false)
         setError(null)
         setSelected(null)
@@ -245,28 +252,27 @@ export function RecallView() {
     }
   }, [api, result])
 
-  // It covers the page: make way for what the user opens or asks for next.
   useEffect(
     () =>
-      makeWay(api, () => {
+      followSystemPage(api.stacks, 'recall', setPage, () => {
         latest.current++
         setBusy(false)
-        setOpen(false)
+        api.history.cancelRecall().catch((reason: unknown) => console.error(reason))
       }),
     [api],
   )
+  useEffect(() => {
+    if (page.shown && !keepFocus.current) field.current?.focus()
+    if (page.shown) keepFocus.current = false
+  }, [page.shown, page.asked])
 
-  if (!open) return null
+  if (!page.open) return null
 
   const close = () => {
-    latest.current++
-    setBusy(false)
-    setOpen(false)
-    api.history.cancelRecall().catch((reason: unknown) => console.error(reason))
+    api.stacks.closeSystemPage('recall').catch((reason: unknown) => console.error(reason))
   }
 
   const openPage = (page: RecalledPage) => {
-    close()
     api.navigation.go(page.url).catch((reason: unknown) => console.error(reason))
   }
 
@@ -283,7 +289,12 @@ export function RecallView() {
     : []
 
   return (
-    <section className="recall-view" aria-label="Recall" onKeyDown={onKeyDown}>
+    <section
+      className="system-page recall-view"
+      hidden={!page.shown}
+      aria-label="Recall"
+      onKeyDown={onKeyDown}
+    >
       <header className="recall-header">
         <h2>Recall</h2>
         <button

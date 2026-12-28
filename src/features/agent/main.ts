@@ -82,6 +82,14 @@ export function complete(request: CompletionRequest): Promise<Completion> {
   return completer(request)
 }
 
+const runStartListeners = new Set<() => void>()
+
+/** Calls `listener` when the assistant or a skill starts to work. Returns an unsubscribe function. */
+export function onRunStart(listener: () => void): () => void {
+  runStartListeners.add(listener)
+  return () => runStartListeners.delete(listener)
+}
+
 /** Lets the assistant search browsing history (search_history); called by the history feature. */
 export function provideHistorySearch(port: HistoryPort): void {
   historySearch = port
@@ -166,6 +174,7 @@ export function register({ ipc, fileMenu }: MainContext): void {
     return { text: answer, model }
   }
 
+  let working = false
   const current = new Agent({
     runCli: (turn) => runCliTurn(cli(), turn),
     browser: () => {
@@ -180,7 +189,12 @@ export function register({ ipc, fileMenu }: MainContext): void {
     helpTopics: () => helpTopics(),
     language: browserLanguage,
     settings: () => store.get(),
-    onState: (state) => ipc.send(channels.stateChanged, state),
+    onState: (state) => {
+      const started = state.status !== 'idle' && !working
+      working = state.status !== 'idle'
+      if (started) for (const listener of runStartListeners) listener()
+      ipc.send(channels.stateChanged, state)
+    },
     onDebug: (event, label) => ipc.send(channels.debugLogChanged, { event, label }),
   })
   agent = current

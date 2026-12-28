@@ -4,7 +4,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 
 ## Entry points
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
-- UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page over the page area (the page view is hidden meanwhile): a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; each tagged Script or AI (`Skill.ai`: a step asks the model)) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
+- UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page, a page of the System stack (stacks) over the page area: a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; each tagged Script or AI (`Skill.ai`: a step asks the model)) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
 - Main: `register` in `main.ts` – macro store, `provideMacros` (the agent's `save_macro`, `list_macros`, `delete_macro`), `provideHelpTopics` (commands, built-in skills and macros for `/help`), argument binding, replay through the agent
 - Shared: `shared/params.ts` (names, `{{params}}`, binding arguments), `shared/builtins.ts`
 
@@ -20,7 +20,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 - Replays make no model request (apart from `/link-summaries`' one summary request), need page access for page steps, ask one approval for any page actions, and stop at the first failing step – `../agent/main/agent.test.ts › Agent.replay`, `e2e/prompt.spec.ts`
 
 ## Dependencies
-- Features: agent (`replay`, `checkStep`, `provideMacros`, `provideHelpTopics` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list, the help)
+- Features: stacks (`openSystemPage`, through its bridge), agent (`replay`, `checkStep`, `provideMacros`, `provideHelpTopics` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list, the help)
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `src/shared/macro-args.ts` (the argument syntax: `parseArgs`, `paramLabel`, and `argumentHint` for the prompt's faint hint)
 - Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps }] }`)
 
@@ -34,4 +34,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0004, 0013, 0017, 0018
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0004, 0013, 0017, 0018, 0031

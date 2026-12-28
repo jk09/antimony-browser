@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | The stack history shows each stack as a square with thumbnails, name, number of tabs and a short summary |
 | **Spec ID** | mosaic-shelf-t6w2np |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |

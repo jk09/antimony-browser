@@ -482,7 +482,11 @@ describe('navigation main', () => {
   it('tells other features how each navigation started', () => {
     const { go, page } = setup()
     const events: unknown[] = []
-    const unsubscribe = onPageEvent((event) => events.push(event))
+    let requested = 0
+    const unsubscribe = onPageEvent((event) => {
+      if (event.type === 'requested') requested++
+      else events.push(event)
+    })
     const fire = (name: string, ...args: unknown[]) =>
       page.webContents.listeners.get(name)!({}, ...args)
 
@@ -517,6 +521,8 @@ describe('navigation main', () => {
       transition,
       entry,
     })
+    // Not for the link: that is the page's own doing.
+    expect(requested).toBe(4)
     expect(events).toEqual([
       nav('https://example.com/', 200, 'typed', 'new'),
       nav('https://example.com/next', 200, 'link', 'new'),
@@ -534,7 +540,9 @@ describe('navigation main', () => {
     vi.useFakeTimers({ now: 1_000_000 })
     const { go, page } = setup()
     const events: unknown[] = []
-    const unsubscribe = onPageEvent((event) => events.push(event))
+    const unsubscribe = onPageEvent((event) => {
+      if (event.type !== 'requested') events.push(event)
+    })
     const fire = (name: string, ...args: unknown[]) =>
       page.webContents.listeners.get(name)!({}, ...args)
     go('example.com')

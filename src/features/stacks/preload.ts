@@ -1,5 +1,11 @@
 import { ipcRenderer } from 'electron'
-import { channels, type StackCommand, type StacksApi, type StacksState } from './ipc'
+import {
+  channels,
+  type StackCommand,
+  type StacksApi,
+  type StacksState,
+  type SystemState,
+} from './ipc'
 
 export const stacksBridge: StacksApi = {
   state: () => ipcRenderer.invoke(channels.state),
@@ -31,6 +37,14 @@ export const stacksBridge: StacksApi = {
     const wrapped = (_: unknown, query: string) => listener(query)
     ipcRenderer.on(channels.openHistory, wrapped)
     return () => ipcRenderer.off(channels.openHistory, wrapped)
+  },
+  system: () => ipcRenderer.invoke(channels.system),
+  openSystemPage: (page) => ipcRenderer.invoke(channels.openSystemPage, page),
+  closeSystemPage: (page) => ipcRenderer.invoke(channels.closeSystemPage, page),
+  onSystemChanged: (listener) => {
+    const wrapped = (_: unknown, state: SystemState) => listener(state)
+    ipcRenderer.on(channels.systemChanged, wrapped)
+    return () => ipcRenderer.off(channels.systemChanged, wrapped)
   },
   onChanged: (listener) => {
     const wrapped = (_: unknown, state: StacksState) => listener(state)

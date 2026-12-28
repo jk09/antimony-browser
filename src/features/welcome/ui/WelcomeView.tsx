@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { claudeModels, type AgentSettings, type CliCheck, type CliCheckStep } from '../../agent/ipc'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 
 const allSteps = [
   { id: 'cli', title: 'Claude Code CLI' },
@@ -145,7 +146,7 @@ export function WelcomeView({
     (s) => (s.id !== 'theme' || themeStep) && (s.id !== 'import' || importStep),
   )
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
   const [step, setStep] = useState<StepId>('cli')
   const [installed, setInstalled] = useState<boolean | null>(null)
   const [check, setCheck] = useState<CliCheck | null>(null)
@@ -155,11 +156,19 @@ export function WelcomeView({
   const platform = platformOf(navigator.userAgent)
 
   const show = useCallback(() => {
-    setOpen(true)
+    api.stacks.openSystemPage('welcome').catch((reason: unknown) => console.error(reason))
     setStep('cli')
     setInstalled(null)
     setCheck(null)
-  }, [])
+  }, [api])
+  // Closed any way (also in the stack), setup is done; only left, it opens again at the next start.
+  useEffect(
+    () =>
+      followSystemPage(api.stacks, 'welcome', setPage, () => {
+        api.welcome.setDone(true).catch((reason: unknown) => console.error(reason))
+      }),
+    [api],
+  )
 
   useEffect(() => {
     api.welcome
@@ -178,8 +187,8 @@ export function WelcomeView({
     return api.agent.onSettingsChanged(setSettings)
   }, [api])
   useEffect(() => {
-    if (open) view.current?.focus()
-  }, [open, step])
+    if (page.shown) view.current?.focus()
+  }, [page.shown, page.asked, step])
 
   const runCheck = useCallback(() => {
     setChecking(true)
@@ -197,11 +206,10 @@ export function WelcomeView({
       .finally(() => setChecking(false))
   }, [api])
 
-  if (!open) return null
+  if (!page.open) return null
 
   const close = () => {
-    setOpen(false)
-    api.welcome.setDone(true).catch((reason: unknown) => console.error(reason))
+    api.stacks.closeSystemPage('welcome').catch((reason: unknown) => console.error(reason))
   }
   const go = (next: StepId) => {
     setStep(next)
@@ -239,7 +247,8 @@ export function WelcomeView({
   return (
     <section
       ref={view}
-      className="welcome-view"
+      className="system-page welcome-view"
+      hidden={!page.shown}
       aria-label="Welcome"
       tabIndex={-1}
       onKeyDown={onKeyDown}

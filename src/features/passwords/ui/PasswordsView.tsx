@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import {
   MAX_FIELD,
   MAX_URL,
@@ -209,11 +210,12 @@ function Unlock({ status, onDone }: { status: PasswordsStatus; onDone: () => voi
 /**
  * The Passwords page over the page area (the page view is hidden meanwhile): unlock Bitwarden and
  * search, reveal, copy, add, change and delete logins. Opened by /passwords, the key menu and the
- * File menu, closed with × or Escape. Closing drops every revealed password.
+ * File menu, closed with × or Escape. Leaving or closing it drops every revealed password.
  */
 export function PasswordsView() {
-  const api = window.antimony.passwords
-  const [open, setOpen] = useState(false)
+  const { passwords: api, stacks } = window.antimony
+  const [page, setPage] = useState(closedPage)
+  const { open } = page
   const [status, setStatus] = useState<PasswordsStatus | null>(null)
   const [logins, setLogins] = useState<Login[]>([])
   const [filter, setFilter] = useState('')
@@ -232,26 +234,40 @@ export function PasswordsView() {
   useEffect(
     () =>
       api.onOpen(({ url }) => {
-        setOpen(true)
+        stacks.openSystemPage('passwords').catch((reason: unknown) => console.error(reason))
         setNotice(null)
         setForm(url ? { source: 'local', url, username: '', password: '' } : null)
         refresh()
       }),
-    [api, refresh],
+    [api, stacks, refresh],
+  )
+  useEffect(
+    () =>
+      followSystemPage(
+        stacks,
+        'passwords',
+        (state) => {
+          setPage(state)
+          // A revealed password doesn't wait behind another page.
+          if (!state.shown) setRevealed(null)
+        },
+        () => {
+          setFilter('')
+          setForm(null)
+          setDeleting(null)
+        },
+      ),
+    [stacks],
   )
   useEffect(() => (open ? api.onListChanged(refresh) : undefined), [api, open, refresh])
   useEffect(() => {
-    if (open) search.current?.focus()
-  }, [open])
+    if (page.shown) search.current?.focus()
+  }, [page.shown, page.asked])
 
   if (!open) return null
 
   const close = () => {
-    setOpen(false)
-    setFilter('')
-    setForm(null)
-    setRevealed(null)
-    setDeleting(null)
+    stacks.closeSystemPage('passwords').catch((reason: unknown) => console.error(reason))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return
@@ -305,7 +321,12 @@ export function PasswordsView() {
   }
 
   return (
-    <section className="passwords-view" aria-label="Passwords" onKeyDown={onKeyDown}>
+    <section
+      className="system-page passwords-view"
+      hidden={!page.shown}
+      aria-label="Passwords"
+      onKeyDown={onKeyDown}
+    >
       <header className="skills-header">
         <h2>Passwords</h2>
         <button

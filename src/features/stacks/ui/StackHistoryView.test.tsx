@@ -116,12 +116,13 @@ describe('StackHistoryView', () => {
     expect(screen.getByRole('button', { name: 'Write summaries' })).toBeTruthy()
   })
 
-  it('restores a closed stack, or opens one of its pages, and closes', async () => {
+  it('restores a closed stack, or opens one of its pages, and stays open', async () => {
     const { api, emit } = await open([stack('maths', { closedAt: 5 })])
     pick(/^maths/)
     pick(/^Restore stack$/)
     expect(api.stacks.restore).toHaveBeenCalledWith('maths')
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Stack history' })).toBeNull())
+    act(() => emit.leaveSystem())
+    expect(screen.queryByRole('region', { name: 'Stack history' })).toBeNull()
     act(() => emit.stackHistory(''))
     fireEvent.click(await screen.findByRole('button', { name: /^maths/ }))
     fireEvent.click(await within(await cards('maths')).findByRole('button', { name: /Gauss/ }))

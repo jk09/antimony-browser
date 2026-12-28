@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fakeApi, idleState } from '../../../app/renderer/fake-api'
+import { fakeApi } from '../../../app/renderer/fake-api'
 import type { RecalledPage, RecallResult } from '../ipc'
 import { cloudItems, RecallView } from './RecallView'
 import { sketchToJpeg, type Stroke } from './SketchPad'
@@ -97,8 +97,8 @@ describe('RecallView', () => {
     expect(size('savanna')).toBeGreaterThan(size('zoo'))
   })
 
-  it('lists the pages of a keyword and opens one, closing Recall', async () => {
-    const { api } = await openRecall()
+  it('lists the pages of a keyword and opens one, keeping the answer', async () => {
+    const { api, emit } = await openRecall()
     fireEvent.click(await screen.findByRole('button', { name: 'savanna, 1 page' }))
     const list = screen.getByRole('complementary', { name: 'Pages about savanna' })
     expect(
@@ -108,8 +108,10 @@ describe('RecallView', () => {
     ).toEqual(['Lions of the Serengetiexample.com/1'])
     fireEvent.click(within(list).getByRole('button'))
     expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/1')
-    expect(api.history.cancelRecall).toHaveBeenCalled()
+    act(() => emit.leaveSystem())
     expect(screen.queryByRole('region', { name: 'Recall' })).toBeNull()
+    expect(document.querySelector('.recall-view')!.textContent).toContain('savanna')
+    expect(api.history.cancelRecall).not.toHaveBeenCalled()
   })
 
   it('switches to pictures: screenshots or titles, sized by score', async () => {
@@ -153,22 +155,6 @@ describe('RecallView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear sketch' }))
     expect(screen.queryByText(/your sketch/)).toBeNull()
     expect(recall.disabled).toBe(true)
-  })
-
-  it('makes way when another page is shown, not when the same one reloads', async () => {
-    const { emit } = await openRecall()
-    const page = { url: '', title: '', loading: true, canGoBack: false, canGoForward: false }
-    act(() => emit.navigation(page))
-    expect(screen.getByRole('search')).toBeTruthy()
-    act(() => emit.navigation({ ...page, url: 'https://example.com/' }))
-    expect(screen.queryByRole('search')).toBeNull()
-  })
-
-  it('makes way when the user asks for something, such as /reload', async () => {
-    const { emit } = await openRecall()
-    expect(screen.getByRole('search')).toBeTruthy()
-    act(() => emit.state({ ...idleState, status: 'running' }))
-    expect(screen.queryByRole('search')).toBeNull()
   })
 
   it('shows notices, "nothing matches" and errors; Escape closes', async () => {

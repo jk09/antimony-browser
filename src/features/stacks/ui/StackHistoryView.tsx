@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import type { AgentState } from '../../agent/ipc'
 import {
   MAX_STACK_QUERY,
@@ -119,7 +120,8 @@ function Picture({ stackId, page }: { stackId: string; page: RecordedPage }) {
  */
 export function StackHistoryView() {
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
+  const { open } = page
   const [query, setQuery] = useState('')
   const [stacks, setStacks] = useState<RecordedStack[] | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -140,19 +142,27 @@ export function StackHistoryView() {
   useEffect(
     () =>
       api.stacks.onOpenHistory((text) => {
-        setOpen(true)
+        api.stacks.openSystemPage('stack-history').catch(report)
         setQuery(text)
         setSelectedId(null)
         setError(null)
         setRequest((n) => n + 1)
-        field.current?.focus()
       }),
     [api],
   )
   // Keyboard focus goes into the page, so Escape closes it (as on the Recall page).
   useEffect(() => {
-    if (open) field.current?.focus()
-  }, [open])
+    if (page.shown) (back.current ?? field.current)?.focus()
+  }, [page.shown, page.asked])
+  useEffect(
+    () =>
+      followSystemPage(api.stacks, 'stack-history', setPage, () => {
+        setStacks(null)
+        setSelectedId(null)
+        setPages(null)
+      }),
+    [api],
+  )
   useEffect(() => {
     const follow = (state: AgentState) => setRunning(state.status !== 'idle')
     api.agent.state().then(follow).catch(report)
@@ -216,10 +226,7 @@ export function StackHistoryView() {
   if (!open) return null
 
   const close = () => {
-    setOpen(false)
-    setStacks(null)
-    setSelectedId(null)
-    setPages(null)
+    api.stacks.closeSystemPage('stack-history').catch(report)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
@@ -228,7 +235,7 @@ export function StackHistoryView() {
       else close()
     }
   }
-  const leaveBy = (action: Promise<void>) => void action.then(close).catch(fail)
+  const go = (action: Promise<void>) => void action.catch(fail)
 
   const all = selected && pages?.stackId === selected.id ? pages.list : null
   // A stack found by its name shows all its pages, one found by its pages those that match.
@@ -248,7 +255,12 @@ export function StackHistoryView() {
   const blocked = running ? 'Stop the assistant first to open a stack' : undefined
 
   return (
-    <section className="recall-view stack-history" aria-label="Stack history" onKeyDown={onKeyDown}>
+    <section
+      className="system-page recall-view stack-history"
+      hidden={!page.shown}
+      aria-label="Stack history"
+      onKeyDown={onKeyDown}
+    >
       <header className="recall-header">
         <h2>History</h2>
         <div className="history-views" role="group" aria-label="History view">
@@ -256,7 +268,7 @@ export function StackHistoryView() {
             type="button"
             aria-pressed="false"
             title="Every page you visited (/history)"
-            onClick={() => leaveBy(api.history.requestOpen({ query }))}
+            onClick={() => void api.history.requestOpen({ query }).then(close).catch(fail)}
           >
             Pages
           </button>
@@ -349,7 +361,7 @@ export function StackHistoryView() {
                 className="stack-history-restore"
                 disabled={running}
                 title={blocked}
-                onClick={() => leaveBy(api.stacks.restore(selected.id))}
+                onClick={() => go(api.stacks.restore(selected.id))}
               >
                 {selected.closedAt === null ? 'Switch to stack' : 'Restore stack'}
               </button>
@@ -380,7 +392,7 @@ export function StackHistoryView() {
                     className="stack-page"
                     disabled={running}
                     title={blocked ?? `${page.title || bare(page.url)}\n${page.url}`}
-                    onClick={() => leaveBy(api.stacks.restorePage(selected.id, page.id))}
+                    onClick={() => go(api.stacks.restorePage(selected.id, page.id))}
                   >
                     <Picture stackId={selected.id} page={page} />
                     <span className="stack-page-title">{page.title || bare(page.url)}</span>

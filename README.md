@@ -33,6 +33,8 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 `/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, as a square with a few thumbnails, its name, number of tabs and a short summary. A click shows pictures of all its pages; **Restore stack** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
 
+The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a stack of their own, **system**, at the top of the stack list. Switch to and from it like any other stack: the pages stay open until you close them.
+
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 
 ![The history map: four groups (kitchen, travel, cycling, programming) of pages, with arrows for followed links between pages and groups](docs/images/history-map.png)

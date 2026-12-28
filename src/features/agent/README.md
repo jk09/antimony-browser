@@ -39,7 +39,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - A run ends after 25 model steps (`--max-turns`) – `main/agent.test.ts › ends with an error after the step limit`
 
 ## Dependencies
-- Features: navigation (`getPage` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`), passwords (`filledPassword`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them)
+- Features: navigation (`getPage` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`), passwords (`filledPassword`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them); stacks listens to `onRunStart`
 - App: `createJsonStore` (`src/app/main/json-store.ts`)
 - Electron: `webContents.executeJavaScriptInIsolatedWorld`, `sendInputEvent`, `insertText`, `capturePage`
 - Network: none of its own; the CLI talks to Anthropic
@@ -60,4 +60,4 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018, 0029
+Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018, 0029

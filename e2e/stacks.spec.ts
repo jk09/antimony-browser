@@ -337,3 +337,71 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     await app.close()
   }
 })
+
+test('the browser’s own pages open in the System stack; a tab always shows its page', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    const stacks = window.getByRole('region', { name: 'All stacks' })
+    const history = window.getByRole('region', { name: 'History', exact: true })
+    const skills = window.getByRole('region', { name: 'Skills', exact: true })
+    const width = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+        return (view as Electron.WebContentsView | undefined)?.getBounds().width ?? 0
+      })
+    const run = async (text: string) => {
+      await prompt.fill(text)
+      await prompt.press('Enter')
+    }
+    await expect(prompt).toBeVisible()
+    await run(`${origin}/a`)
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+
+    await run('/history')
+    await expect(history).toBeVisible()
+    await run('/skills')
+    await expect(skills).toBeVisible()
+    await expect(history).toBeHidden()
+    await expect(tree.getByRole('treeitem')).toHaveText([/^History/, /^Skills/])
+    await expect.poll(width).toBe(0)
+    await skills.getByRole('searchbox').fill('back')
+
+    // The rows and the search switch between its pages.
+    await tree.getByText('History').click()
+    await expect(history).toBeVisible()
+    await window.getByRole('combobox', { name: 'Search pages in this stack' }).fill('skil')
+    await window.keyboard.press('Enter')
+    await expect(skills).toBeVisible()
+
+    // The stack behind it: its page is shown, though it was its current one all along.
+    await stacks.getByRole('button', { name: /^page-a/ }).click()
+    await expect(skills).toBeHidden()
+    await expect.poll(width).toBeGreaterThan(200)
+    await tree.getByText('Page A').click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+
+    // Back in the System stack everything is as it was left.
+    await stacks.getByRole('button', { name: /^system/ }).click()
+    await expect(skills.getByRole('searchbox')).toHaveValue('back')
+    await expect(skills.getByRole('searchbox')).toBeFocused()
+
+    // An address typed while it is shown, even the one behind it, shows the page.
+    await run(`${origin}/a`)
+    await expect(skills).toBeHidden()
+    await expect.poll(width).toBeGreaterThan(200)
+
+    // Closing the last page closes the stack and shows the web page.
+    await stacks.getByRole('button', { name: /^system/ }).click()
+    await skills.getByRole('searchbox').press('Escape')
+    await expect(history).toBeVisible()
+    await history.getByRole('searchbox').press('Escape')
+    await expect(stacks.getByRole('button', { name: /^system/ })).toHaveCount(0)
+    await expect.poll(width).toBeGreaterThan(200)
+  } finally {
+    await app.close()
+  }
+})

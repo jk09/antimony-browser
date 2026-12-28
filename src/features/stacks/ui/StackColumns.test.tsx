@@ -61,6 +61,56 @@ const items = () =>
     .map((item) => `${item.getAttribute('aria-level')}:${item.textContent!.replace(/×$/, '')}`)
 
 describe('StackColumns', () => {
+  it('shows the System stack like any other, without rename, look, move, reload or Ctrl+T', async () => {
+    const web = state([row(1, 0)], 1)
+    const own = { id: 1, url: '/history', title: 'History', depth: 0, last: true }
+    const { api, emit } = await renderHeader({
+      current: { id: 'system', name: 'system', rows: [own], activeId: 1 },
+      stacks: [
+        {
+          id: 'system',
+          name: 'system',
+          rootTitle: 'Antimony’s own pages',
+          pages: 1,
+          audio: null,
+          color: 'blue',
+          icon: 'case',
+          system: true,
+        },
+        ...web.stacks,
+      ],
+      recent: ['system', ...web.recent],
+    })
+    expect(items()).toEqual(['1:History'])
+    const item = screen.getByRole('button', { name: /^system/ })
+    expect(screen.queryByRole('button', { name: 'Rename system' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Colour and icon of system' })).toBeNull()
+    expect(item.closest('li')!.draggable).toBe(false)
+    fireEvent.keyDown(item, { key: 'F2' })
+    expect(screen.queryByRole('textbox', { name: 'New name for system' })).toBeNull()
+    fireEvent.keyDown(item, { key: 'ArrowDown', altKey: true })
+    // The first own stack is already at the top; the second moves to main's position 0.
+    fireEvent.keyDown(screen.getByRole('button', { name: /^page-1/ }), {
+      key: 'ArrowUp',
+      altKey: true,
+    })
+    expect(api.stacks.move).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('button', { name: new RegExp(`^${web.stacks[1]!.name}`) }), {
+      key: 'ArrowUp',
+      altKey: true,
+    })
+    expect(api.stacks.move).toHaveBeenCalledWith(web.stacks[1]!.id, 0)
+
+    act(() => emit.stackCommand('reload'))
+    expect(api.navigation.reload).not.toHaveBeenCalled()
+    act(() => emit.stackCommand('new-page'))
+    expect(api.stacks.create).toHaveBeenCalled()
+    act(() => emit.stackCommand('close-page'))
+    expect(api.stacks.closeNode).toHaveBeenCalledWith(1)
+    fireEvent.click(screen.getByRole('button', { name: /^page-1/ }), { detail: 0 })
+    expect(api.stacks.switch).toHaveBeenCalledWith('s1')
+  })
+
   it('shows the stack as a tree with only the active page highlighted', async () => {
     // A → B → C, then C′ from B (C′ active).
     await renderHeader(state([row(1, 0), row(2, 1), row(3, 2, false), row(4, 2)], 4))

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { onRunStart } from '../../../shared/make-way'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { MAX_NOTE, SNIPPET_END, SNIPPET_START, type HistoryPage, type SearchResult } from '../ipc'
 
 const SEARCH_DELAY_MS = 200
@@ -17,7 +17,7 @@ export function formatDwell(ms: number): string {
 /** The site's first letter, for a page without a picture. */
 const siteLetter = (url: string) => bare(url).charAt(0).toUpperCase()
 
-const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '')
+export const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '')
 
 /** The snippet with matched words in <mark>. */
 function Snippet({ text }: { text: string }) {
@@ -38,7 +38,7 @@ function Snippet({ text }: { text: string }) {
   )
 }
 
-function NoteEditor({
+export function NoteEditor({
   initial,
   label,
   onSave,
@@ -187,21 +187,20 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
 }
 
 /**
- * Browsing history over the assistant panel's conversation: one search (words as you type, Enter
- * adds pages related by meaning),
- * bookmarks (pages with a note), and the note editor for the current page (Ctrl/Cmd+D, /note).
- * Opened by /history and closed with × or Escape.
+ * The History page over the page area: one search (words as you type, Enter adds pages related by
+ * meaning) and bookmarks (pages with a note). Opened by /history and closed with × or Escape.
  */
 export function HistoryView() {
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
+  const { open } = page
+  /** Opened with a search: the keyboard stays in the prompt, where it was typed. */
+  const keepFocus = useRef(false)
   const [query, setQuery] = useState('')
   const [bookmarked, setBookmarked] = useState(false)
   const [result, setResult] = useState<SearchResult | null>(null)
   const [relating, setRelating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
-  const [current, setCurrent] = useState<HistoryPage | null | 'missing'>(null)
   // Bumped to search again after a change in history.
   const [request, setRequest] = useState(0)
   const search = useRef<HTMLInputElement>(null)
@@ -209,20 +208,12 @@ export function HistoryView() {
   useEffect(
     () =>
       api.history.onOpen((openRequest) => {
-        setOpen(true)
+        // NoteView's.
+        if (openRequest.note) return
+        keepFocus.current = Boolean(openRequest.query)
+        api.stacks.openSystemPage('history').catch((reason: unknown) => console.error(reason))
         setError(null)
-        setSaved(null)
         if (openRequest.query !== undefined) setQuery(openRequest.query)
-        if (openRequest.note) {
-          api.history
-            .current()
-            .then((page) => setCurrent(page ?? 'missing'))
-            .catch((reason: unknown) => console.error(reason))
-        } else {
-          setCurrent(null)
-          // With a search the user stays in the prompt, where they typed it.
-          if (!openRequest.query) search.current?.focus()
-        }
         setRequest((n) => n + 1)
       }),
     [api],
@@ -286,21 +277,16 @@ export function HistoryView() {
   }
 
   const close = () => {
-    cancelRelated.current?.()
-    setOpen(false)
-    setCurrent(null)
+    api.stacks.closeSystemPage('history').catch((reason: unknown) => console.error(reason))
   }
-
-  // It covers the conversation: make way for what the user asks next.
   useEffect(
-    () =>
-      onRunStart(api.agent, () => {
-        cancelRelated.current?.()
-        setOpen(false)
-        setCurrent(null)
-      }),
+    () => followSystemPage(api.stacks, 'history', setPage, () => cancelRelated.current?.()),
     [api],
   )
+  useEffect(() => {
+    if (page.shown && !keepFocus.current) search.current?.focus()
+    if (page.shown) keepFocus.current = false
+  }, [page.shown, page.asked])
 
   if (!open) return null
 
@@ -311,22 +297,13 @@ export function HistoryView() {
     }
   }
 
-  const saveCurrentNote = (page: HistoryPage, note: string | null) => {
-    api.history
-      .setNote(page.id, note)
-      .then(() => {
-        setCurrent(null)
-        setSaved(
-          note === null ? 'Bookmark removed.' : `Bookmarked ${page.title || bare(page.url)}.`,
-        )
-      })
-      .catch((reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : String(reason)),
-      )
-  }
-
   return (
-    <section className="history-view" aria-label="History" onKeyDown={onKeyDown}>
+    <section
+      className="system-page history-view"
+      hidden={!page.shown}
+      aria-label="History"
+      onKeyDown={onKeyDown}
+    >
       <header className="history-header">
         <h2>{bookmarked ? 'Bookmarks' : 'History'}</h2>
         <div className="history-views" role="group" aria-label="History view">
@@ -357,27 +334,6 @@ export function HistoryView() {
           ×
         </button>
       </header>
-      {saved && (
-        <p className="history-notice" role="status">
-          {saved}
-        </p>
-      )}
-      {current === 'missing' && (
-        <p className="history-notice">This page isn’t in history, so it can’t have a note yet.</p>
-      )}
-      {current !== null && current !== 'missing' && (
-        <div className="history-current">
-          <p>
-            Note for <strong>{current.title || bare(current.url)}</strong>
-          </p>
-          <NoteEditor
-            initial={current.note ?? ''}
-            label="Note for this page"
-            onSave={(note) => saveCurrentNote(current, note)}
-            onCancel={() => setCurrent(null)}
-          />
-        </div>
-      )}
       <form
         className="history-search"
         role="search"
