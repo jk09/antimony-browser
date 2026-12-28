@@ -14,7 +14,7 @@
 | **Last updated** | 2026-12-27 19:54 +00:00 |
 | **Affected features** | agent, appearance, history, link-summaries, prompt, skills, welcome |
 | **Target release** | 0.1.0 |
-| **Related links** | [open-manual-t4h8mz](./open-manual-t4h8mz.md) (help), ADR 0013, ADR 0028 |
+| **Related links** | [open-manual-t4h8mz](./open-manual-t4h8mz.md) (help), ADR 0013, ADR 0029 |
 
 ## 2. Summary
 
@@ -79,7 +79,7 @@
 ## 14. Changes during implementation
 
 - The simulated user ran after every round of fixes. Rounds 1–5 found blockers: tool names in help, a lost empty bookmark, answers hidden behind History, "show my bookmarks" finding none, Recall left over an opened page. Rounds 6 and 7 had no blocker and no failed task; round 6 led to clickable command lines in answers and to views making way for a new request.
-- The agent's own verdict stays FAIL on its stricter limit of two frictions (seven in round 7). What it names is left to the owner: `/settings` as text instead of switches, bookmarking and page access without the detour, an answer in the question's language (against the one-language decision, ADR 0028), Recall's cloud for a single page, stack names that keep the first site.
+- The agent's own verdict stays FAIL on its stricter limit of two frictions (seven in round 7). What it names is left to the owner: `/settings` as text instead of switches, bookmarking and page access without the detour, an answer in the question's language (against the one-language decision, ADR 0029), Recall's cloud for a single page, stack names that keep the first site.
 - `/recall` finds a page by its topic only when it has a note or a summary; sending more pages to the model is a privacy decision and is left as it was.
 - The rounds ran with an agent standing in for the model, on made-up websites; a real model was not tested.
 - Written alongside the work from the owner's request; review happens on the pull request.

@@ -29,4 +29,4 @@ Lets you learn what a page's links are about without opening them: `/link-summar
 |---|---|---|---|
 | – | | | |
 
-Spec: linked-digest-r5m2kw, plain-compass-b7k2qd · ADRs: 0004, 0015, 0021 (superseded), 0022, 0028
+Spec: linked-digest-r5m2kw, plain-compass-b7k2qd · ADRs: 0004, 0015, 0021 (superseded), 0022, 0029

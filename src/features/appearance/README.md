@@ -34,4 +34,4 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 | – | | | |
 
 
-Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0016, 0028
+Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0016, 0029
