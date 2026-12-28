@@ -5,8 +5,10 @@ import type { RecordedPage, RecordedStack, Stack, StackNode } from '../ipc'
 import { isStackColor, isStackIcon } from '../shared/look'
 import { propsOf, type RecordedNode } from '../shared/recorded'
 import { queryWords, searchPages } from '../shared/search'
+import { titlesSummary } from '../shared/summary'
+import type { StackSummarySource } from './summarize'
 
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 // `props`: the stack's fields without its nodes, as JSON, so new fields need no migration.
 // `page_key`: the page's address as history knows it (canonical), to find its picture and to
@@ -35,6 +37,15 @@ CREATE INDEX pages_key ON pages(page_key);
 CREATE INDEX pages_forgotten ON pages(stack_id) WHERE forgotten = 1;
 `
 
+// What a model wrote about a stack. `pages`: how many it had then, to tell when to write it again.
+const schema2 = `
+CREATE TABLE summaries (
+  stack_id TEXT PRIMARY KEY REFERENCES stacks(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  pages INTEGER NOT NULL
+);
+`
+
 type Row = Record<string, unknown>
 
 /** What was last written about a stack: its props and each node's row, to write only changes. */
@@ -49,6 +60,8 @@ const signature = (node: StackNode) =>
 export class StackArchive {
   private readonly db: DatabaseSync
   private readonly written = new Map<string, Written>()
+  /** Counts deletions of pages, so a summary asked for before one isn't stored after it. */
+  private deletions = 0
 
   /** `keyOf`: the address history knows a URL by. */
   constructor(
@@ -72,6 +85,12 @@ export class StackArchive {
         this.transaction(() => {
           this.db.exec(schema)
           this.db.exec('PRAGMA user_version = 1')
+        })
+      }
+      if (version < 2) {
+        this.transaction(() => {
+          this.db.exec(schema2)
+          this.db.exec('PRAGMA user_version = 2')
         })
       }
     } catch (error) {
@@ -232,7 +251,14 @@ export class StackArchive {
 
   /** A page was deleted from history: it goes here too, once it isn't open any more. */
   forgetPage(key: string): void {
+    this.deletions++
     this.transaction(() => {
+      // They may tell what the page was about.
+      this.db
+        .prepare(
+          'DELETE FROM summaries WHERE stack_id IN (SELECT stack_id FROM pages WHERE page_key = ?)',
+        )
+        .run(key)
       this.db.prepare('UPDATE pages SET forgotten = 1 WHERE page_key = ?').run(key)
       this.dropForgotten()
       this.dropEmpty()
@@ -241,7 +267,9 @@ export class StackArchive {
 
   /** History was cleared: closed stacks and pages go, open pages once they are closed. */
   clear(): void {
+    this.deletions++
     this.transaction(() => {
+      this.db.exec('DELETE FROM summaries')
       this.db.exec('DELETE FROM stacks WHERE closed_at IS NOT NULL')
       this.db.exec('UPDATE pages SET forgotten = 1')
       this.dropForgotten()
@@ -268,6 +296,58 @@ export class StackArchive {
       .prepare('SELECT page_key FROM pages WHERE stack_id = ? AND node_id = ?')
       .get(stackId, nodeId) as Row | undefined
     return row ? String(row['page_key']) : null
+  }
+
+  /** The history keys of a stack's pages, each once, last visited first. */
+  pageKeys(stackId: string): { id: number; url: string; key: string }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT node_id, url, page_key, max(last_visited_at) AS at FROM pages
+         WHERE stack_id = ? GROUP BY page_key ORDER BY at DESC, node_id DESC`,
+      )
+      .all(stackId) as Row[]
+    return rows.map((row) => ({
+      id: Number(row['node_id']),
+      url: String(row['url']),
+      key: String(row['page_key']),
+    }))
+  }
+
+  /**
+   * What a model may read to summarise these stacks (nothing of pages deleted from history), and
+   * `store` to keep what it wrote, by stack id; it keeps nothing if pages were deleted meanwhile.
+   */
+  summarySources(stackIds: readonly string[]): {
+    stacks: (StackSummarySource & { id: string })[]
+    store: (summaries: ReadonlyMap<string, string>) => void
+  } {
+    const { deletions } = this
+    const read = this.db.prepare(
+      `SELECT p.title, p.url, p.forgotten, s.props
+       FROM pages p JOIN stacks s ON s.id = p.stack_id WHERE p.stack_id = ? ORDER BY p.node_id`,
+    )
+    const counts = new Map<string, number>()
+    const stacks = stackIds.flatMap((id) => {
+      const rows = read.all(id) as Row[]
+      counts.set(id, rows.length)
+      const pages = rows
+        .filter((row) => row['forgotten'] === 0)
+        .map((row) => ({ title: String(row['title']), url: String(row['url']) }))
+      if (pages.length === 0) return []
+      const { name } = JSON.parse(String(rows[0]!['props'])) as Partial<Stack>
+      return [{ id, name: name ?? '', pages }]
+    })
+    const store = (summaries: ReadonlyMap<string, string>) => {
+      if (this.deletions !== deletions) return
+      this.transaction(() => {
+        const write = this.db.prepare(
+          `INSERT OR REPLACE INTO summaries (stack_id, text, pages)
+           SELECT id, ?2, ?3 FROM stacks WHERE id = ?1`,
+        )
+        for (const [id, text] of summaries) write.run(id, text, counts.get(id) ?? 0)
+      })
+    }
+    return { stacks, store }
   }
 
   /** A closed stack's fields, to restore it; null if there is no such closed stack. */
@@ -302,7 +382,12 @@ export class StackArchive {
    * has every word.
    */
   list(query: string): RecordedStack[] {
-    const rows = this.db.prepare('SELECT * FROM stacks ORDER BY last_used_at DESC').all() as Row[]
+    const rows = this.db
+      .prepare(
+        `SELECT s.*, m.text AS summary, m.pages AS summary_pages
+         FROM stacks s LEFT JOIN summaries m ON m.stack_id = s.id ORDER BY s.last_used_at DESC`,
+      )
+      .all() as Row[]
     const pages = new Map<string, { title: string; url: string }[]>()
     for (const row of this.db
       .prepare('SELECT stack_id, title, url FROM pages ORDER BY stack_id, node_id')
@@ -330,6 +415,8 @@ export class StackArchive {
           lastUsedAt: Number(row['last_used_at']),
           closedAt: row['closed_at'] === null ? null : Number(row['closed_at']),
           named,
+          summary: row['summary'] === null ? titlesSummary(own) : String(row['summary']),
+          summarized: row['summary_pages'] === own.length,
         },
       ]
     })

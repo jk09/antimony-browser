@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
-import { provideStacks, type StackInfo } from '../agent/main'
+import { browserLanguage } from '../../app/main/language'
+import { complete, provideStacks, type StackInfo } from '../agent/main'
 import { onHistoryCleared, onPageDeleted, onPageMoved, pageKey, pagePicture } from '../history/main'
 import { getTabs, onPageEvent, setHistoryResolver, type PageEvent } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
@@ -12,16 +13,19 @@ import {
   channels,
   DEFAULT_HOME,
   MAX_STACK_QUERY,
+  MAX_SUMMARIZED_STACKS,
   type ImportedStack,
   type ImportedStacks,
   type Stack,
   type StackAudio,
   type StackCommand,
+  type StackCover,
   type StackPages,
   type StacksState,
 } from './ipc'
 import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
+import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
@@ -49,6 +53,11 @@ import {
 
 const PUBLISH_DELAY_MS = 16
 const MAX_HOME_LENGTH = 2048
+/** Pictures on a square of the stack history. */
+const MAX_COVERS = 4
+/** Stacks summarised with one model request. */
+const SUMMARY_BATCH = 20
+const SUMMARY_TIMEOUT_MS = 90_000
 /** The spare tab is prepared this long after the page it follows, so it doesn't compete with it. */
 const SPARE_DELAY_MS = 1000
 /** An older spare is replaced: the search page it shows may be stale. */
@@ -861,6 +870,59 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   ipc.handle(channels.historyPicture, (value) =>
     pagePicture(parseRecordedPage(channels.historyPicture, value).key),
   )
+  ipc.handle(channels.historyCovers, (value): StackCover[] => {
+    // A stack deleted meanwhile has none.
+    if (typeof value !== 'string') throw new TypeError(`${channels.historyCovers} expects an id`)
+    const pages = archive.pageKeys(value)
+    const covers: StackCover[] = []
+    for (const { id, url, key } of pages) {
+      const picture = pagePicture(key)
+      if (picture !== null) covers.push({ id, url, picture })
+      if (covers.length === MAX_COVERS) return covers
+    }
+    const pictured = new Set(covers.map((cover) => cover.id))
+    const bare = pages.filter((page) => !pictured.has(page.id))
+    return [
+      ...covers,
+      ...bare
+        .slice(0, MAX_COVERS - covers.length)
+        .map(({ id, url }) => ({ id, url, picture: null })),
+    ]
+  })
+  let summarizing = false
+  // Only the user's click on Write summaries gets here (ADR 0030).
+  ipc.handle(channels.summarizeHistory, async (value) => {
+    if (
+      !Array.isArray(value) ||
+      value.length > MAX_SUMMARIZED_STACKS ||
+      !value.every((id): id is string => typeof id === 'string')
+    ) {
+      throw new TypeError(
+        `${channels.summarizeHistory} expects up to ${MAX_SUMMARIZED_STACKS} stack ids`,
+      )
+    }
+    if (summarizing) throw new Error('Summaries are already being written.')
+    summarizing = true
+    try {
+      const ids = [...new Set(value)]
+      for (let at = 0; at < ids.length && archive.isOpen; at += SUMMARY_BATCH) {
+        const { stacks: sources, store: keep } = archive.summarySources(
+          ids.slice(at, at + SUMMARY_BATCH),
+        )
+        if (sources.length === 0) continue
+        const answer = await complete({
+          system: stackSummarySystem(browserLanguage()),
+          text: stackSummaryPrompt(sources),
+          signal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
+        })
+        const written = parseStackSummaries(answer.text, sources.length)
+        record(() => keep(new Map([...written].map(([n, text]) => [sources[n - 1]!.id, text]))))
+        publish()
+      }
+    } finally {
+      summarizing = false
+    }
+  })
   ipc.handle(channels.restore, (value) => {
     const stackId = parseRecord(channels.restore, value)
     const open = stacks.get(stackId)

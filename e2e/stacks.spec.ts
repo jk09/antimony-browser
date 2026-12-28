@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
 import { newProfile } from './profile'
 
@@ -287,8 +287,11 @@ test('Ctrl+Tab switches to the previous stack on release, and back again', async
   }
 })
 
-test('a closed stack is found in the stack history with pictures and restored', async () => {
-  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+test('a closed stack is found in the stack history with pictures and a summary, and restored', async () => {
+  const app = await electron.launch({
+    args: [...args, `--user-data-dir=${newProfile()}`],
+    env: { ...env, CLAUDE_CLI_PATH: resolve(import.meta.dirname, 'fixtures/fake-claude.mjs') },
+  })
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
@@ -313,7 +316,14 @@ test('a closed stack is found in the stack history with pictures and restored', 
     await prompt.press('Enter')
     await window.getByRole('button', { name: 'Stacks', exact: true }).click()
     const view = window.getByRole('region', { name: 'Stack history' })
-    await view.getByRole('button', { name: /^page-a.*2 pages · closed/ }).click()
+    const square = view.getByRole('button', { name: /^page-a.*2 tabs · closed/ })
+    await expect(square.locator('img')).toHaveCount(2)
+    const box = (await square.boundingBox())!
+    expect(Math.abs(box.width - box.height)).toBeLessThan(2)
+    await expect(square).not.toContainText('Fake summary')
+    await view.getByRole('button', { name: 'Write summaries' }).click()
+    await expect(square).toContainText('Fake summary of page-a.')
+    await square.click()
     const cards = view.getByRole('list', { name: 'Pages of page-a' })
     await expect(cards.getByRole('listitem')).toHaveCount(2)
     await expect(cards.locator('img')).toHaveCount(2)

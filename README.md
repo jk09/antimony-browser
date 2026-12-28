@@ -31,7 +31,7 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
 
-`/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, with pictures of all its pages; **Restore stack** brings one back with every page.
+`/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, as a square with a few thumbnails, its name, number of tabs and a short summary. A click shows pictures of all its pages; **Restore stack** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
 
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 

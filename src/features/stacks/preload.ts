@@ -21,6 +21,8 @@ export const stacksBridge: StacksApi = {
   historyPages: (stackId) => ipcRenderer.invoke(channels.historyPages, stackId),
   historyPicture: (stackId, pageId) =>
     ipcRenderer.invoke(channels.historyPicture, { stackId, pageId }),
+  historyCovers: (stackId) => ipcRenderer.invoke(channels.historyCovers, stackId),
+  summarizeHistory: (stackIds) => ipcRenderer.invoke(channels.summarizeHistory, stackIds),
   restore: (stackId) => ipcRenderer.invoke(channels.restore, stackId),
   restorePage: (stackId, pageId) => ipcRenderer.invoke(channels.restorePage, { stackId, pageId }),
   deleteRecord: (stackId) => ipcRenderer.invoke(channels.deleteRecord, stackId),
