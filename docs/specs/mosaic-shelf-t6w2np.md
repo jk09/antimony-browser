@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The stack history shows each stack as a square with thumbnails, name, number of tabs and a short summary |
 | **Spec ID** | mosaic-shelf-t6w2np |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-28 18:55 +00:00 |
-| **Last updated** | 2026-12-28 19:00 +00:00 |
+| **Last updated** | 2026-12-28 19:05 +00:00 |
 | **Affected features** | stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (the stack history), [ADR 0030](../adr/0030-write-stack-summaries-only-when-asked.md) |
