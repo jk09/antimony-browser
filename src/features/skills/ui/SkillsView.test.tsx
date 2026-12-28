@@ -34,7 +34,7 @@ describe('SkillsView', () => {
     for (const command of promptCommands) {
       expect(within(system).getByText(`/${command.name}`)).toBeTruthy()
     }
-    expect(within(system).getAllByText(/^(Fixed|AI)$/).length).toBe(
+    expect(within(system).getAllByText(/^(Script|AI)$/).length).toBe(
       promptCommands.length + builtins.length,
     )
     expect(within(system).getByText('/reload')).toBeTruthy()

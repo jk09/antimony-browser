@@ -4,7 +4,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 
 ## Entry points
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
-- UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page over the page area (the page view is hidden meanwhile): a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; each tagged Fixed or AI (`Skill.ai`: a step asks the model)) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
+- UI: `ui/SkillsView.tsx` (mounted next to Recall in `App.tsx`) – the skills page over the page area (the page view is hidden meanwhile): a filter, System (prompt commands, built-in skills with their step, on a faintly tinted ground; each tagged Script or AI (`Skill.ai`: a step asks the model)) and Your macros (parameters with hints, numbered steps with `{{params}}` marked, Delete); × or Escape closes it
 - Main: `register` in `main.ts` – macro store, `provideMacros` (the agent's `save_macro`, `list_macros`, `delete_macro`), `provideHelpTopics` (commands, built-in skills and macros for `/help`), argument binding, replay through the agent
 - Shared: `shared/params.ts` (names, `{{params}}`, binding arguments), `shared/builtins.ts`
 

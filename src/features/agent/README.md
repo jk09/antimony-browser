@@ -11,6 +11,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 ## Invariants
 - Everything is answered in the browser's language (`src/app/main/language.ts`: the locale's if the UI is translated into it, else English) – `main/agent.test.ts › systemPrompt`, `src/shared/language.test.ts`
 - The `/help` overview never shows a name that can't be typed; `/help all` is the reference, where each tool says what to ask instead (`ask`) – `shared/help.test.ts`
+- Help marks each command, skill and macro Script or AI, with the words of `src/shared/result-kind.ts` – `shared/help.test.ts`
 - The page is framed and the status says "acting" only once a run used a tool (`isActing`) – `ui/Conversation.test.tsx`
 - A line of an answer that is only a `/command` is a button that puts it in the prompt; the user runs it, so the model's words never run anything by themselves – `ui/Conversation.test.tsx › turns a line…`, `src/features/prompt/ui/AssistantPanel.test.tsx › puts a suggested command…`
 - Without a query `search_history` lists all bookmarks, without the model – `main/tools.test.ts › lists all bookmarks…`

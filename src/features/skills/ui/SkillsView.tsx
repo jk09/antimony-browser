@@ -27,7 +27,7 @@ function Step({ step }: { step: SkillStep }) {
 
 /** Whether running it does the same every time or asks the model. */
 function ResultTag({ ai }: { ai: boolean | undefined }) {
-  const kind = ai ? 'ai' : 'fixed'
+  const kind = ai ? 'ai' : 'script'
   return (
     <span className={`result-kind ${kind}`} title={resultKinds[kind].meaning}>
       {resultKinds[kind].label}
@@ -185,7 +185,7 @@ export function SkillsView() {
         </p>
       )}
       <p className="skills-notice">
-        Type a name in the prompt to run it. Fixed: {resultKinds.fixed.meaning}. AI:{' '}
+        Type a name in the prompt to run it. Script: {resultKinds.script.meaning}. AI:{' '}
         {resultKinds.ai.meaning}.
       </p>
       {nothing && <p className="skills-notice">Nothing matches.</p>}

@@ -49,7 +49,7 @@ export interface Suggestion {
   result?: ResultKind
 }
 
-const resultOf = (ai: boolean | undefined): ResultKind => (ai ? 'ai' : 'fixed')
+const resultOf = (ai: boolean | undefined): ResultKind => (ai ? 'ai' : 'script')
 
 export const SUGGESTION_LIMIT = 8
 

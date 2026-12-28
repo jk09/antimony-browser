@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:10 +00:00 |
-| **Last updated** | 2026-12-27 19:54 +00:00 |
+| **Last updated** | 2026-12-28 18:55 +00:00 |
 | **Affected features** | agent, appearance, history, link-summaries, prompt, skills, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [open-manual-t4h8mz](./open-manual-t4h8mz.md) (help), ADR 0013, ADR 0029 |
@@ -45,7 +45,7 @@
 2. **Examples.** The empty prompt shows one example each of an address, a request and a command, in small type.
 3. **Help.** `/help` says in under 45 lines what can be typed and explains skill, macro, stack and page access. `/help all` is the full reference, commands first; tools say that they can't be typed and what to ask instead. `/help <word>` explains a word.
 4. **Going back.** `/back` and `/forward` are built-in skills. An unknown command is quoted back with close names (`/go_back` → `/back`), and a mistyped one gets suggestions while typing.
-5. **Fixed or AI.** Each command, nested option and past question in the suggestions has a tag, Fixed or AI, with a legend beneath. The skills page and the help use the same tags.
+5. **Script or AI.** Each command, nested option and past question in the suggestions has a tag, Script or AI, with a legend beneath. The skills page and the help use the same tags.
 6. **Command list.** A bare `/` lists every command, the user's macros first, then the common ones. Descriptions are never cut off.
 7. **Addresses.** The system prompt treats an address in a sentence as the subject of the question. Another browser's internal address typed alone gets its equivalent here without the model; the `navigate` tool gives the same sentence.
 8. **One language.** `languageFor(app.getLocale())` gives the browser's language if the UI is translated into it, else English. The system prompt, link summaries and theme names use it.
@@ -63,7 +63,7 @@
 - [x] `/go_back` answers with `/back` – `Prompt.test.tsx`
 - [x] "how to open an equivalent of chrome:// special pages" reaches the assistant without an error, and `chrome://settings` alone is explained without it – `classify.test.ts`, `Prompt.test.tsx`
 - [x] The empty prompt shows examples in a smaller font than typed text
-- [x] Commands, options and past questions are tagged Fixed or AI – `suggest.test.ts`, `Prompt.test.tsx`
+- [x] Commands, options and past questions are tagged Script or AI – `suggest.test.ts`, `Prompt.test.tsx`
 - [x] The language is English on a Slovak system – `language.test.ts`
 - [x] The first-time user finishes every task without a blocker
 
@@ -82,4 +82,5 @@
 - The agent's own verdict stays FAIL on its stricter limit of two frictions (seven in round 7). What it names is left to the owner: `/settings` as text instead of switches, bookmarking and page access without the detour, an answer in the question's language (against the one-language decision, ADR 0029), Recall's cloud for a single page, stack names that keep the first site.
 - `/recall` finds a page by its topic only when it has a note or a summary; sending more pages to the model is a privacy decision and is left as it was.
 - The rounds ran with an agent standing in for the model, on made-up websites; a real model was not tested.
+- The tag was first called Fixed; the owner renamed it to Script on 2026-12-28.
 - Written alongside the work from the owner's request; review happens on the pull request.
