@@ -1,6 +1,6 @@
 # 0026. Reach Bitwarden through the user's bw command-line tool
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: passwords
 - Spec: guarded-cedar-k7p3xw
