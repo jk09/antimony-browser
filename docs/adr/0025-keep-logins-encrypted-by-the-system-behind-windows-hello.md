@@ -1,6 +1,6 @@
 # 0025. Keep logins encrypted by the operating system, behind Windows Hello
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: passwords, agent, history
 - Spec: guarded-cedar-k7p3xw

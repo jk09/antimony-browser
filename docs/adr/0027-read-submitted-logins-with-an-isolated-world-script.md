@@ -1,6 +1,6 @@
 # 0027. Read submitted logins with an isolated-world script
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: passwords
 - Spec: guarded-cedar-k7p3xw
