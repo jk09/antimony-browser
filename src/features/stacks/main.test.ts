@@ -6,7 +6,14 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
-import type { RecordedPage, RecordedStack, StackCover, StackPages, StacksState } from './ipc'
+import type {
+  RecordedPage,
+  RecordedStack,
+  StackCover,
+  StackPages,
+  StacksState,
+  SystemState,
+} from './ipc'
 
 let userData = ''
 const quitListeners: (() => void)[] = []
@@ -93,10 +100,14 @@ vi.mock('../navigation/main', () => ({
   },
 }))
 let stackPort: StackPort | null = null
+let startRun: (() => void) | null = null
 const complete = vi.fn<(request: { system: string; text: string }) => Promise<{ text: string }>>()
 vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'English' }))
 vi.mock('../agent/main', () => ({
   complete: (request: { system: string; text: string }) => complete(request),
+  onRunStart: (listener: () => void) => {
+    startRun = listener
+  },
   provideStacks: (port: StackPort) => {
     stackPort = port
   },
@@ -116,7 +127,7 @@ vi.mock('../history/main', () => ({
   pagePicture: (key: string) => (key.endsWith('/bare') ? null : `picture of ${key}`),
 }))
 
-const { register, importStacks } = await import('./main')
+const { register, importStacks, focusSystemPage } = await import('./main')
 const { channels } = await import('./ipc')
 
 /**
@@ -209,6 +220,139 @@ function setup(dir?: string, home: string | null = null) {
 describe('stacks main', () => {
   beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
   afterEach(() => vi.useRealTimers())
+
+  describe('the System stack', () => {
+    /** Two stacks, `b` current, and the history and skills pages opened over it. */
+    const withPages = () => {
+      const app = setup()
+      tabs.open.add(1).add(2)
+      tabs.next = 3
+      tabs.activate(1)
+      app.visit(1, 'a')
+      tabs.activate(2)
+      app.visit(2, 'b')
+      vi.advanceTimersByTime(1000)
+      app.call(channels.openSystemPage, 'history')
+      vi.advanceTimersByTime(1000)
+      app.call(channels.openSystemPage, 'skills')
+      const names = () => app.state().stacks.map((stack) => stack.name)
+      const id = (name: string) => app.state().stacks.find((stack) => stack.name === name)!.id
+      const shown = () => (app.call(channels.system) as SystemState).shown
+      return { ...app, names, id, shown }
+    }
+
+    it('lists the open pages in a stack on top, the last asked for active', () => {
+      const { state, names, rowsOf, activeTitle, call, shown, idOf } = withPages()
+      expect(names()).toEqual(['system', 'b', 'a'])
+      expect(state().stacks[0]).toMatchObject({ system: true, pages: 2 })
+      expect(rowsOf()).toEqual(['History', 'Skills'])
+      expect(activeTitle()).toBe('Skills')
+      call(channels.goToNode, idOf('History'))
+      expect(shown()).toBe('history')
+      // Asked for again: no second row.
+      call(channels.openSystemPage, 'skills')
+      expect(rowsOf()).toEqual(['History', 'Skills'])
+    })
+
+    it('shows the web page again for anything opened in another stack, and stays open', () => {
+      const { call, id, shown, state, nav } = withPages()
+      const ways: [string, () => void][] = [
+        ['the stack behind it', () => call(channels.switch, id('b'))],
+        ['another stack', () => call(channels.switch, id('a'))],
+        ['a page of a stack', () => call(channels.openPage, { stackId: id('b'), nodeId: 1 })],
+        ['a typed address', () => fire({ tabId: tabs.activeId!, type: 'requested' })],
+        ['a run of the assistant', () => startRun!()],
+        ['a new stack', () => call(channels.create)],
+      ]
+      for (const [way, go] of ways) {
+        call(channels.openSystemPage, 'history')
+        go()
+        expect(shown(), way).toBeNull()
+        expect(state().current!.name, way).not.toBe('system')
+        expect(state().stacks[0]!.name, way).toBe('system')
+      }
+      // A page behind it that moves on by itself doesn't.
+      call(channels.switch, 'system')
+      nav(tabs.activeId!, 'https://site.example/refreshed')
+      expect(shown()).toBe('history')
+    })
+
+    it('takes part in Ctrl+Tab by when it was used', () => {
+      const { call, id, state } = withPages()
+      expect(state().recent).toEqual(['system', id('b'), id('a')])
+      vi.advanceTimersByTime(1000)
+      call(channels.switch, id('b'))
+      expect(state().recent).toEqual([id('b'), 'system', id('a')])
+      vi.advanceTimersByTime(1000)
+      call(channels.switch, id('a'))
+      expect(state().recent).toEqual([id('a'), id('b'), 'system'])
+    })
+
+    it('closes pages one by one, then shows the web page with the keyboard', () => {
+      const { call, shown, idOf, state, names } = withPages()
+      call(channels.closeNode, idOf('Skills'))
+      expect(shown()).toBe('history')
+      tabs.focused = []
+      call(channels.closeSystemPage, 'history')
+      expect(state().current!.name).toBe('b')
+      expect(names()).toEqual(['b', 'a'])
+      expect(tabs.focused).toEqual([2])
+      call(channels.openSystemPage, 'map')
+      call(channels.openSystemPage, 'recall')
+      call(channels.close, 'system')
+      expect(names()).toEqual(['b', 'a'])
+    })
+
+    it('stays shown when a web stack is closed from the list', () => {
+      const { call, id, shown, names } = withPages()
+      call(channels.close, id('b'))
+      expect(shown()).toBe('skills')
+      expect(names()).toEqual(['system', 'a'])
+      call(channels.close, id('a'))
+      expect(shown()).toBe('skills')
+    })
+
+    it('is found with its pages in the prompt, but kept from the assistant and the disk', () => {
+      const { call, dir } = withPages()
+      const [own] = call(channels.pages) as StackPages[]
+      expect(own!.rows.map((row) => `${row.ref} ${row.url}`)).toEqual([
+        'history /history',
+        'skills /skills',
+      ])
+      expect(call(channels.outline, 'system/skills')).toContain('Skills: /skills')
+      expect(stackPort!.list().map((stack) => stack.name)).toEqual(['b', 'a'])
+      expect(stackPort!.close('system')).toBe(false)
+      quitListeners.forEach((quit) => quit())
+      expect(readFileSync(join(dir, 'stacks.json'), 'utf8')).not.toContain('system')
+    })
+
+    it('gives the keyboard to the shown page only', () => {
+      const { call, id } = withPages()
+      const asked = () => (call(channels.system) as SystemState).asked
+      const before = asked()
+      expect(focusSystemPage()).toBe(true)
+      expect(asked()).toBe(before + 1)
+      call(channels.switch, id('b'))
+      expect(focusSystemPage()).toBe(false)
+    })
+
+    it('checks its arguments and refuses what the System stack can’t do', () => {
+      const { call } = withPages()
+      const look = { color: 'red', icon: 'star' }
+      for (const [channel, value] of [
+        [channels.openSystemPage, 'settings'],
+        [channels.closeSystemPage, null],
+        [channels.goToNode, 999],
+        [channels.closeNode, 3],
+        [channels.openPage, { stackId: 'system', nodeId: 'history' }],
+        [channels.rename, { stackId: 'system', name: 'mine' }],
+        [channels.setLook, { stackId: 'system', ...look }],
+        [channels.move, { stackId: 'system', index: 1 }],
+      ] as const) {
+        expect(() => call(channel, value), channel).toThrow(TypeError)
+      }
+    })
+  })
 
   it('builds the tree of the first tab, navigates to nodes and branches', () => {
     const { call, visit, rowsOf, activeTitle, idOf, state, nav } = setup()

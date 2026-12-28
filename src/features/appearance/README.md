@@ -3,7 +3,7 @@
 Lets you describe the theme you need in your own words ("a light theme suitable for astigmatism") and pick one from real screenshots of the browser: the selected model proposes 3–4 themes using built-in usability guidance (WCAG 2.2, astigmatism, light sensitivity, low vision, dyslexia, colour-vision deficiency), Antimony repairs any colour below WCAG 2.2 AA contrast, applies each candidate in turn to capture the window, and applies the one you pick to the browser's own UI. Reached from the welcome page's Theme step, `/settings theme` and File → Appearance….
 
 ## Entry points
-- UI: `ui/ThemeApplier.tsx` (in `App.tsx`; applies the stored theme as inline custom properties and `color-scheme` on the root element), `ui/ThemePicker.tsx` (description, need chips, generation with a moving progress bar, the seconds so far and Cancel, capture loop over a sample scene with a screenshot-count bar, gallery; the welcome page's Theme step slot in `App.tsx`), `ui/AppearanceView.tsx` (the picker over the page area, the page view hidden; × or Escape closes), `ui/apply.ts`
+- UI: `ui/ThemeApplier.tsx` (in `App.tsx`; applies the stored theme as inline custom properties and `color-scheme` on the root element), `ui/ThemePicker.tsx` (description, need chips, generation with a moving progress bar, the seconds so far and Cancel, capture loop over a sample scene with a screenshot-count bar, gallery; the welcome page's Theme step slot in `App.tsx`), `ui/AppearanceView.tsx` (the picker as the Theme page of the System stack; × or Escape closes), `ui/apply.ts`
 - IPC: `appearance:get|set|generate|cancel|capture|request-open` (UI → main), `appearance:changed|open` (main → UI) – `ipc.ts`; `themeNeeds` (the suggested needs) for the welcome step and `/settings theme`
 - Main: `register` in `main.ts` – theme store, File → Appearance…; `main/generate.ts` (system prompt with the usability guidance, request text, answer parsing, one retry)
 - Shared: `shared/contrast.ts` (WCAG relative luminance and contrast ratio, hue-keeping lightness repair), `shared/theme.ts` (tokens, parsing, the contrast rules, `checkTheme`, `themeProperties`), `shared/sample-theme.ts` (test fixture)
@@ -19,7 +19,7 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 - The chosen theme persists across restarts; the system default removes every themed property – `ui/ThemePicker.test.tsx › applyTheme…`, `e2e/prompt.spec.ts › the welcome page picks a theme…`
 
 ## Dependencies
-- Features: stacks (`StackColor` type from `ipc.ts`), agent (`complete` from `main.ts`, the selected model through the Claude Code CLI); welcome shows the picker in its Theme step slot and prompt's `/settings theme` calls `requestOpen` and `set` (both through `window.antimony.appearance`)
+- Features: stacks (`StackColor` type from `ipc.ts`, `openSystemPage` through its bridge), agent (`complete` from `main.ts`, the selected model through the Claude Code CLI); welcome shows the picker in its Theme step slot and prompt's `/settings theme` calls `requestOpen` and `set` (both through `window.antimony.appearance`)
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `ctx.fileMenu` (ADR 0003), the colour tokens in `src/app/renderer/styles.css`
 - Electron: `webContents.capturePage` of the chrome UI, `nativeImage.resize` / `toJPEG`
 - Stored data: `userData/appearance.json` (`{ theme }`: name, rationale, scheme, colours)
@@ -34,4 +34,4 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 | – | | | |
 
 
-Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd · ADRs: 0016, 0029
+Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0016, 0029, 0031

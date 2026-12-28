@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { makeWay } from '../../../shared/make-way'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { promptCommands, type CommandInfo } from '../../prompt/ipc'
 import type { Skill, SkillStep } from '../ipc'
 import { paramLabel } from '../../../shared/macro-args'
@@ -98,7 +98,7 @@ function SkillItem({ skill, onDelete }: { skill: Skill; onDelete?: () => void })
  */
 export function SkillsView() {
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
   const [skills, setSkills] = useState<Skill[]>([])
   const [filter, setFilter] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -107,7 +107,7 @@ export function SkillsView() {
   useEffect(
     () =>
       api.skills.onOpen(() => {
-        setOpen(true)
+        api.stacks.openSystemPage('skills').catch((reason: unknown) => console.error(reason))
         setError(null)
         api.skills
           .list()
@@ -118,24 +118,15 @@ export function SkillsView() {
   )
   useEffect(() => api.skills.onListChanged(setSkills), [api])
   useEffect(() => {
-    if (open) field.current?.focus()
-  }, [open])
+    if (page.shown) field.current?.focus()
+  }, [page.shown, page.asked])
 
-  // It covers the page: make way for what the user opens or asks for next.
-  useEffect(
-    () =>
-      makeWay(api, () => {
-        setOpen(false)
-        setFilter('')
-      }),
-    [api],
-  )
+  useEffect(() => followSystemPage(api.stacks, 'skills', setPage, () => setFilter('')), [api])
 
-  if (!open) return null
+  if (!page.open) return null
 
   const close = () => {
-    setOpen(false)
-    setFilter('')
+    api.stacks.closeSystemPage('skills').catch((reason: unknown) => console.error(reason))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
@@ -157,7 +148,12 @@ export function SkillsView() {
   const nothing = commands.length + shown.length === 0
 
   return (
-    <section className="skills-view" aria-label="Skills" onKeyDown={onKeyDown}>
+    <section
+      className="system-page skills-view"
+      hidden={!page.shown}
+      aria-label="Skills"
+      onKeyDown={onKeyDown}
+    >
       <header className="skills-header">
         <h2>Skills</h2>
         <button

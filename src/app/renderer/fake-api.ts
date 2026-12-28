@@ -40,6 +40,8 @@ import type {
   StackCommand,
   StackPages,
   StacksState,
+  SystemPageId,
+  SystemState,
 } from '../../features/stacks/ipc'
 import type { AntimonyApi } from '../../shared/api'
 
@@ -114,6 +116,13 @@ export function fakeApi(
   const mapOpen = channel<void>()
   const stacks = channel<StacksState>()
   const stackHistory = channel<string>()
+  const systemChanged = channel<SystemState>()
+  /** The System stack as main keeps it; `emit.leaveSystem` is a click on another stack. */
+  let system: SystemState = { open: [], shown: null, asked: 0 }
+  const setSystem = (next: SystemState) => {
+    system = next
+    systemChanged.emit(next)
+  }
   const stackCommand = channel<StackCommand>()
   const welcomeOpen = channel<void>()
   const passwordsOpen = channel<PasswordsOpen>()
@@ -273,6 +282,20 @@ export function fakeApi(
       deleteRecord: vi.fn(async (_stackId: string) => {}),
       requestHistory: vi.fn(async (query: string) => stackHistory.emit(query)),
       onOpenHistory: stackHistory.subscribe,
+      system: vi.fn(async () => system),
+      openSystemPage: vi.fn(async (page: SystemPageId) =>
+        setSystem({
+          open: [...system.open.filter((other) => other !== page), page],
+          shown: page,
+          asked: system.asked + 1,
+        }),
+      ),
+      closeSystemPage: vi.fn(async (page: SystemPageId) => {
+        const open = system.open.filter((other) => other !== page)
+        const shown = system.shown === page ? (open.at(-1) ?? null) : system.shown
+        setSystem({ ...system, open, shown })
+      }),
+      onSystemChanged: systemChanged.subscribe,
       onChanged: stacks.subscribe,
       onCommand: stackCommand.subscribe,
     },
@@ -350,6 +373,7 @@ export function fakeApi(
       passwordsChanged: () => passwordsChanged.emit(),
       stacks: stacks.emit,
       stackHistory: stackHistory.emit,
+      leaveSystem: () => setSystem({ ...system, shown: null }),
       stackCommand: stackCommand.emit,
       welcomeOpen: () => welcomeOpen.emit(),
       themeChanged: themeChanged.emit,

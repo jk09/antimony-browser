@@ -25,6 +25,10 @@ export const channels = {
   setLook: 'stacks:set-look',
   stateChanged: 'stacks:state-changed',
   openHistory: 'stacks:open-history',
+  system: 'stacks:system',
+  openSystemPage: 'stacks:open-system-page',
+  closeSystemPage: 'stacks:close-system-page',
+  systemChanged: 'stacks:system-changed',
   // A shortcut or File menu item (main → UI), not a state change; the UI runs it like its button.
   command: 'stacks:command',
 } as const
@@ -86,6 +90,30 @@ export const stackIcons = [
   'cart',
 ] as const
 export type StackIconName = (typeof stackIcons)[number]
+
+/** The id and name of the stack that holds the browser's own pages. */
+export const SYSTEM_STACK = 'system'
+
+/** The browser's own pages, drawn by the chrome UI in the page area. */
+export const systemPageIds = [
+  'history',
+  'stack-history',
+  'recall',
+  'map',
+  'skills',
+  'passwords',
+  'appearance',
+  'welcome',
+] as const
+export type SystemPageId = (typeof systemPageIds)[number]
+
+/** Which of the browser's own pages are open, and which one is shown instead of a web page. */
+export interface SystemState {
+  open: SystemPageId[]
+  shown: SystemPageId | null
+  /** Counts the times a page was asked for: the shown one takes the keyboard each time. */
+  asked: number
+}
 
 /** One page in a stack's tree. */
 export interface StackNode {
@@ -168,6 +196,8 @@ export interface StackSummary {
   audio: StackAudio
   color: StackColor
   icon: StackIconName
+  /** The stack of the browser's own pages: it can't be renamed, recoloured or moved. */
+  system?: true
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -302,6 +332,13 @@ export interface StacksApi {
   /** Opens the stack history (/history-stacks); main answers with an `openHistory` event. */
   requestHistory(query: string): Promise<void>
   onOpenHistory(listener: (query: string) => void): () => void
+  /** The browser's own pages now, for UI that starts after they were opened. */
+  system(): Promise<SystemState>
+  /** Opens one of the browser's own pages (or goes back to it) in the System stack and shows it. */
+  openSystemPage(page: SystemPageId): Promise<void>
+  /** Closes one; after the last one the web page shows again. */
+  closeSystemPage(page: SystemPageId): Promise<void>
+  onSystemChanged(listener: (state: SystemState) => void): () => void
   /** Sets a stack's colour and icon. */
   setLook(stackId: string, look: { color: StackColor; icon: StackIconName }): Promise<void>
   /** Called whenever stacks or the current tree change. Returns an unsubscribe function. */

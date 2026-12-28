@@ -6,6 +6,7 @@ import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
 import { ThemePicker } from '../../features/appearance/ui/ThemePicker'
 import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
+import { NoteView } from '../../features/history/ui/NoteView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
@@ -43,6 +44,7 @@ export function App() {
             </PageArea>
           </div>
         </ActingFrame>
+        <HistoryView />
         <RecallView />
         <MapView />
         <StackHistoryView />
@@ -53,9 +55,13 @@ export function App() {
         <DebugPanel />
       </div>
       <AssistantPanel
-        notice={<SaveBar />}
+        notice={
+          <>
+            <SaveBar />
+            <NoteView />
+          </>
+        }
         conversation={(fillPrompt) => <Conversation onCommand={fillPrompt} />}
-        overlay={<HistoryView />}
       />
     </div>
   )

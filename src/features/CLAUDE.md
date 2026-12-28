@@ -16,3 +16,4 @@ One folder per feature (`kebab-case`), all processes together:
 - Application menu items: push onto `ctx.fileMenu` in `register` (ADR 0003); never call `Menu.setApplicationMenu`.
 - ESLint enforces the process boundaries; don't disable those rules.
 - Another feature's code may be used only through its `ipc.ts` types or functions exported from its `main.ts`; list it under Dependencies in the README.
+- A page of the browser's own (over the page area) belongs in the System stack: add its id to `systemPageIds` (`stacks/ipc.ts`) and title and command to `stacks/shared/system.ts`, follow it with `followSystemPage` (`src/shared/system-page.ts`), and render a `section` with class `system-page` and `hidden={!page.shown}`.

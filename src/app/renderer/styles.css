@@ -451,6 +451,10 @@ textarea {
   cursor: pointer;
 }
 
+.stack-look.system {
+  cursor: default;
+}
+
 .stack-look + .stack-list-item {
   padding-left: 6px;
 }
@@ -1389,10 +1393,20 @@ textarea {
 }
 
 /* A page that takes the workspace over squeezes the bar to no width: keep focus out of it too. */
-.workspace:has(
-    > :is(.recall-view, .map-view, .skills-view, .passwords-view, .welcome-view, .appearance-view)
-  )
-  .address-row {
+/* The browser's own pages (history, skills…, the System stack) take the page area's place while
+   one is shown; the others stay hidden, with their state. */
+.system-page[hidden] {
+  display: none;
+}
+
+.workspace:has(> .system-page:not([hidden])) > .acting-frame {
+  flex: 0 0 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.workspace:has(> .system-page:not([hidden])) .address-row {
   display: none;
 }
 
@@ -1626,13 +1640,13 @@ textarea {
 /* History view (history), laid over the conversation in the assistant panel. */
 
 .history-view {
-  position: absolute;
-  inset: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   box-sizing: border-box;
-  padding: 8px 12px;
+  min-width: 0;
+  padding: 12px 16px;
   overflow: auto;
   border-radius: var(--card-radius);
   background: var(--panel-bg);
@@ -1733,15 +1747,21 @@ textarea {
   color: var(--error);
 }
 
-.history-current {
-  padding: 8px;
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
+.note-view {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--card-border);
   background: var(--card-bg);
 }
 
-.history-current p {
+.note-title {
   margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.note-missing {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
 }
 
 .history-note-form {
@@ -1848,14 +1868,6 @@ textarea {
 }
 
 /* Recall (history): a keyword or picture cloud over the page area, which shrinks to nothing. */
-
-.workspace:has(> .recall-view) > .acting-frame,
-.workspace:has(> .map-view) > .acting-frame {
-  flex: 0 0 0;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-}
 
 .recall-view {
   display: flex;
@@ -2421,13 +2433,6 @@ textarea {
 
 /* Skills (skills): every /command, skill and macro with its script, over the page area. */
 
-.workspace:has(> :is(.skills-view, .passwords-view)) > .acting-frame {
-  flex: 0 0 0;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
 .skills-view,
 .passwords-view {
   display: flex;
@@ -2815,13 +2820,6 @@ textarea {
 
 /* Welcome (welcome): first-launch setup over the page area. */
 
-.workspace:has(> .welcome-view) > .acting-frame {
-  flex: 0 0 0;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
 .welcome-view {
   display: flex;
   flex: 1;
@@ -3017,13 +3015,6 @@ textarea {
 }
 
 /* Appearance (appearance): theme picker, on the welcome page and over the page area. */
-
-.workspace:has(> .appearance-view) > .acting-frame {
-  flex: 0 0 0;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-}
 
 .appearance-view {
   display: flex;

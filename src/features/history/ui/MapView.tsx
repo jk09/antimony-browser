@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { makeWay } from '../../../shared/make-way'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { MAP_RANGES, MAX_MAP_TEXT, type MapNode, type MapRange, type MapResult } from '../ipc'
 import { layoutMap, type Box } from '../shared/map-layout'
 import { createRouter, roundedPath, type Point } from '../shared/map-routing'
@@ -49,7 +49,8 @@ function border(box: Box, to: { x: number; y: number }) {
  */
 export function MapView() {
   const api = window.antimony
-  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(closedPage)
+  const { open } = page
   const [range, setRange] = useState<MapRange>('7d')
   const [text, setText] = useState('')
   const [result, setResult] = useState<MapResult | null>(null)
@@ -82,13 +83,13 @@ export function MapView() {
 
   // Keyboard focus goes into the page, so Escape closes it (as on the Recall page).
   useEffect(() => {
-    if (open) field.current?.focus()
-  }, [open])
+    if (page.shown) field.current?.focus()
+  }, [page.shown, page.asked])
 
   useEffect(
     () =>
       api.history.onOpenMap(() => {
-        setOpen(true)
+        api.stacks.openSystemPage('map').catch((reason: unknown) => console.error(reason))
         setView({ x: 0, y: 0, k: 1 })
         load({ range, text })
       }),
@@ -155,24 +156,14 @@ export function MapView() {
     return found
   }, [result, layout])
 
-  // It covers the page: make way for what the user opens or asks for next.
-  useEffect(
-    () =>
-      makeWay(api, () => {
-        latest.current++
-        setOpen(false)
-      }),
-    [api],
-  )
+  useEffect(() => followSystemPage(api.stacks, 'map', setPage, () => latest.current++), [api])
 
   if (!open) return null
 
   const close = () => {
-    latest.current++
-    setOpen(false)
+    api.stacks.closeSystemPage('map').catch((reason: unknown) => console.error(reason))
   }
   const openPage = (node: MapNode) => {
-    close()
     api.navigation.go(node.url).catch((reason: unknown) => console.error(reason))
   }
   const change = (next: { range?: MapRange; text?: string }) => {
@@ -199,7 +190,12 @@ export function MapView() {
     id === OTHER ? 'Other' : (result?.groups.find((group) => group.id === id)?.label ?? '')
 
   return (
-    <section className="recall-view map-view" aria-label="History map" onKeyDown={onKeyDown}>
+    <section
+      className="system-page recall-view map-view"
+      hidden={!page.shown}
+      aria-label="History map"
+      onKeyDown={onKeyDown}
+    >
       <header className="recall-header">
         <h2>History map</h2>
         <button

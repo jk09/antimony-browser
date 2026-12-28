@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { closedPage, followSystemPage } from '../../../shared/system-page'
 import type { OpenRequest } from '../ipc'
 import { ThemePicker } from './ThemePicker'
 
@@ -9,28 +10,41 @@ import { ThemePicker } from './ThemePicker'
 export function AppearanceView() {
   const api = window.antimony
   const [request, setRequest] = useState<(OpenRequest & { id: number }) | null>(null)
+  const [page, setPage] = useState(closedPage)
   const view = useRef<HTMLElement>(null)
   const next = useRef(0)
 
   useEffect(
-    () => api.appearance.onOpen((opened) => setRequest({ ...opened, id: ++next.current })),
+    () =>
+      api.appearance.onOpen((opened) => {
+        setRequest({ ...opened, id: ++next.current })
+        api.stacks.openSystemPage('appearance').catch((reason: unknown) => console.error(reason))
+      }),
+    [api],
+  )
+  useEffect(
+    () => followSystemPage(api.stacks, 'appearance', setPage, () => setRequest(null)),
     [api],
   )
   useEffect(() => {
-    if (request) view.current?.focus()
-  }, [request])
+    if (page.shown) view.current?.focus()
+  }, [page.shown, page.asked])
 
-  if (!request) return null
+  if (!page.open) return null
+  const close = () => {
+    api.stacks.closeSystemPage('appearance').catch((reason: unknown) => console.error(reason))
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
-      setRequest(null)
+      close()
     }
   }
   return (
     <section
       ref={view}
-      className="appearance-view"
+      className="system-page appearance-view"
+      hidden={!page.shown}
       aria-label="Appearance"
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -42,15 +56,15 @@ export function AppearanceView() {
           className="assistant-hide"
           aria-label="Close appearance"
           title="Close appearance (Esc)"
-          onClick={() => setRequest(null)}
+          onClick={close}
         >
           ×
         </button>
       </header>
       <ThemePicker
-        key={request.id}
-        initialDescription={request.description}
-        autoStart={request.description !== ''}
+        key={request?.id ?? 0}
+        initialDescription={request?.description ?? ''}
+        autoStart={(request?.description ?? '') !== ''}
       />
     </section>
   )

@@ -1,6 +1,6 @@
 # welcome
 
-Walks new users through setup on a welcome page over the page area: asks whether the Claude Code CLI is installed (with install and login commands for their system if not), tests that it starts, is logged in and answers, lets them pick the model strength and a theme for their needs (appearance's picker), offers to import their Edge browsing data (import's step, a short text on exporting from Edge and on /import-edge, with a spinner while it runs), and explains the prompt and skills. It opens on a profile's first launch and again with `/welcome` or File → Welcome.
+Walks new users through setup on a welcome page over the page area: asks whether the Claude Code CLI is installed (with install and login commands for their system if not), tests that it starts, is logged in and answers, lets them pick the model strength and a theme for their needs (appearance's picker), offers to import their Edge browsing data (import's step, a short text on exporting from Edge and on /import-edge, with a spinner while it runs), and explains the prompt and skills. It opens on a profile's first launch and again with `/welcome` or File → Welcome, as a page of the System stack (stacks); closing it there or here finishes the setup, leaving it for another stack doesn't.
 
 ## Entry points
 - UI: `ui/WelcomeView.tsx` (mounted next to the skills page in `App.tsx`) – seven steps (Claude Code CLI · Test · Model · Theme · Import · Prompt · Skills) with Back / Next; the Theme step shows the `themeStep` slot `App.tsx` fills with appearance's `ThemePicker`, the Import step the `importStep` slot filled with import's `ImportStep` (no slot, no step); both can be skipped; the page view is hidden while it shows; ×, Escape or Start browsing closes it
@@ -16,7 +16,7 @@ Walks new users through setup on a welcome page over the page area: asks whether
 - The model step changes the same setting as the prompt's picker – `ui/WelcomeView.test.tsx › picks the model strength`, `e2e/prompt.spec.ts › a fresh profile…`
 
 ## Dependencies
-- Features: appearance (its picker) and import (its chooser), both passed in by `App.tsx`; welcome imports none of their code, agent (`checkCli`, `settings`, `updateSettings` via `window.antimony.agent`; `claudeModels`, `CliCheck` from `ipc.ts`); prompt runs `/welcome`
+- Features: stacks (`openSystemPage`, through its bridge), appearance (its picker) and import (its chooser), both passed in by `App.tsx`; welcome imports none of their code, agent (`checkCli`, `settings`, `updateSettings` via `window.antimony.agent`; `claudeModels`, `CliCheck` from `ipc.ts`); prompt runs `/welcome`
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `ctx.fileMenu` (ADR 0003)
 - Stored data: `userData/welcome.json` (`{ done }`)
 
@@ -29,4 +29,4 @@ Walks new users through setup on a welcome page over the page area: asks whether
 |---|---|---|---|
 | – | | | |
 
-Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd · ADRs: 0015, 0016, 0018
+Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0015, 0016, 0018, 0031

@@ -3,6 +3,7 @@ import { app } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { getPage } from '../navigation/main'
+import { focusSystemPage } from '../stacks/main'
 import { channels, HISTORY_LIMIT, type HistoryEntry, type HistoryKind } from './ipc'
 import { addEntry, historyText } from './shared/history'
 
@@ -95,7 +96,9 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     store.set(addEntry(store.get(), { kind, text }, Date.now()))
   })
   ipc.handle(channels.clearHistory, () => store.set([]))
-  ipc.handle(channels.focusPage, () => getPage()?.contents()?.focus())
+  ipc.handle(channels.focusPage, () => {
+    if (!focusSystemPage()) getPage()?.contents()?.focus()
+  })
   // The page view sits above the chrome UI, so the field of view can only draw over the page
   // while the view is hidden; the chrome UI shows this snapshot in its place.
   ipc.handle(channels.coverPage, async () => {

@@ -34,14 +34,11 @@ export function clampWidth(requested: number): number {
 export function AssistantPanel({
   notice,
   conversation,
-  overlay,
 }: {
-  /** Above the conversation, under the page's title (passwords' offer to save a login). */
+  /** Above the conversation, under the page's title (passwords' offer to save a login, history's note editor). */
   notice?: ReactNode
   /** Gets a function that puts text in the prompt, for the user to run. */
   conversation?: (fillPrompt: (text: string) => void) => ReactNode
-  /** Laid over the conversation when it renders anything (history's view). */
-  overlay?: ReactNode
 }) {
   const api = window.antimony
   const [shown, setShown] = useState(true)
@@ -96,7 +93,14 @@ export function AssistantPanel({
   )
   // Showing the sidebar prompt (Ctrl/Cmd+L, Ctrl/Cmd+Alt+I) closes the field of view.
   useEffect(() => api.prompt.onOpen(closeFov), [api, closeFov])
-  useEffect(() => api.history.onOpen(() => setShown(true)), [api])
+  // The note for the current page is written in the panel.
+  useEffect(
+    () =>
+      api.history.onOpen((request) => {
+        if (request.note) setShown(true)
+      }),
+    [api],
+  )
   // The offer to save a login is asked in the panel.
   useEffect(
     () =>
@@ -190,10 +194,7 @@ export function AssistantPanel({
           </div>
         </header>
         {notice}
-        <div className="assistant-body">
-          {hasConversation && conversation?.(fillPrompt)}
-          {overlay}
-        </div>
+        <div className="assistant-body">{hasConversation && conversation?.(fillPrompt)}</div>
         <Prompt focusRequest={focusRequest} handoff={handoff} />
       </aside>
       {fov && (

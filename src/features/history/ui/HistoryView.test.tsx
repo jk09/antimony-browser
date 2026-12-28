@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
-import { AssistantPanel } from '../../prompt/ui/AssistantPanel'
 import { SNIPPET_END, SNIPPET_START, type HistoryPage } from '../ipc'
 import { formatDwell, HistoryView } from './HistoryView'
 
@@ -177,36 +176,18 @@ describe('HistoryView', () => {
     expect(rows[1]!.querySelector('.history-thumb')!.textContent).toBe('E')
   })
 
-  it('edits the note of the current page (Ctrl/Cmd+D) and closes with Escape', async () => {
-    const fake = fakeApi()
-    fake.api.history.current.mockResolvedValue(page({ note: 'old' }) as never)
-    render(<HistoryView />)
-    await act(async () => {})
-    act(() => fake.emit.historyOpen({ note: true }))
-    const editor = await screen.findByRole('textbox', { name: 'Note for this page' })
-    expect((editor as HTMLTextAreaElement).value).toBe('old')
-    fireEvent.change(editor, { target: { value: 'new note' } })
-    fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true })
-    await waitFor(() => expect(fake.api.history.setNote).toHaveBeenCalledWith(1, 'new note'))
-
-    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+  it('opens a page without closing, keeps its search while left, and closes with Escape', async () => {
+    const { api, emit } = await openView({ query: 'wal' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Write-Ahead Logging' }))
+    expect(api.navigation.go).toHaveBeenCalledWith('https://www.sqlite.org/wal.html')
+    act(() => emit.leaveSystem())
     expect(screen.queryByRole('region', { name: 'History' })).toBeNull()
-  })
-
-  it('says when the current page is not in history', async () => {
-    await openView({ note: true })
-    expect(await screen.findByText(/isn’t in history/)).toBeTruthy()
-  })
-
-  it('shows the assistant panel when history opens', async () => {
-    const fake = fakeApi()
-    render(<AssistantPanel overlay={<HistoryView />} />)
-    await act(async () => {})
-    act(() => fake.emit.toggle())
-    expect((screen.getByRole('complementary', { hidden: true }) as HTMLElement).hidden).toBe(true)
-    act(() => fake.emit.historyOpen({}))
-    expect((screen.getByRole('complementary') as HTMLElement).hidden).toBe(false)
-    expect(screen.getByRole('region', { name: 'History' })).toBeTruthy()
+    await act(() => api.stacks.openSystemPage('history'))
+    const search = screen.getByRole('searchbox') as HTMLInputElement
+    expect(search.value).toBe('wal')
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(document.querySelector('.history-view')).toBeNull()
   })
 })
 
