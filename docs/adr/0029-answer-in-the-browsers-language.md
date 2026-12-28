@@ -1,6 +1,6 @@
 # 0029. Answer in the browser's language
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: agent, link-summaries, appearance
 - Spec: plain-compass-b7k2qd
