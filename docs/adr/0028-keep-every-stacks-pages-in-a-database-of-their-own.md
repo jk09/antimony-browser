@@ -1,6 +1,6 @@
 # 0028. Keep every stack's pages in a database of their own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Features: stacks, history
 - Spec: kept-thicket-r7n3qa
