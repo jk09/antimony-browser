@@ -282,7 +282,10 @@ export function MapView() {
             }}
             onPointerUp={() => (drag.current = null)}
             onPointerLeave={() => (drag.current = null)}
-            onWheel={(event) => zoom(event.deltaY < 0 ? 1.1 : 0.9)}
+            onWheel={(event) => {
+              // Ctrl+wheel zooms the whole chrome UI.
+              if (!event.ctrlKey) zoom(event.deltaY < 0 ? 1.1 : 0.9)
+            }}
           >
             <defs>
               <marker

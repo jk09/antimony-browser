@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { nextZoomFactor } from './zoom'
+import { describe, expect, it, vi } from 'vitest'
+import { nextZoomFactor, zoomWithWheel } from './zoom'
 
 describe('nextZoomFactor', () => {
   it('steps through the listed factors', () => {
@@ -23,5 +23,28 @@ describe('nextZoomFactor', () => {
 
   it('resets to 100 %', () => {
     expect(nextZoomFactor(2.5, 0)).toBe(1)
+  })
+})
+
+describe('zoomWithWheel', () => {
+  it('zooms the contents one step per wheel notch and says so', () => {
+    let factor = 1
+    let turn = (_event: unknown, _direction: 'in' | 'out') => {}
+    const contents = {
+      on: (event: string, listener: typeof turn) => {
+        expect(event).toBe('zoom-changed')
+        turn = listener
+      },
+      getZoomFactor: () => factor,
+      setZoomFactor: (value: number) => (factor = value),
+    }
+    const zoomed = vi.fn()
+    zoomWithWheel(contents as never, zoomed)
+    turn({}, 'in')
+    turn({}, 'in')
+    expect(factor).toBe(1.25)
+    turn({}, 'out')
+    expect(factor).toBe(1.1)
+    expect(zoomed).toHaveBeenCalledTimes(3)
   })
 })
