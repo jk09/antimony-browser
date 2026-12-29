@@ -442,8 +442,10 @@ describe('stacks main', () => {
     })
 
     it('closes the window with its stack, and offers to undo that in the browser window', () => {
-      const { call, state, id, extra, own } = two()
+      const { call, state, id, nav, extra, own } = two()
       call(channels.openWindow, id('b'))
+      extra.call(channels.goToNode, own().current!.rows[0]!.id)
+      nav(2, 'https://site.example/b')
       extra.call(channels.closeNode, own().current!.rows[0]!.id)
       expect(extra.window.close).toHaveBeenCalledOnce()
       expect(tabs.open.has(2)).toBe(false)
@@ -453,9 +455,11 @@ describe('stacks main', () => {
     })
 
     it('offers to undo a closed branch where it was closed', () => {
-      const { call, state, id, visit, extra, own } = two()
+      const { call, state, id, nav, visit, extra, own } = two()
       visit(2, 'b3')
       call(channels.openWindow, id('b'))
+      extra.call(channels.goToNode, own().current!.rows[1]!.id)
+      nav(2, 'https://site.example/b2')
       extra.call(channels.closeNode, own().current!.rows[1]!.id)
       expect(state().closed).toBeUndefined()
       extra.call(channels.undoClose, own().closed!.id)
@@ -957,8 +961,8 @@ describe('stacks main', () => {
   })
 
   describe('undoing a close', () => {
-    /** A → (B → C, D), C active. */
-    const withBranch = () => {
+    /** A → (B → C, D) with `active` shown. */
+    const withBranch = (active = 'B') => {
       const app = setup()
       tabs.open.add(1)
       tabs.activeId = 1
@@ -967,8 +971,8 @@ describe('stacks main', () => {
       app.call(channels.goToNode, app.idOf('A'))
       app.nav(1, 'https://site.example/A')
       app.visit(1, 'D')
-      app.call(channels.goToNode, app.idOf('C'))
-      app.nav(1, 'https://site.example/C')
+      app.call(channels.goToNode, app.idOf(active))
+      app.nav(1, `https://site.example/${active}`)
       return app
     }
 
@@ -983,9 +987,9 @@ describe('stacks main', () => {
 
       call(channels.undoClose, closed!.id)
       expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
-      expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/C')
-      nav(1, 'https://site.example/C')
-      expect(activeTitle()).toBe('C')
+      expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/B')
+      nav(1, 'https://site.example/B')
+      expect(activeTitle()).toBe('B')
       expect(state().closed).toBeUndefined()
       expect(() => call(channels.undoClose, closed!.id)).toThrow(TypeError)
     })
@@ -1003,7 +1007,7 @@ describe('stacks main', () => {
     })
 
     it('brings back a stack closed with its root, in its place', () => {
-      const { call, rowsOf, idOf, state, visit } = withBranch()
+      const { call, rowsOf, idOf, state, visit } = withBranch('A')
       const { id, name } = state().current!
       call(channels.create)
       visit(tabs.activeId!, 'Other')
@@ -1015,18 +1019,40 @@ describe('stacks main', () => {
       call(channels.undoClose, state().closed!.id)
       expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
       expect(state().stacks.map((stack) => stack.name)).toEqual(['other', name])
-      expect(tabs.calls.at(-1)).toMatch(/^create \d+ https:\/\/site\.example\/C active$/)
+      expect(tabs.calls.at(-1)).toMatch(/^create \d+ https:\/\/site\.example\/A active$/)
       expect(state().closed).toBeUndefined()
     })
 
     it('replaces the stack that opened because the last one was closed', () => {
-      const { call, rowsOf, idOf, state } = withBranch()
+      const { call, rowsOf, idOf, state } = withBranch('A')
       call(channels.setHome, 'https://home.example/')
       call(channels.closeNode, idOf('A'))
       expect(state().stacks).toHaveLength(1)
       call(channels.undoClose, state().closed!.id)
       expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
       expect(state().stacks).toHaveLength(1)
+    })
+
+    it('keeps the page on screen when one above it is closed, without loading it', () => {
+      const { call, rowsOf, idOf, state, activeTitle, visit } = withBranch('C')
+      const before = state().current!
+      const calls = tabs.calls.length
+      call(channels.closeNode, idOf('A'))
+      expect(rowsOf()).toEqual(['C'])
+      expect(state().current).toMatchObject({ id: before.id, name: before.name })
+      expect(state().closed).toMatchObject({ title: 'A', children: 2 })
+
+      visit(1, 'E')
+      call(channels.undoClose, state().closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C', '...E', '.D'])
+      expect(activeTitle()).toBe('E')
+      expect(tabs.calls).toHaveLength(calls)
+
+      // Only one page goes: nothing to undo, as for any single page.
+      call(channels.goToNode, idOf('C'))
+      call(channels.closeNode, idOf('E'))
+      call(channels.closeNode, idOf('B'))
+      expect(state().closed).toBeUndefined()
     })
 
     it('is offered only for the last close, of a page with children, while it is possible', () => {
@@ -1048,7 +1074,7 @@ describe('stacks main', () => {
     })
 
     it('is not offered once the closed stack was restored or the parent page closed', () => {
-      const { call, idOf, state } = withBranch()
+      const { call, idOf, state } = withBranch('A')
       const { id } = state().current!
       call(channels.closeNode, idOf('A'))
       call(channels.restore, id)
@@ -1590,6 +1616,23 @@ describe('stacks main', () => {
       expect(activeTitle()).toBe('A')
       expect(state().current!.name).toBe('a-2')
       expect(state().stacks[0]!.id).toBe(id)
+    })
+
+    it('restores a stack whose first page was closed, all of its pages included', () => {
+      const { call, visit, idOf, state, rowsOf, activeTitle } = setup()
+      tabs.open.add(1)
+      tabs.activeId = 1
+      tabs.next = 2
+      for (const name of ['A', 'B', 'C']) visit(1, name)
+      const { id } = state().current!
+      call(channels.closeNode, idOf('A'))
+      expect(rowsOf()).toEqual(['C'])
+      call(channels.restorePage, { stackId: id, pageId: 1 })
+      expect(rowsOf()).toEqual(['C', '.A'])
+      call(channels.close, id)
+      call(channels.restore, id)
+      expect(rowsOf()).toEqual(['C', '.A', '..B'])
+      expect(activeTitle()).toBe('C')
     })
 
     it('puts a closed page back into its open stack', () => {

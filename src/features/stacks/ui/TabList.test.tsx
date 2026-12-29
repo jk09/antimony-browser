@@ -312,8 +312,18 @@ describe('TabList', () => {
       )
     const closed = { id: 1, title: 'Page 2', children: 1 }
 
+    it('leaves the page on screen when one above it is closed', async () => {
+      const { emit } = await renderHeader(state(all, 3))
+      vi.useFakeTimers()
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Close Page 1' })))
+      act(() => emit.stacks({ ...state([row(3, 0)], 3), closed }))
+      expect(leaving().map(([label]) => label)).toEqual(['Page 1', 'Page 2', 'Page 4'])
+      act(() => vi.advanceTimersByTime(2000))
+      expect(items()).toEqual(['1:Page 3'])
+    })
+
     it('shows the pages go, the leaves first, then the tree without them', async () => {
-      const { api, emit } = await renderHeader(state(all, 3))
+      const { api, emit } = await renderHeader(state(all, 2))
       vi.useFakeTimers()
       fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
       expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
