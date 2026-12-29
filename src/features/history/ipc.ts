@@ -79,6 +79,11 @@ export interface VisitedSuggestion {
 export interface HistorySettings {
   /** Summarise pages with high dwell time with the selected model (sends page content to it). */
   summaries: boolean
+  /**
+   * Have the selected model name the topics of every visited page, for the search over all stacks
+   * (sends its title, description and the start of its text).
+   */
+  topics: boolean
 }
 
 export interface OpenRequest {

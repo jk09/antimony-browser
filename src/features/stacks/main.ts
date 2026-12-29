@@ -6,8 +6,21 @@ import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import { complete, onRunStart, provideStacks, type StackInfo } from '../agent/main'
-import { onHistoryCleared, onPageDeleted, onPageMoved, pageKey, pagePicture } from '../history/main'
-import { getTabs, onPageEvent, setHistoryResolver, type PageEvent } from '../navigation/main'
+import {
+  onHistoryCleared,
+  onPageDeleted,
+  onPageMoved,
+  pageKey,
+  pagePicture,
+  pageTopics,
+} from '../history/main'
+import {
+  getPage,
+  getTabs,
+  onPageEvent,
+  setHistoryResolver,
+  type PageEvent,
+} from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
 import {
   channels,
@@ -17,6 +30,7 @@ import {
   MAX_SUMMARIZED_STACKS,
   type ImportedStack,
   type ImportedStacks,
+  type IndexedStack,
   type Stack,
   type StackAudio,
   type StackCommand,
@@ -30,7 +44,7 @@ import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/
 import { StackArchive } from './main/archive'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
-import { cycleKeyFor, isHeldToggle, stackCommandFor } from './shared/keys'
+import { isHeldToggle, OVERVIEW_SHORTCUT, overviewKeyFor, stackCommandFor } from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
 import {
   isSystemPage,
@@ -198,7 +212,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     rows: system.rows(),
     activeId: system.active === null ? null : systemNodeId(system.active),
   })
-  /** For Ctrl+Tab: what is shown comes first, also after a web page behind it was used by itself. */
+  /** For the overview: what is shown comes first, also after a web page behind it was used by itself. */
   const recentIds = () => {
     const ids = byRecentUse().map((s) => s.id)
     if (system.size === 0) return ids
@@ -250,14 +264,16 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
 
   let systemSent = JSON.stringify(system.state())
   let timer: ReturnType<typeof setTimeout> | null = null
+  const publishNow = () => {
+    if (timer !== null) clearTimeout(timer)
+    timer = null
+    const own = system.state()
+    if (JSON.stringify(own) !== systemSent) ipc.send(channels.systemChanged, own)
+    systemSent = JSON.stringify(own)
+    ipc.send(channels.stateChanged, state())
+  }
   const publish = () => {
-    timer ??= setTimeout(() => {
-      timer = null
-      const own = system.state()
-      if (JSON.stringify(own) !== systemSent) ipc.send(channels.systemChanged, own)
-      systemSent = JSON.stringify(own)
-      ipc.send(channels.stateChanged, state())
-    }, PUBLISH_DELAY_MS)
+    timer ??= setTimeout(publishNow, PUBLISH_DELAY_MS)
   }
   const changed = () => {
     store.set({
@@ -342,7 +358,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     ])
 
   /**
-   * A new name the user asked for (the stack list or the assistant): slugged like derived names, made
+   * A new name the user asked for (the overview or the assistant): slugged like derived names, made
    * unique with -2, -3…; nothing changes when it has no letters or digits.
    */
   const rename = (stack: Stack, wanted: string) => {
@@ -494,7 +510,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         if (stack && deriveName(stack, takenNames(stack), true)) changed()
         return
       }
-      // Sound isn't stored: only the stack list's indicators change.
+      // Sound isn't stored: only the stacks' indicators change.
       case 'audio': {
         if (stackOfTab.has(event.tabId)) publish()
         return
@@ -555,9 +571,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (!isSystemPage(value)) throw new TypeError(`${channel} expects one of the browser's pages`)
     return value
   }
-  ipc.handle(channels.openSystemPage, (value) =>
-    showSystemPage(parseSystemPage(channels.openSystemPage, value)),
-  )
+  ipc.handle(channels.openSystemPage, (value) => {
+    const page = parseSystemPage(channels.openSystemPage, value)
+    // Asked for from the menu, say: it must be seen.
+    showOverview(false)
+    showSystemPage(page)
+  })
   ipc.handle(channels.closeSystemPage, (value) =>
     closeSystemPage(parseSystemPage(channels.closeSystemPage, value)),
   )
@@ -603,7 +622,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     Object.assign(parseStackId(channels.setLook, stackId), { color, icon })
     changed()
   })
-  // Drag-and-drop and Alt+↑/↓ in the stack list; the same order move_stack changes.
+  // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_stack changes.
   ipc.handle(channels.move, (value) => {
     const { stackId, index } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
@@ -708,7 +727,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   ipc.handle(channels.create, openNewStack)
   // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
   // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
-  // close_page act like the stack list's rows and × and the tree's ×.
+  // close_page act like the overview's cards and × and the tree's ×.
   provideStacks({
     open: openNewStack,
     list: (): StackInfo[] =>
@@ -776,9 +795,9 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   ipc.handle(channels.close, (value) => {
     if (value === SYSTEM_STACK && system.size > 0) {
       for (const page of system.state().open) closeSystemPage(page)
-      return
-    }
-    closeAndSwitch(parseStackId(channels.close, value))
+    } else closeAndSwitch(parseStackId(channels.close, value))
+    // The next stack's page took the keyboard; while the overview covers it, it goes back there.
+    if (overview) window.webContents.focus()
   })
   ipc.handle(channels.closeNode, (value) => {
     if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
@@ -817,11 +836,35 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     changed()
   })
 
+  // The overview of all stacks covers the window, page included. Main hides the page view while it
+  // is open, and tells the UI to close it when something else asks to be seen.
+  let overview = false
+  const showOverview = (shown: boolean) => {
+    if (overview === shown) return
+    overview = shown
+    getPage()?.setHidden(shown, 'stacks')
+    if (!shown) ipc.send(channels.command, 'overview-close')
+  }
+  ipc.handle(channels.overviewShown, (value) => {
+    if (typeof value !== 'boolean') {
+      throw new TypeError(`${channels.overviewShown} expects a boolean`)
+    }
+    showOverview(value)
+  })
+  ipc.handle(channels.requestOverview, () => command('overview'))
+
   // Ctrl/Cmd+R, +N, +T, +W and +E go to the UI, which runs them like its buttons (and knows whether the
   // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
   const command = (name: StackCommand) => {
+    if (!name.startsWith('overview')) {
+      // A page that can't be seen is neither closed nor reloaded.
+      if (overview && (name === 'close-page' || name === 'reload')) return
+      showOverview(false)
+    }
+    // Right after a switch the new order must be there first: Ctrl+Tab steps through it.
+    else if (timer !== null) publishNow()
     if (name !== 'toggle-panel') window.webContents.focus()
     ipc.send(channels.command, name)
   }
@@ -862,54 +905,25 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       accelerator: 'CmdOrCtrl+B',
       click: () => command('toggle-panel'),
     },
-    // From the menu there's no Ctrl to release: one step, then switch. The keys are only shown
-    // here; before-input-event handles them (registered, they would also run this click).
+    // The keys are only shown here; before-input-event handles them.
     {
-      id: 'stacks-next',
-      label: 'Next Stack',
-      accelerator: 'Ctrl+Tab',
+      id: 'stacks-overview',
+      label: 'All Stacks…',
+      accelerator: OVERVIEW_SHORTCUT,
       registerAccelerator: false,
-      click: () => cycleStep('cycle-next', true),
-    },
-    {
-      id: 'stacks-previous',
-      label: 'Previous Stack',
-      accelerator: 'Ctrl+Shift+Tab',
-      registerAccelerator: false,
-      click: () => cycleStep('cycle-previous', true),
+      click: () => command('overview'),
     },
   )
 
-  // Ctrl+[Shift+]Tab: the UI keeps the stacks in most-recently-used order and the highlight; main
-  // only knows whether a cycle is open, to end it when Ctrl goes up and cancel it on Escape or
-  // when the window loses focus. Focus stays where it is until the switch moves it to the page.
-  let cycling = false
-  const cycleStep = (name: 'cycle-next' | 'cycle-previous', end: boolean) => {
-    cycling = !end
-    ipc.send(channels.command, name)
-    if (end) ipc.send(channels.command, 'cycle-end')
-  }
-  const finishCycle = (name: 'cycle-end' | 'cycle-cancel') => {
-    if (!cycling) return
-    cycling = false
-    ipc.send(channels.command, name)
-  }
-  window.on('blur', () => finishCycle('cycle-cancel'))
-
   const catchKeys = (contents: Electron.WebContents) =>
     contents.on('before-input-event', (event, input) => {
-      const cycle = cycleKeyFor(input)
-      // Ctrl+Tab isn't consumed: after a consumed key-down Chromium drops every key event up to
-      // the next key-down, so Ctrl going up would never arrive. Pages don't act on Ctrl+Tab.
-      if (cycle === 'next' || cycle === 'previous') {
-        cycleStep(cycle === 'next' ? 'cycle-next' : 'cycle-previous', false)
-        return
-      }
-      // The key-up of Ctrl isn't consumed: pages keep seeing their modifier state.
-      if (cycle === 'release') return finishCycle('cycle-end')
-      if (cycle === 'escape' && cycling) {
+      // Ctrl+[Shift+]Tab opens the overview, which stays open when the keys go up, and steps
+      // through it. A held key steps once: its repeats would race through the stacks.
+      const step = overviewKeyFor(input)
+      if (step) {
         event.preventDefault()
-        return finishCycle('cycle-cancel')
+        if (!input.isAutoRepeat) command(`overview-${step}`)
+        return
       }
       if (isHeldToggle(input, process.platform)) return event.preventDefault()
       const name = stackCommandFor(input, process.platform)
@@ -945,6 +959,24 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         rows: pageRefs(rows(stack)),
         activeId: stack.activeId,
       })),
+  ])
+  ipc.handle(channels.searchIndex, (): IndexedStack[] => [
+    ...(system.size === 0
+      ? []
+      : [
+          {
+            id: SYSTEM_STACK,
+            pages: system.rows().map(({ id, url, title }) => ({ id, url, title, topics: '' })),
+          },
+        ]),
+    ...inOrder().map((stack) => {
+      const pages = rows(stack)
+      const topics = pageTopics(pages.map((page) => pageKey(page.url)))
+      return {
+        id: stack.id,
+        pages: pages.map(({ id, url, title }, n) => ({ id, url, title, topics: topics[n] ?? '' })),
+      }
+    }),
   ])
   /** Goes to a page of an open stack, switching to the stack if needed; focuses the page. */
   const openPage = (stack: Stack, nodeId: number) => {

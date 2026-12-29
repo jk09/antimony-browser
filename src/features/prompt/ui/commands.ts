@@ -217,6 +217,20 @@ export async function runCommand(
           : 'Page summaries off.',
       )
     }
+    case 'history-topics': {
+      if (args !== 'on' && args !== 'off') {
+        const current = await api.history.settings()
+        return info(
+          `Page topics are ${current.topics ? 'on' : 'off'}. Use /history-topics on or off.`,
+        )
+      }
+      await api.history.updateSettings({ topics: args === 'on' })
+      return info(
+        args === 'on'
+          ? 'The selected model will note the topics of the pages you visit (their title and the start of their text are sent to it).'
+          : 'Page topics off. Stacks are still found by the words of their pages; nothing is sent.',
+      )
+    }
   }
 
   const skill = skills.find((candidate) => candidate.name === name)

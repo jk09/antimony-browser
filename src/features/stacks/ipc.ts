@@ -11,6 +11,9 @@ export const channels = {
   setMuted: 'stacks:set-muted',
   pages: 'stacks:pages',
   openPage: 'stacks:open-page',
+  searchIndex: 'stacks:search-index',
+  requestOverview: 'stacks:request-overview',
+  overviewShown: 'stacks:overview-shown',
   move: 'stacks:move',
   rename: 'stacks:rename',
   history: 'stacks:history',
@@ -34,8 +37,9 @@ export const channels = {
 } as const
 
 /**
- * What Ctrl/Cmd+R, +N, +T, +W, +E and +B (and their File menu items) ask the UI to do, and the steps of
- * Ctrl+[Shift+]Tab: start or step a cycle through the stacks, then switch (end) or not (cancel).
+ * What Ctrl/Cmd+R, +N, +T, +W, +E and +B (and their File menu items) ask the UI to do, and the
+ * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
+ * (main already shows the page again).
  */
 export type StackCommand =
   | 'reload'
@@ -44,10 +48,10 @@ export type StackCommand =
   | 'close-page'
   | 'focus-tree'
   | 'toggle-panel'
-  | 'cycle-next'
-  | 'cycle-previous'
-  | 'cycle-end'
-  | 'cycle-cancel'
+  | 'overview'
+  | 'overview-next'
+  | 'overview-previous'
+  | 'overview-close'
 
 /** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
 export const stackColors = [
@@ -217,6 +221,22 @@ export interface StackPages {
   activeId: number | null
 }
 
+/** A page as the overview searches it. */
+export interface IndexedPage {
+  id: number
+  url: string
+  title: string
+  /** What it is about (history's `pageTopics`), prepared when it was visited; '' if unknown. */
+  topics: string
+}
+
+/** An open stack with everything the overview's search looks at. */
+export interface IndexedStack {
+  id: string
+  /** In tree order. */
+  pages: IndexedPage[]
+}
+
 /** Longest search in the stack history. */
 export const MAX_STACK_QUERY = 500
 /** Most stacks one request for summaries covers. */
@@ -269,7 +289,7 @@ export interface StacksState {
   current: { id: string; name: string; rows: StackRow[]; activeId: number | null } | null
   /** All stacks in the user's order (new ones on top; the assistant's move_stack changes it). */
   stacks: StackSummary[]
-  /** The stack ids, most recently used first (Ctrl+Tab). */
+  /** The stack ids, most recently used first (Ctrl+Tab in the overview). */
   recent: string[]
 }
 
@@ -299,6 +319,12 @@ export interface StacksApi {
   pages(): Promise<StackPages[]>
   /** Makes a stack current (if it isn't) and loads one of its pages; focuses the page. */
   openPage(stackId: string, nodeId: number): Promise<void>
+  /** Every open stack's pages with what they are about, for the overview's search. */
+  searchIndex(): Promise<IndexedStack[]>
+  /** Opens the overview of all stacks; main answers with an `overview` command. */
+  requestOverview(): Promise<void>
+  /** The overview opened or closed: it covers the window, so the page view is hidden meanwhile. */
+  overviewShown(shown: boolean): Promise<void>
   /** Moves a stack to `index` of the order (0 = top; past the end = last). */
   move(stackId: string, index: number): Promise<void>
   /**

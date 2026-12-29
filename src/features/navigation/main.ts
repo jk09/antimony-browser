@@ -20,9 +20,10 @@ export interface PageControls {
   waitForLoad(timeoutMs: number): Promise<string | null>
   /**
    * Hides or shows the active tab's page view without changing its size, so another feature can
-   * draw over the page area (prompt's field of view). Stays in force across tab switches.
+   * draw over the page area (prompt's field of view, stacks' overview). It stays hidden while
+   * anyone (`by`) wants it hidden, also across tab switches.
    */
-  setHidden(hidden: boolean): void
+  setHidden(hidden: boolean, by: string): void
   /** The active tab's WebContents, or null without a tab, before its first load, or after it's gone. */
   contents(): WebContents | null
 }
@@ -213,8 +214,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   let active: Tab | null = null
   /** The tab whose view is in the window. */
   let attached: Tab | null = null
-  /** The page view is in the window but not drawn (`setHidden`). */
-  let hidden = false
+  /** Who has the page view hidden (`setHidden`): in the window but not drawn. */
+  const hiddenBy = new Set<string>()
 
   // The chrome UI reports the page area's insets when it mounts, before a page can be loaded.
   // They're in its CSS pixels: times its zoom factor, they're window pixels.
@@ -251,7 +252,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     attached = wanted
     if (attached) {
       window.contentView.addChildView(attached.view)
-      attached.view.setVisible(!hidden)
+      attached.view.setVisible(hiddenBy.size === 0)
       layout()
     }
   }
@@ -494,9 +495,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         contents.on('did-fail-load', failed)
       })
     },
-    setHidden(value) {
-      hidden = value
-      attached?.view.setVisible(!hidden)
+    setHidden(hidden, by) {
+      if (hidden) hiddenBy.add(by)
+      else hiddenBy.delete(by)
+      attached?.view.setVisible(hiddenBy.size === 0)
     },
     contents: () => (live(active) ? active.contents : null),
   }

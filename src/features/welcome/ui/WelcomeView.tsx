@@ -411,14 +411,20 @@ export function WelcomeView({
                 read about lions last week&rdquo;.
               </li>
               <li>
-                Stacks are your tabs, in the panel on the left (<kbd>{key}+B</kbd> shows or hides
-                it). <code>@name</code> refers to a stack (or a page in it) in a request or as an
+                Stacks are your tabs. The panel on the left shows the pages of one (
+                <kbd>{key}+B</kbd> shows or hides it), <kbd>Ctrl+Tab</kbd> all of them to pick from.{' '}
+                <code>@name</code> refers to a stack (or a page in it) in a request or as an
                 argument.
               </li>
               <li>
                 The assistant sees only the page address and title until you turn on{' '}
                 <code>/page-access on</code> (or the button under the prompt). Every click and every
                 bit of typing waits for your approval.
+              </li>
+              <li>
+                Claude notes what the pages you visit are about, so you can find them by topic;{' '}
+                <code>/history-topics off</code> stops that. Pages with password or card fields are
+                never sent.
               </li>
               <li>
                 It can search the pages you visited; <code>/history-access off</code> stops that.

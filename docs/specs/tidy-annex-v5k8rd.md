@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | History, skills, passwords and the browser's other pages open in a System stack |
 | **Spec ID** | tidy-annex-v5k8rd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-28 19:15 +00:00 |
-| **Last updated** | 2026-12-28 19:15 +00:00 |
+| **Last updated** | 2026-12-29 15:30 +00:00 |
 | **Affected features** | stacks, history, skills, passwords, welcome, appearance, prompt, navigation, agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0031](../adr/0031-show-the-browsers-own-pages-in-a-stack-of-their-own.md), [mosaic-shelf-t6w2np](./mosaic-shelf-t6w2np.md) |

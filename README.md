@@ -19,7 +19,7 @@ Antimony is a desktop web browser organised around an AI assistant instead of a 
 - **Memory you can search.** Every page you visit is stored once in a local database. Find it again by address, by the words it contained or by what it was about, and turn any page into a bookmark by adding a note.
 - **Passwords.** Fill and save logins from your Bitwarden vault or encrypted on your computer behind Windows Hello, and use passkeys through Windows. The assistant never gets a password.
 - **Macros.** Ask the assistant to store a sequence of browser actions as a `/name` command, then replay it instantly, without calling the model.
-- **Tabs as a tree.** Each tab's navigation is shown as a branching tree of breadcrumbs, so you can go back to any earlier page and follow a different link without losing the path you were on.
+- **Tabs as a tree.** Each tab's navigation is shown as a branching tree of breadcrumbs, so you can go back to any earlier page and follow a different link without losing the path you were on. **Ctrl+Tab** opens an overview of all tabs and stays open until you pick one; type part of a word to find one by its name, its pages or what they are about.
 
 The assistant works in the open: it says what it is doing, and every action on a page waits for your approval.
 
@@ -27,13 +27,15 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![A stack of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is highlighted](docs/images/stack-tree.png)
 
+![The overview of all stacks: cards with a picture, name, colour and icon, and a search field above them](docs/images/stack-overview.png)
+
 `/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; a note turns a page into a bookmark.
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
 
 `/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, as a square with a few thumbnails, its name, number of tabs and a short summary. A click shows pictures of all its pages; **Restore stack** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
 
-The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a stack of their own, **system**, at the top of the stack list. Switch to and from it like any other stack: the pages stay open until you close them.
+The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a stack of their own, **system**, the first in the overview. Switch to and from it like any other stack: the pages stay open until you close them.
 
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 
@@ -47,7 +49,7 @@ On first launch a welcome page checks that the Claude Code CLI works, then lets 
 
 ![The welcome page on its Theme step: describe what you need or pick a preset such as light for astigmatism, dark with low glare or high contrast](docs/images/welcome.png)
 
-**Privacy and security:** browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals, and the assistant sends page content to Claude (through your Claude Code CLI) only when you turn page access on. Antimony stores no API key.
+**Privacy and security:** browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals, and the assistant sends page content to Claude (through your Claude Code CLI) only when you turn page access on. To find pages by topic, the title and the start of the text of pages you visit are also sent to Claude, except pages with password or card fields; `/history-topics off` stops that. Antimony stores no API key.
 
 **Status:** early-stage and under active development; see [docs/features.md](docs/features.md) for what exists today.
 

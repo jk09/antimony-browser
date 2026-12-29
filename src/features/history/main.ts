@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, nativeImage, powerMonitor } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
+import { browserLanguage } from '../../app/main/language'
 import {
   complete,
   provideHistorySearch,
@@ -60,6 +61,7 @@ import {
   SEMANTIC_SYSTEM,
 } from './main/semantic'
 import { needsSummary, parseSummary, SUMMARY_SYSTEM, summaryPrompt } from './main/summarize'
+import { parseTopics, TOPIC_BATCH, topicPrompt, topicSystem } from './main/topics'
 import { adoptCanonicalLink, canonicalUrl } from './shared/canonical-url'
 import { ftsQuery } from './shared/fts-query'
 import { readPageMeta, scriptSource, type PageMeta } from './shared/page-meta'
@@ -78,6 +80,13 @@ const THUMBNAIL_FALLBACK_MS = 3_000
 const SUGGEST_LIMIT = 8
 const SEARCH_LIMIT = 50
 const MODEL_TIMEOUT_MS = 60_000
+/** Pages wait this long for others, so that one request asks for the topics of several. */
+const TOPIC_DELAY_MS = 60_000
+/** …and this long after a request failed (no Claude CLI, no network). */
+const TOPIC_RETRY_MS = 10 * 60_000
+/** Words of pages from before they were kept, this many at a time so that nothing stutters. */
+const TERM_BATCH = 20
+const TERM_PAUSE_MS = 100
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -198,17 +207,15 @@ export function parseRecallRequest(value: unknown): RecallRequest {
 function parseSettingsUpdate(value: unknown): Partial<HistorySettings> {
   if (!isRecord(value)) throw new TypeError('expected a settings object')
   for (const key of Object.keys(value)) {
-    if (key !== 'summaries') throw new TypeError(`unknown setting ${key}`)
-  }
-  if ('summaries' in value && typeof value['summaries'] !== 'boolean') {
-    throw new TypeError('summaries must be a boolean')
+    if (key !== 'summaries' && key !== 'topics') throw new TypeError(`unknown setting ${key}`)
+    if (typeof value[key] !== 'boolean') throw new TypeError(`${key} must be a boolean`)
   }
   return value as Partial<HistorySettings>
 }
 
 function parseStoredSettings(raw: unknown): HistorySettings {
   if (!isRecord(raw)) throw new TypeError('settings must be an object')
-  return { summaries: raw['summaries'] === true }
+  return { summaries: raw['summaries'] === true, topics: raw['topics'] !== false }
 }
 
 /** Opens the database; a file that can't be opened is moved aside so history starts afresh. */
@@ -284,6 +291,16 @@ export function pagePicture(key: string): string | null {
   return pictures?.(key) ?? null
 }
 
+let topicReader: ((keys: string[]) => string[]) | null = null
+
+/**
+ * What the pages with these keys (`pageKey`) are about, as text to search in: note, topics,
+ * summary, description and most used words, prepared when the page was visited. For stacks.
+ */
+export function pageTopics(keys: string[]): string[] {
+  return topicReader?.(keys) ?? keys.map(() => '')
+}
+
 /** Visits read from another browser's export: raw addresses, epoch milliseconds. */
 export interface ImportedVisit {
   url: string
@@ -317,7 +334,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   const db = openDb(join(userData, 'history.sqlite'))
   const settings = createJsonStore(join(userData, 'history-settings.json'), {
     parse: parseStoredSettings,
-    fallback: (): HistorySettings => ({ summaries: false }),
+    fallback: (): HistorySettings => ({ summaries: false, topics: true }),
   })
 
   /** Reads metadata and text of the page view, if it still shows `visit`. */
@@ -351,6 +368,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
       for (const listener of movedListeners) listener(visit.url, adopted)
     }
     db.setMeta(pageId, meta, Date.now())
+    if (settings.get().topics && db.queueTopics(pageId, Date.now())) scheduleTopics()
     return pageId
   }
 
@@ -393,6 +411,48 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     clearTimeout(thumbnailTimer)
     thumbnailTimer = setTimeout(() => void takeThumbnail(visit), delay)
   }
+
+  // Topics by the model (ADR 0032): several pages per request, in the background.
+  let topicTimer: ReturnType<typeof setTimeout> | null = null
+  let askingTopics = false
+  let quitting = false
+  const scheduleTopics = (delay = TOPIC_DELAY_MS) => {
+    if (!askingTopics) topicTimer ??= setTimeout(() => void askTopics(), delay)
+  }
+  const askTopics = async () => {
+    topicTimer = null
+    if (!settings.get().topics) return
+    askingTopics = true
+    let next = TOPIC_DELAY_MS
+    try {
+      const pages = db.queuedTopics(TOPIC_BATCH)
+      if (pages.length === 0) return
+      const answer = await complete({
+        system: topicSystem(browserLanguage()),
+        text: topicPrompt(pages),
+        signal: withTimeout(),
+      })
+      if (quitting) return
+      const topics = parseTopics(answer.text, pages.length)
+      pages.forEach((page, index) => db.setTopics(page, topics.get(index + 1) ?? null, Date.now()))
+    } catch (error) {
+      console.warn('Could not name the topics of visited pages', error)
+      next = TOPIC_RETRY_MS
+    } finally {
+      askingTopics = false
+      if (!quitting && settings.get().topics && db.queuedTopics(1).length > 0) scheduleTopics(next)
+    }
+  }
+  let termTimer: ReturnType<typeof setTimeout>
+  const fillTerms = () => {
+    try {
+      if (db.fillTerms(TERM_BATCH) === TERM_BATCH) termTimer = setTimeout(fillTerms, TERM_PAUSE_MS)
+    } catch (error) {
+      console.warn('Could not prepare the words of visited pages', error)
+    }
+  }
+  termTimer = setTimeout(fillTerms, TERM_PAUSE_MS)
+  if (settings.get().topics && db.queuedTopics(1).length > 0) scheduleTopics()
 
   // One summary at a time, in the order pages reached high dwell.
   let summaries = Promise.resolve()
@@ -527,6 +587,10 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   app.on('will-quit', () => {
     visitImporter = null
     pictures = null
+    topicReader = null
+    quitting = true
+    clearTimeout(termTimer)
+    if (topicTimer !== null) clearTimeout(topicTimer)
     clearInterval(ticker)
     clearTimeout(thumbnailTimer)
     recorder.dispose()
@@ -538,6 +602,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
 
   const dataUrl = (jpeg: Uint8Array | null) =>
     jpeg ? `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` : null
+  topicReader = (keys) => db.topics(keys)
   pictures = (key) => {
     const id = db.pageIdOf(key)
     return id === null ? null : dataUrl(db.thumbnail(id) ?? db.screenshot(id))
@@ -809,6 +874,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   ipc.handle(channels.settings, () => settings.get())
   ipc.handle(channels.updateSettings, (value) => {
     settings.set({ ...settings.get(), ...parseSettingsUpdate(value) })
+    if (!settings.get().topics) db.clearTopicQueue()
     ipc.send(channels.settingsChanged, settings.get())
     return settings.get()
   })

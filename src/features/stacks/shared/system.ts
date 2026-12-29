@@ -13,7 +13,7 @@ const pages: Record<SystemPageId, { title: string; command: string }> = {
   welcome: { title: 'Welcome', command: '/welcome' },
 }
 
-/** What the stack list shows under the stack's name. */
+/** What the overview shows under the stack's name. */
 export const SYSTEM_TITLE = 'Antimony’s own pages'
 
 /** A page's node id: its place in `systemPageIds`, from 1. */

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ResizeEdge } from './ResizeEdge'
-import { StackColumns } from './StackColumns'
+import { TabList } from './TabList'
 
-export const PANEL_WIDTH = { min: 320, max: 900 }
-export const DEFAULT_WIDTH = 400
+export const PANEL_WIDTH = { min: 200, max: 700 }
+export const DEFAULT_WIDTH = 280
 
 /**
- * The stacks panel, docked on the left edge of the window: all stacks, and beside them the
- * current stack's pages. Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the pages. It stays
+ * The stacks panel, docked on the left edge of the window: the current
+ * stack's pages. Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the pages. It stays
  * mounted while hidden, so the stack shortcuts keep working.
  */
 export function StacksPanel() {
@@ -49,7 +49,7 @@ export function StacksPanel() {
       style={{ flexBasis: width }}
     >
       {/* Rendered at once, so the tree can take focus right after. */}
-      <StackColumns onReveal={() => flushSync(() => show(true))} />
+      <TabList onReveal={() => flushSync(() => show(true))} />
       <ResizeEdge
         label="Resize stacks panel"
         width={width}

@@ -228,16 +228,16 @@ describe('prompt main', () => {
     const snapshot = await call(channels.coverPage)
     expect(snapshot).toBe(`data:image/jpeg;base64,${Buffer.from('jpeg').toString('base64')}`)
     expect(image.resize).toHaveBeenCalledWith({ width: 1280 })
-    expect(setHidden).toHaveBeenLastCalledWith(true)
+    expect(setHidden).toHaveBeenLastCalledWith(true, 'prompt')
     call(channels.uncoverPage)
-    expect(setHidden).toHaveBeenLastCalledWith(false)
+    expect(setHidden).toHaveBeenLastCalledWith(false, 'prompt')
   })
 
   it('still hides the page when the snapshot fails, and has none without a page', async () => {
     const { call } = setup()
     page.capturePage.mockRejectedValueOnce(new Error('gone'))
     expect(await call(channels.coverPage)).toBeNull()
-    expect(setHidden).toHaveBeenLastCalledWith(true)
+    expect(setHidden).toHaveBeenLastCalledWith(true, 'prompt')
     pageContents = null
     expect(await call(channels.coverPage)).toBeNull()
     pageContents = page

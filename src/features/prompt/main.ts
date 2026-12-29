@@ -115,10 +115,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
         console.warn('Could not capture the page', error)
       }
     }
-    page?.setHidden(true)
+    page?.setHidden(true, 'prompt')
     return snapshot
   })
-  ipc.handle(channels.uncoverPage, () => getPage()?.setHidden(false))
+  ipc.handle(channels.uncoverPage, () => getPage()?.setHidden(false, 'prompt'))
 
   const openSidebarPrompt = () => {
     // The page view may have focus; the prompt lives in the chrome UI.

@@ -33,6 +33,7 @@ vi.mock('electron', () => ({
 
 const complete = vi.fn()
 let historySearch: HistoryPort | null = null
+vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'Slovak' }))
 vi.mock('../agent/main', () => ({
   complete: (...args: unknown[]) => complete(...args),
   provideHistorySearch: (port: HistoryPort) => {
@@ -69,6 +70,7 @@ const {
   onPageDeleted,
   onPageMoved,
   pagePicture,
+  pageTopics,
   parseOpen,
   parseRecallRequest,
   parseSearch,
@@ -151,6 +153,7 @@ describe('history main', () => {
       [channels.delete, null],
       [channels.clear, 'all'],
       [channels.updateSettings, { summaries: 'yes' }],
+      [channels.updateSettings, { topics: 1 }],
       [channels.updateSettings, { other: true }],
       [channels.requestOpen, { query: 1 }],
       [channels.requestOpen, { path: '/etc' }],
@@ -244,7 +247,8 @@ describe('history main', () => {
     )
     expect(complete).not.toHaveBeenCalled()
 
-    call(channels.updateSettings, { summaries: true })
+    // Topics off: their requests have tests of their own.
+    call(channels.updateSettings, { summaries: true, topics: false })
     complete.mockResolvedValue({ text: 'SUMMARY: About WAL.\nLOOKS: A diagram.', model: 'm' })
     page({ type: 'navigated', url: 'https://example.com/other', status: 200, transition: 'link' })
     await vi.advanceTimersByTimeAsync(HIGH_DWELL_MS + 5000)
@@ -261,6 +265,68 @@ describe('history main', () => {
     expect(found.pages).toEqual([
       expect.objectContaining({ url: 'https://example.com/other', summary: 'About WAL.' }),
     ])
+  })
+
+  describe('topics', () => {
+    const MINUTE = 60_000
+    const url = 'https://example.com/wal'
+    const visit = async (page: ReturnType<typeof setup>['page'], address = url) => {
+      page({ type: 'navigated', url: address, status: 200, transition: 'link' })
+      page({ type: 'loaded', url: address })
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+
+    it('keeps the page’s own words at once, and adds the model’s topics later, asked for once', async () => {
+      const { page } = setup()
+      complete.mockResolvedValue({ text: '1: databázy, durability', model: 'm' })
+      await visit(page)
+      await visit(page, 'https://example.com/other')
+      expect(pageTopics([url])[0]).toContain('writers')
+      expect(complete).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(MINUTE)
+      expect(complete).toHaveBeenCalledTimes(1)
+      const [request] = complete.mock.calls[0]! as [{ system: string; text: string }]
+      expect(request.system).toContain('Slovak')
+      expect(request.text).toContain('<untrusted_page number="2">')
+      expect(request.text).not.toContain('example.com')
+      expect(pageTopics([url])[0]).toContain('databázy, durability')
+
+      // Asked about once, also when the answer left a page out or it is visited again.
+      await visit(page)
+      await vi.advanceTimersByTimeAsync(30 * MINUTE)
+      expect(complete).toHaveBeenCalledTimes(1)
+    })
+
+    it('never asks about sensitive pages, nor when turned off, which empties the line', async () => {
+      const { call, page } = setup()
+      pageMeta = meta({ sensitive: true, text: '' })
+      await visit(page, 'https://bank.example/')
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      pageMeta = meta()
+      await visit(page)
+      call(channels.updateSettings, { topics: false })
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      call(channels.updateSettings, { topics: true })
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      expect(complete).not.toHaveBeenCalled()
+      expect(pageTopics(['https://bank.example/'])[0]).not.toContain('writers')
+    })
+
+    it('asks again ten minutes after a failure and forgets with history', async () => {
+      const { call, page } = setup()
+      complete.mockRejectedValueOnce(new Error('logged out'))
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+      await visit(page)
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(complete).toHaveBeenCalledTimes(1)
+      complete.mockResolvedValue({ text: '1: databases', model: 'm' })
+      await vi.advanceTimersByTimeAsync(10 * MINUTE)
+      expect(complete).toHaveBeenCalledTimes(2)
+      expect(pageTopics([url])[0]).toContain('databases')
+      call(channels.clear, false)
+      expect(pageTopics([url])).toEqual([''])
+    })
   })
 
   it('keeps no screenshot and asks no model for pages with sensitive fields', async () => {

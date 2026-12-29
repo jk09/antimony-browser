@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { matchRanges, searchPages, urlPrefixLength } from './search'
+import {
+  matchRanges,
+  searchPages,
+  urlPrefixLength,
+  prepareStacks,
+  searchStacks,
+  topicExcerpt,
+} from './search'
 
 const pages = [
   { title: 'United States Air Force - Wikipedia', url: 'https://en.wikipedia.org/wiki/USAF' },
@@ -39,5 +46,69 @@ describe('matchRanges', () => {
       [8, 12],
     ])
     expect(matchRanges('Lifting', '')).toEqual([])
+  })
+})
+
+describe('searching all stacks', () => {
+  const page = (id: number, title: string, topics = '') => ({
+    id,
+    title,
+    url: `https://site.example/${id}`,
+    topics,
+  })
+  const stacks = prepareStacks([
+    {
+      id: 'a',
+      name: 'posters',
+      rootTitle: 'Shop',
+      pages: [page(1, 'Lhotse', 'Climbing · Tatranské chaty')],
+    },
+    {
+      id: 'b',
+      name: 'trips',
+      rootTitle: 'Trips',
+      pages: [page(1, 'Hotels'), page(2, 'Climbing gear')],
+    },
+    { id: 'c', name: 'climbing', rootTitle: 'Blog', pages: [page(1, 'Blog')] },
+  ])
+
+  it('ranks names before titles before topics, and says which pages matched', () => {
+    expect(searchStacks(stacks, 'climb')).toEqual([
+      { id: 'c', pages: [] },
+      { id: 'b', pages: [{ id: 2, byTopic: false }] },
+      { id: 'a', pages: [{ id: 1, byTopic: true }] },
+    ])
+    expect(searchStacks(stacks, '  ')).toEqual([])
+  })
+
+  it('matches parts of words without accents, and words split between a stack and its page', () => {
+    expect(searchStacks(stacks, 'TRANSKE').map((hit) => hit.id)).toEqual(['a'])
+    expect(searchStacks(stacks, 'poster lhot')).toEqual([
+      { id: 'a', pages: [{ id: 1, byTopic: false }] },
+    ])
+    expect(searchStacks(stacks, 'hotels gear')).toEqual([])
+  })
+
+  it('stays quick with 50 stacks of 375 pages', () => {
+    const many = prepareStacks(
+      Array.from({ length: 50 }, (_, n) => ({
+        id: `${n}`,
+        name: `stack-${n}`,
+        rootTitle: '',
+        pages: Array.from({ length: 375 }, (_, i) => page(i, `Page ${i}`, 'word '.repeat(150))),
+      })),
+    )
+    const start = performance.now()
+    expect(searchStacks(many, 'zebra')).toEqual([])
+    // Usually about 10 ms; the limit only catches a different order of magnitude.
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+
+  it('shows the topics around the match', () => {
+    const topics =
+      'maps, posters, mountains of Nepal, wall art, hiking routes, gifts, prints and frames'
+    expect(topicExcerpt(topics, 'nepal', 30)).toBe('…mountains of Nepal, wall art,…')
+    expect(topicExcerpt('Tatranské chaty', 'tatranske')).toBe('Tatranské chaty')
+    expect(topicExcerpt(topics, 'zebra')).toBe('')
   })
 })

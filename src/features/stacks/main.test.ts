@@ -7,6 +7,7 @@ import type { MainContext } from '../../app/main/features'
 import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
 import type {
+  IndexedStack,
   RecordedPage,
   RecordedStack,
   StackCover,
@@ -89,7 +90,9 @@ let deletedListener: ((key: string) => void) | null = null
 let clearedListener: ((all: boolean) => void) | null = null
 const fire = (event: PageEvent) => pageListener?.(event)
 
+const setHidden = vi.fn()
 vi.mock('../navigation/main', () => ({
+  getPage: () => ({ setHidden }),
   getTabs: () => tabs,
   onPageEvent: (listener: (event: PageEvent) => void) => {
     pageListener = listener
@@ -124,6 +127,7 @@ vi.mock('../history/main', () => ({
   },
   onPageMoved: () => () => {},
   pageKey: (url: string) => url,
+  pageTopics: (keys: string[]) => keys.map((key) => `about ${key}`),
   pagePicture: (key: string) => (key.endsWith('/bare') ? null : `picture of ${key}`),
 }))
 
@@ -151,12 +155,13 @@ function setup(dir?: string, home: string | null = null) {
   const send = vi.fn()
   const fileMenu: MenuItemConstructorOptions[] = []
   let onInput: ((event: { preventDefault(): void }, input: object) => void) | null = null
-  let onBlur: (() => void) | null = null
+  const focusUi = vi.fn()
+  setHidden.mockClear()
   register({
     window: {
-      on: (_: string, listener: () => void) => (onBlur = listener),
+      on: () => {},
       webContents: {
-        focus: () => {},
+        focus: focusUi,
         on: (_: string, listener: typeof onInput) => (onInput = listener),
       },
     },
@@ -182,7 +187,6 @@ function setup(dir?: string, home: string | null = null) {
     )
     return preventDefault.mock.calls.length > 0
   }
-  const blur = () => onBlur!()
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   const state = () => call(channels.state) as StacksState
   const nav = (tabId: number, url: string, entry: 'new' | 'back' | 'replaced' = 'new') =>
@@ -213,7 +217,7 @@ function setup(dir?: string, home: string | null = null) {
     dir,
     fileMenu,
     press,
-    blur,
+    focusUi,
   }
 }
 
@@ -844,8 +848,7 @@ describe('stacks main', () => {
       ['Close Page', 'CmdOrCtrl+W'],
       ['Focus Stack', 'CmdOrCtrl+E'],
       ['Toggle Stacks', 'CmdOrCtrl+B'],
-      ['Next Stack', 'Ctrl+Tab'],
-      ['Previous Stack', 'Ctrl+Shift+Tab'],
+      ['All Stacks…', 'Ctrl+Tab'],
     ])
     expect(press('r')).toBe(true)
     expect(press('n')).toBe(true)
@@ -866,40 +869,90 @@ describe('stacks main', () => {
     ])
   })
 
-  it('sends the Ctrl+Tab cycle to the UI: steps, then end on Ctrl up or cancel', () => {
-    const { press, send, blur, fileMenu } = setup()
-    const ctrl = { control: true, meta: false }
-    const commands = () =>
+  describe('the overview of all stacks', () => {
+    const commandsOf = (send: ReturnType<typeof vi.fn>) =>
       send.mock.calls.filter(([channel]) => channel === channels.command).map(([, name]) => name)
-    const release = () => press('Control', { type: 'keyUp', control: false, meta: false })
 
-    // Escape and Ctrl up before any cycle reach the page untouched.
-    expect(press('Escape', { control: false, meta: false })).toBe(false)
-    expect(release()).toBe(false)
-    expect(commands()).toEqual([])
+    it('opens and steps with Ctrl+Tab, once per press, and nothing happens on release', () => {
+      const { press, send, focusUi, fileMenu, call } = setup()
+      const ctrl = { control: true, meta: false }
+      expect(press('Tab', ctrl)).toBe(true)
+      expect(press('Tab', { ...ctrl, isAutoRepeat: true })).toBe(true)
+      expect(press('Tab', { ...ctrl, shift: true })).toBe(true)
+      expect(press('Control', { type: 'keyUp', control: false, meta: false })).toBe(false)
+      expect(commandsOf(send)).toEqual(['overview-next', 'overview-previous'])
+      expect(focusUi).toHaveBeenCalled()
 
-    // Ctrl+Tab passes on: consumed, Chromium would drop the key-up of Ctrl.
-    expect(press('Tab', ctrl)).toBe(false)
-    expect(press('Tab', { ...ctrl, isAutoRepeat: true })).toBe(false)
-    expect(press('Tab', { ...ctrl, shift: true })).toBe(false)
-    expect(release()).toBe(false)
-    expect(commands()).toEqual(['cycle-next', 'cycle-next', 'cycle-previous', 'cycle-end'])
+      // The menu only shows the keys: registered, they'd also run its click.
+      const item = fileMenu.find((entry) => entry.label === 'All Stacks…')!
+      expect(item.registerAccelerator).toBe(false)
+      ;(item.click as () => void)()
+      call(channels.requestOverview)
+      expect(commandsOf(send).slice(2)).toEqual(['overview', 'overview'])
+    })
 
-    send.mockClear()
-    press('Tab', ctrl)
-    expect(press('Escape', { control: true, meta: false })).toBe(true)
-    release()
-    press('Tab', ctrl)
-    blur()
-    blur()
-    expect(commands()).toEqual(['cycle-next', 'cycle-cancel', 'cycle-next', 'cycle-cancel'])
+    it('hides the page while it is open and closes for what must be seen', () => {
+      const { press, send, call } = setup()
+      expect(() => call(channels.overviewShown, 1)).toThrow(TypeError)
+      call(channels.overviewShown, true)
+      expect(setHidden).toHaveBeenLastCalledWith(true, 'stacks')
+      // The page can't be seen: it isn't closed or reloaded blindly.
+      press('w')
+      press('r')
+      expect(commandsOf(send)).toEqual([])
+      press('n')
+      expect(setHidden).toHaveBeenLastCalledWith(false, 'stacks')
+      expect(commandsOf(send)).toEqual(['overview-close', 'new'])
+      call(channels.overviewShown, true)
+      call(channels.openSystemPage, 'history')
+      expect(setHidden).toHaveBeenLastCalledWith(false, 'stacks')
+    })
 
-    // The menu only shows the keys: registered, they'd also run the one-step menu click.
-    const cycleItems = fileMenu.filter((item) => item.accelerator?.includes('Tab'))
-    expect(cycleItems.map((item) => item.registerAccelerator)).toEqual([false, false])
-    send.mockClear()
-    ;(fileMenu.find((item) => item.label === 'Previous Stack')!.click as () => void)()
-    expect(commands()).toEqual(['cycle-previous', 'cycle-end'])
+    it('sends the new order before Ctrl+Tab when a stack was just switched to', () => {
+      const { press, send, call, visit, state } = setup()
+      tabs.open.add(1).add(2)
+      tabs.activate(1)
+      visit(1, 'a')
+      tabs.activate(2)
+      visit(2, 'b')
+      const other = state().recent[1]!
+      const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+      call(channels.switch, other)
+      later.mockRestore()
+      send.mockClear()
+      press('Tab', { control: true, meta: false })
+      const sent = send.mock.calls.filter(([channel]) =>
+        [channels.stateChanged, channels.command].includes(channel as never),
+      )
+      expect(sent.map(([channel]) => channel)).toEqual([channels.stateChanged, channels.command])
+      expect((sent[0]![1] as StacksState).recent[0]).toBe(other)
+    })
+
+    it('keeps the keyboard when a stack is closed in it', () => {
+      const { call, visit, state, focusUi } = setup()
+      tabs.open.add(1).add(2)
+      tabs.activate(1)
+      visit(1, 'a')
+      tabs.activate(2)
+      visit(2, 'b')
+      call(channels.overviewShown, true)
+      focusUi.mockClear()
+      call(channels.close, state().stacks[0]!.id)
+      expect(focusUi).toHaveBeenCalled()
+    })
+
+    it('serves every stack’s pages with what they are about', () => {
+      const { call, visit } = setup()
+      tabs.open.add(1)
+      tabs.activate(1)
+      visit(1, 'a')
+      call(channels.openSystemPage, 'history')
+      const index = call(channels.searchIndex) as IndexedStack[]
+      expect(index.map((stack) => stack.pages.map((page) => [page.title, page.topics]))).toEqual([
+        [['History', '']],
+        [['a', 'about https://site.example/a']],
+      ])
+    })
   })
 
   it('serves outlines by name and publishes changes once per burst', async () => {

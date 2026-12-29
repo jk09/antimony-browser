@@ -6,13 +6,14 @@ import { HIGH_DWELL_MS, type HistoryPage, type VisitedSuggestion } from '../ipc'
 import { bareInput, bareUrl, domainOf, hostOf } from '../shared/canonical-url'
 import type { PageMeta } from '../shared/page-meta'
 import type { Follow, MapRow } from './map'
+import { topicTerms, type TopicSource } from './topics'
 
 export type Transition =
   'typed' | 'link' | 'back_forward' | 'assistant' | 'reload' | 'in_page' | 'import'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 // Columns of pages_fts, in order, with their bm25 weights.
 const ftsColumns = [
@@ -120,6 +121,20 @@ CREATE TABLE thumbnails (
 );
 `
 
+// Version 3: what each page is about, prepared for the search over all stacks. `terms` comes from the
+// page's text, `meaning` from the model; `queued_at` marks pages the model is still to be asked about.
+const topicSchema = `
+CREATE TABLE topics (
+  page_id INTEGER PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,
+  terms TEXT NOT NULL,
+  meaning TEXT,
+  meaning_hash TEXT,
+  meaning_at INTEGER,
+  queued_at INTEGER
+);
+CREATE INDEX topics_queued ON topics(queued_at) WHERE queued_at IS NOT NULL;
+`
+
 const pageColumns = `p.id, p.url, p.title, p.description, p.last_visit_at, p.visit_count,
   p.dwell_ms, p.note, p.summary, (p.screenshot IS NOT NULL
     OR EXISTS (SELECT 1 FROM thumbnails t WHERE t.page_id = p.id)) AS has_screenshot`
@@ -198,6 +213,12 @@ export class HistoryDb {
       this.transaction(() => {
         this.db.exec(thumbnailSchema)
         this.db.exec('PRAGMA user_version = 2')
+      })
+    }
+    if (version < 3) {
+      this.transaction(() => {
+        this.db.exec(topicSchema)
+        this.db.exec('PRAGMA user_version = 3')
       })
     }
   }
@@ -392,7 +413,102 @@ export class HistoryDb {
         text === null ? null : hashText(text),
         pageId,
       )
-    if (meta.sensitive) this.db.prepare('DELETE FROM thumbnails WHERE page_id = ?').run(pageId)
+    if (meta.sensitive) {
+      this.db.prepare('DELETE FROM thumbnails WHERE page_id = ?').run(pageId)
+      this.db.prepare('DELETE FROM topics WHERE page_id = ?').run(pageId)
+    } else this.setTerms(pageId, text ?? '')
+  }
+
+  private setTerms(pageId: number, text: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO topics (page_id, terms) SELECT id, ? FROM pages WHERE id = ?
+         ON CONFLICT(page_id) DO UPDATE SET terms = excluded.terms`,
+      )
+      .run(topicTerms(text), pageId)
+  }
+
+  /** Prepares the words of up to `limit` pages read before version 3; returns how many it did. */
+  fillTerms(limit: number): number {
+    const rows = this.db
+      .prepare(
+        `SELECT p.id, p.text FROM pages p LEFT JOIN topics t ON t.page_id = p.id
+         WHERE t.page_id IS NULL AND p.text IS NOT NULL ORDER BY p.last_visit_at DESC LIMIT ?`,
+      )
+      .all(limit) as Row[]
+    this.transaction(() => {
+      for (const row of rows) this.setTerms(Number(row['id']), String(row['text']))
+    })
+    return rows.length
+  }
+
+  /**
+   * Puts a page in line for the model's topics: once, and again when its text changed and the
+   * topics are a week old. True when it waits now.
+   */
+  queueTopics(pageId: number, now: number): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE topics SET queued_at = coalesce(queued_at, ?1)
+         WHERE page_id = ?2 AND EXISTS (
+           SELECT 1 FROM pages p WHERE p.id = ?2 AND p.sensitive = 0 AND p.text IS NOT NULL
+             AND (topics.meaning_at IS NULL
+               OR (p.text_hash IS NOT topics.meaning_hash AND ?1 - topics.meaning_at > ${WEEK_MS})))`,
+      )
+      .run(now, pageId)
+    return Number(result.changes) > 0
+  }
+
+  /** The pages waiting longest for the model's topics. */
+  queuedTopics(limit: number): TopicSource[] {
+    const rows = this.db
+      .prepare(
+        `SELECT p.id, p.url, p.title, p.description, p.text, p.text_hash
+         FROM topics t JOIN pages p ON p.id = t.page_id
+         WHERE t.queued_at IS NOT NULL AND p.sensitive = 0 AND p.text IS NOT NULL
+         ORDER BY t.queued_at LIMIT ?`,
+      )
+      .all(limit) as Row[]
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      url: String(row['url']),
+      title: String(row['title'] ?? ''),
+      description: (row['description'] as string | null) ?? null,
+      text: String(row['text']),
+      textHash: (row['text_hash'] as string | null) ?? null,
+    }))
+  }
+
+  /** Stores the model's topics (null: it gave none) and takes the page out of the line. */
+  setTopics(page: TopicSource, meaning: string | null, at: number): void {
+    // The address too: the page may be gone and its id used again since it was asked about.
+    this.db
+      .prepare(
+        `UPDATE topics SET meaning = coalesce(?, meaning), meaning_hash = ?, meaning_at = ?,
+           queued_at = NULL
+         WHERE page_id = ? AND EXISTS (
+           SELECT 1 FROM pages p WHERE p.id = topics.page_id AND p.url = ? AND p.sensitive = 0
+             AND p.text IS NOT NULL)`,
+      )
+      .run(meaning, page.textHash, at, page.id, page.url)
+  }
+
+  clearTopicQueue(): void {
+    this.db.exec('UPDATE topics SET queued_at = NULL WHERE queued_at IS NOT NULL')
+  }
+
+  /** What the pages with these addresses are about, as text to search; '' for unknown ones. */
+  topics(urls: string[]): string[] {
+    const statement = this.db.prepare(
+      `SELECT p.note, t.meaning, p.summary, p.keywords, p.description, p.site_name,
+         p.visual_description, t.terms
+       FROM pages p LEFT JOIN topics t ON t.page_id = p.id WHERE p.url = ?`,
+    )
+    return urls.map((url) =>
+      Object.values((statement.get(url) as Row | undefined) ?? {})
+        .filter(Boolean)
+        .join(' · '),
+    )
   }
 
   /**
@@ -745,6 +861,7 @@ export class HistoryDb {
       this.db.exec('DELETE FROM pages WHERE note IS NULL')
       this.db.exec('DELETE FROM visits')
       this.db.exec('DELETE FROM thumbnails')
+      this.db.exec('DELETE FROM topics')
       this.db.exec(`UPDATE pages SET visit_count = 0, typed_count = 0, dwell_ms = 0,
         max_dwell_ms = 0, text = NULL, text_hash = NULL, screenshot = NULL, screenshot_at = NULL,
         summary = NULL, visual_description = NULL, summary_model = NULL, summary_text_hash = NULL,

@@ -39,6 +39,7 @@ import type {
   StackCover,
   StackCommand,
   StackPages,
+  IndexedStack,
   StacksState,
   SystemPageId,
   SystemState,
@@ -94,6 +95,7 @@ export function fakeApi(
     menu?: MenuEntry[]
     stacks?: StacksState
     stackPages?: StackPages[]
+    stackIndex?: IndexedStack[]
     logins?: Login[]
     passwordsStatus?: PasswordsStatus
   } = {},
@@ -163,8 +165,8 @@ export function fakeApi(
       setNote: vi.fn(async (_id: number, _note: string | null) => {}),
       delete: vi.fn(async (_id: number) => {}),
       clear: vi.fn(async (_all: boolean) => {}),
-      settings: vi.fn(async () => ({ summaries: false })),
-      updateSettings: vi.fn(async (update) => ({ summaries: false, ...update })),
+      settings: vi.fn(async () => ({ summaries: false, topics: true })),
+      updateSettings: vi.fn(async (update) => ({ summaries: false, topics: true, ...update })),
       requestOpen: vi.fn(async (request: OpenRequest) => historyOpen.emit(request)),
       onOpen: historyOpen.subscribe,
       recall: vi.fn(async (_request: RecallRequest): Promise<RecallResult> => ({
@@ -261,6 +263,9 @@ export function fakeApi(
       outline: vi.fn(async (name: string) => `Navigation stack @${name}`),
       pages: vi.fn(async () => options.stackPages ?? []),
       openPage: vi.fn(async (_stackId: string, _nodeId: number) => {}),
+      searchIndex: vi.fn(async () => options.stackIndex ?? []),
+      requestOverview: vi.fn(async () => stackCommand.emit('overview')),
+      overviewShown: vi.fn(async (_shown: boolean) => {}),
       move: vi.fn(async (_stackId: string, _index: number) => {}),
       rename: vi.fn(async (_stackId: string, name: string) => name),
       setLook: vi.fn(async (_stackId: string, _look: object) => {}),

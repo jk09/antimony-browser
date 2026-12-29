@@ -2,7 +2,13 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { newProfile } from './profile'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -33,6 +39,26 @@ test.beforeAll(async () => {
 test.afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
 const env = { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') }
+
+/** Opens the overview of all stacks from the button over the tab list. */
+const openOverview = async (window: Page) => {
+  await window.locator('.stack-switcher').click()
+  const overview = window.getByRole('dialog', { name: 'All stacks' })
+  await expect(overview).toBeVisible()
+  return overview
+}
+
+/** Whether the page view is drawn, and has the keyboard. */
+const pageView = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+    // No view while the tab has no page.
+    const page = view as Electron.WebContentsView | undefined
+    return {
+      visible: page?.getVisible() ?? false,
+      focused: page?.webContents.isFocused() ?? false,
+    }
+  })
 
 /** The URL of the page view in the window (the active tab). */
 const shownUrl = (app: ElectronApplication) =>
@@ -106,16 +132,18 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     const again = restarted.windows().find((candidate) => !candidate.url().startsWith(origin))!
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
     await expect(again.getByTestId('page-info')).toContainText('Page C')
-    // All stacks are listed; a click on one switches to it and shows its pages.
-    const stacks = again.getByRole('region', { name: 'All stacks' })
-    await expect(stacks.locator('li.current')).toContainText('page-a')
+    // The overview lists all stacks; a click on one switches to it and shows its pages.
+    const stacks = await openOverview(again)
+    await expect(stacks.locator('.overview-card.current')).toContainText('page-a')
     // A stack's colour and icon change from its badge.
     await stacks.getByRole('button', { name: 'Colour and icon of page-a' }).click()
     const picker = again.getByRole('dialog', { name: 'Colour and icon of page-a' })
     await picker.getByTitle('pink').click()
     await picker.getByTitle('anchor').click()
     await expect(
-      stacks.locator('li.current .stack-badge[data-color="pink"][data-icon="anchor"]'),
+      stacks
+        .locator('.overview-card.current .stack-badge[data-color="pink"][data-icon="anchor"]')
+        .first(),
     ).toBeVisible()
     await again.keyboard.press('Escape')
     await expect(picker).toBeHidden()
@@ -219,7 +247,6 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await pressCtrl(app, 'N', 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
-    await expect(window.locator('.stack-list-name').first()).toBeVisible()
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) => {
@@ -233,55 +260,69 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
   }
 })
 
-test('Ctrl+Tab switches to the previous stack on release, and back again', async () => {
-  const profile = newProfile()
-  const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+test('Ctrl+Tab opens the overview, which stays until a stack is chosen or Escape is pressed', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const list = window.getByRole('region', { name: 'All stacks' })
-    const switcher = list.locator('li.current')
+    const overview = window.getByRole('dialog', { name: 'All stacks' })
+    const selected = overview.locator('.overview-card.selected')
 
     // Two stacks: A → B → C, and the page C opens in a new tab.
     await prompt.fill(`${origin}/a`)
     await prompt.press('Enter')
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
-    await (await pageWindow(app, '/c')).getByRole('link', { name: 'new tab' }).click()
+    const pageC = await pageWindow(app, '/c')
+    // Read (its words prepared) before it is left.
+    await window.waitForTimeout(700)
+    await pageC.getByRole('link', { name: 'new tab' }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
-    await expect(switcher).toHaveText(/other-root/)
 
-    /** Ctrl down, Tab `times` times, Ctrl up – as real input in the page or the chrome UI. */
-    const ctrlTab = (times: number, target: 'page' | 'ui' = 'page') =>
-      app.evaluate(
-        ({ BrowserWindow }, { times, target }) => {
-          const window = BrowserWindow.getAllWindows()[0]!
-          const [view] = window.contentView.children
-          const page =
-            target === 'page' ? (view as Electron.WebContentsView).webContents : window.webContents
-          page.focus()
-          page.sendInputEvent({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] })
-          for (let i = 0; i < times; i++) {
-            page.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['control'] })
-            page.sendInputEvent({ type: 'keyUp', keyCode: 'Tab', modifiers: ['control'] })
-          }
-          page.sendInputEvent({ type: 'keyUp', keyCode: 'Control' })
-        },
-        { times, target },
-      )
+    /** Ctrl down, Tab, Ctrl up – as real input in the page or the chrome UI. */
+    const ctrlTab = (target: 'page' | 'ui' = 'page') =>
+      app.evaluate(({ BrowserWindow }, target) => {
+        const window = BrowserWindow.getAllWindows()[0]!
+        const [view] = window.contentView.children
+        const contents =
+          target === 'page' ? (view as Electron.WebContentsView).webContents : window.webContents
+        contents.focus()
+        contents.sendInputEvent({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] })
+        contents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['control'] })
+        contents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab', modifiers: ['control'] })
+        contents.sendInputEvent({ type: 'keyUp', keyCode: 'Control' })
+      }, target)
 
-    await ctrlTab(1)
+    // Open over everything, on the stack used before, after the keys are released.
+    await ctrlTab()
+    await expect(overview).toBeVisible()
+    await expect(selected).toContainText('page-a')
+    await expect.poll(async () => (await pageView(app)).visible).toBe(false)
+    await window.waitForTimeout(500)
+    await expect(overview).toBeVisible()
+    expect(await shownUrl(app)).toBe(`${origin}/other`)
+    await window.keyboard.press('Enter')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
-    await expect(switcher).toHaveText(/page-a/)
-    // Also with focus in the prompt.
-    await prompt.focus()
-    await ctrlTab(1, 'ui')
-    await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
-    await expect(switcher).toHaveText(/other-root/)
-    // Twice around two stacks lands on the current one: nothing changes.
-    await ctrlTab(2)
-    await expect(list.locator('li.target')).toHaveCount(0)
-    await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
+    await expect(overview).toBeHidden()
+    await expect.poll(() => pageView(app)).toEqual({ visible: true, focused: true })
+
+    // Pressed twice around two stacks it is back at the current one; Escape changes nothing.
+    await ctrlTab()
+    await expect(selected).toContainText('other-root')
+    await ctrlTab('ui')
+    await expect(selected).toContainText('page-a')
+    await window.keyboard.press('Escape')
+    await expect(overview).toBeHidden()
+    expect(await shownUrl(app)).toBe(`${origin}/c`)
+    await expect.poll(async () => (await pageView(app)).visible).toBe(true)
+
+    // Page C says "new tab" only in its text: part of a word finds its stack.
+    await ctrlTab()
+    await window.getByRole('button', { name: 'Open a new stack' }).waitFor()
+    await window.keyboard.type('ew ta')
+    await expect(overview.locator('.overview-card')).toHaveCount(1)
+    await expect(overview.getByRole('button', { name: /^Page C/ })).toBeVisible()
+    await window.keyboard.press('Escape')
   } finally {
     await app.close()
   }
@@ -305,11 +346,13 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     await pageA.getByRole('link', { name: 'to B' }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
     await window.waitForTimeout(900)
-    // A row's × shows while the pointer is over it.
-    const close = window.getByRole('button', { name: 'Close page-a' })
-    await window.getByRole('listitem').filter({ has: close }).hover()
-    await close.click()
+    // Closing the current stack in the overview leaves it open, page hidden, with the keyboard.
+    const overview = await openOverview(window)
+    await overview.getByRole('button', { name: 'Close page-a' }).click()
     await expect.poll(() => shownUrl(app)).not.toBe(`${origin}/b`)
+    expect((await pageView(app)).visible).toBe(false)
+    await window.keyboard.press('Escape')
+    await expect(overview).toBeHidden()
 
     // From the pages view of /history to its stacks view.
     await prompt.fill('/history')
@@ -344,7 +387,6 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
     const tree = window.getByRole('tree', { name: 'Navigation stack' })
-    const stacks = window.getByRole('region', { name: 'All stacks' })
     const history = window.getByRole('region', { name: 'History', exact: true })
     const skills = window.getByRole('region', { name: 'Skills', exact: true })
     const width = () =>
@@ -378,14 +420,14 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     await expect(skills).toBeVisible()
 
     // The stack behind it: its page is shown, though it was its current one all along.
-    await stacks.getByRole('button', { name: /^page-a/ }).click()
+    await (await openOverview(window)).getByRole('button', { name: /^page-a/ }).click()
     await expect(skills).toBeHidden()
     await expect.poll(width).toBeGreaterThan(200)
     await tree.getByText('Page A').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
 
     // Back in the System stack everything is as it was left.
-    await stacks.getByRole('button', { name: /^system/ }).click()
+    await (await openOverview(window)).getByRole('button', { name: /^system/ }).click()
     await expect(skills.getByRole('searchbox')).toHaveValue('back')
     await expect(skills.getByRole('searchbox')).toBeFocused()
 
@@ -395,11 +437,11 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     await expect.poll(width).toBeGreaterThan(200)
 
     // Closing the last page closes the stack and shows the web page.
-    await stacks.getByRole('button', { name: /^system/ }).click()
+    await (await openOverview(window)).getByRole('button', { name: /^system/ }).click()
     await skills.getByRole('searchbox').press('Escape')
     await expect(history).toBeVisible()
     await history.getByRole('searchbox').press('Escape')
-    await expect(stacks.getByRole('button', { name: /^system/ })).toHaveCount(0)
+    await expect(window.locator('.stack-switcher')).toHaveText(/^page-a/)
     await expect.poll(width).toBeGreaterThan(200)
   } finally {
     await app.close()

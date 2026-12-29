@@ -486,7 +486,7 @@ test('a question runs the assistant, which drives the browser and stores the act
     await expect(window.getByRole('status')).toHaveCount(0)
     // The page view follows the acting frame's removal a moment after the status line goes.
     // Below the 26 px address bar.
-    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 400, y: 26 })
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: 26 })
     const before = (await pageBounds(app))!
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')
@@ -655,7 +655,7 @@ test('the debugger shows requests, responses and tool calls', async () => {
         const [content = 0] = window.getContentSize()
         return { content, page: window.contentView.children[0]?.getBounds().width ?? 0 }
       })
-    // The stacks take the left edge (400 px at start), the assistant panel the right one (400 px).
+    // The stacks take the left edge (280 px at start), the assistant panel the right one (400 px).
     // Polled: the page view's bounds follow the chrome UI's reported insets, which can arrive a
     // moment after the conversation finishes (CI once measured 404 instead of 400 here, before the stacks had a panel).
     await expect
@@ -663,7 +663,7 @@ test('the debugger shows requests, responses and tool calls', async () => {
         const { content, page } = await widths()
         return content - page
       })
-      .toBe(800)
+      .toBe(680)
     // Room for the debugger: the page never gets narrower than 240 px.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 800))
     await expect.poll(async () => (await widths()).page).toBeGreaterThan(700)
