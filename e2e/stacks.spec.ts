@@ -221,9 +221,25 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(titles).toEqual(['Page A', 'Page B'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
 
-    // The × of a page closes it with everything below it.
-    await tree.getByRole('treeitem').filter({ hasText: 'Page B' }).hover()
-    await window.getByRole('button', { name: 'Close Page B' }).click()
+    // The × of a page closes it with everything below it: they go one after another, the leaf
+    // first, and Undo brings them back with the page that was shown.
+    await b.getByRole('link', { name: 'to C', exact: true }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+    const closeB = async () => {
+      await tree.getByRole('treeitem').filter({ hasText: 'Page B' }).hover()
+      await window.getByRole('button', { name: 'Close Page B' }).click()
+    }
+    await closeB()
+    await expect(tree.locator('.stack-row.leaving')).toHaveCount(2)
+    await expect.poll(titles).toEqual(['Page A'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await expect(window.getByText('and 1 page opened from it')).toBeVisible()
+    await window.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+    await expect(window.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await closeB()
     await expect.poll(titles).toEqual(['Page A'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
 

@@ -28,6 +28,7 @@ import {
   MAX_STACK_QUERY,
   SYSTEM_STACK,
   MAX_SUMMARIZED_STACKS,
+  type ClosedBranch,
   type ImportedStack,
   type ImportedStacks,
   type IndexedStack,
@@ -35,6 +36,7 @@ import {
   type StackAudio,
   type StackCommand,
   type StackCover,
+  type StackNode,
   type StackPages,
   type StacksState,
   type StackSummary,
@@ -56,6 +58,7 @@ import {
 import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './shared/stored'
 import {
   backTarget,
+  branchOf,
   deriveName,
   forwardTarget,
   MAX_STACKS,
@@ -68,6 +71,7 @@ import {
   pageRefs,
   prune,
   removeBranch,
+  restoreBranch,
   rows,
   setTitle,
   slug,
@@ -194,6 +198,31 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   // others: no tab, not stored, not in the stack history and unknown to the assistant.
   const system = new SystemStack()
 
+  /** What the user's last close took with it, if that was more than one page. */
+  let undo:
+    | (ClosedBranch & {
+        stack: LookedStack
+        /** The closed pages; null when the stack's root, so the whole stack, was closed. */
+        branch: StackNode[] | null
+        /** The page the stack showed when it was closed. */
+        activeId: number | null
+        /** The stack's place in the order. */
+        index: number
+        /** The stack that opened because the last one was closed. */
+        opened: string | null
+      })
+    | null = null
+  let closes = 0
+  /** The last close as the UI may offer to undo it: not once what it belongs to is gone or back. */
+  const undoable = () => {
+    if (!undo) return null
+    const { stack, branch } = undo
+    const possible = branch
+      ? stacks.get(stack.id) === stack && stack.nodes[branch[0]!.parentId!] !== undefined
+      : !stacks.has(stack.id)
+    return possible ? undo : null
+  }
+
   const audioOf = (stack: Stack): StackAudio => {
     const tabId = tabOfStack.get(stack.id)
     const audio = tabId === undefined ? null : tabs.audio(tabId)
@@ -238,6 +267,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
               system: true,
             },
           ]
+    const closed = undoable()
     const others = inOrder().map((s): StackSummary => ({
       id: s.id,
       name: s.name ?? '',
@@ -259,6 +289,9 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       // On top, so it isn't lost below the user's stacks.
       stacks: [...own, ...others],
       recent: recentIds(),
+      ...(closed && {
+        closed: { id: closed.id, title: closed.title, children: closed.children },
+      }),
     }
   }
 
@@ -520,11 +553,14 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   onPageEvent(onEvent)
 
   onPageDeleted((key) => {
+    // Undo must not bring back a page that was deleted.
+    undo = null
     record(() => archive.forgetPage(key))
     publish()
   })
   onPageMoved((from, to) => record(() => archive.rekey(from, to)))
   onHistoryCleared((all) => {
+    undo = null
     record(() => archive.clear())
     if (!all) return publish()
     for (const stack of [...stacks.values()]) {
@@ -805,12 +841,59 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.closeNode} expects a node of the current stack`)
     }
-    if (value === stack.rootId) {
+    const { activeId } = stack
+    const branch = branchOf(stack, value)
+    const { title, url } = branch[0]!
+    const whole = value === stack.rootId
+    undo =
+      branch.length < 2
+        ? null
+        : {
+            id: ++closes,
+            title: title || url,
+            children: branch.length - 1,
+            stack,
+            branch: whole ? null : branch,
+            activeId,
+            index: inOrder().indexOf(stack),
+            opened: null,
+          }
+    if (whole) {
+      const last = stacks.size === 1
       closeAndSwitch(stack)
+      if (undo && last) undo.opened = currentId
       return
     }
     if (removeBranch(stack, value)) goToNode(stack, stack.activeId!)
     changed()
+  })
+  ipc.handle(channels.undoClose, (value) => {
+    const closed = undoable()
+    if (!closed || value !== closed.id) {
+      throw new TypeError(`${channels.undoClose} expects the id of the last close`)
+    }
+    undo = null
+    const { stack, branch, activeId } = closed
+    if (branch) {
+      restoreBranch(stack, branch)
+      // Back to the page shown before, unless the user has moved on from the one shown instead.
+      const back =
+        branch.some(({ id }) => id === activeId) && stack.activeId === branch[0]!.parentId
+      openPage(stack, back ? activeId! : stack.activeId!)
+      prune(stack)
+      changed()
+      return
+    }
+    if (stack.name !== null) stack.name = uniqueName(stack.name, takenNames(stack))
+    addStack(stack)
+    place(stack, closed.index)
+    switchTo(stack)
+    // The new stack that only stood in for the closed one goes, unless it was used.
+    const opened = closed.opened === null ? undefined : stacks.get(closed.opened)
+    if (opened?.startRoot && nodeCount(opened) <= 1) {
+      closeStack(opened)
+      changed()
+    }
   })
   ipc.handle(channels.setMuted, (value) => {
     const { stackId, muted } = (typeof value === 'object' && value !== null ? value : {}) as {
