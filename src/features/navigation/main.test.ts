@@ -106,6 +106,93 @@ function setup() {
   }
 }
 
+describe('another window', () => {
+  const open = (app: ReturnType<typeof setup>) => {
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const listeners = new Map<string, Listener>()
+    const window = {
+      getContentSize: () => [600, 400],
+      contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
+      webContents: { getZoomFactor: () => 1 },
+      on: (event: string, listener: Listener) => listeners.set(event, listener),
+    }
+    const send = vi.fn()
+    const area = getTabs()!.addWindow(
+      window as never,
+      { handle: (channel: string, fn: never) => handlers.set(channel, fn), send } as never,
+    )
+    return {
+      ...app,
+      area,
+      window,
+      send,
+      focus: () => listeners.get('focus')!(),
+      callOwn: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args),
+    }
+  }
+
+  it('takes the tab’s view from the browser window and gives it a page area of its own', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const { area, window, callOwn, ctx, page, send } = open(app)
+    area.show(getTabs()!.active()!)
+    expect(getTabs()!.active()).toBeNull()
+    expect(ctx.window.contentView.removeChildView).toHaveBeenCalledWith(page)
+    expect(window.contentView.addChildView).toHaveBeenCalledWith(page)
+    callOwn(channels.setInsets, { top: 26, right: 0, bottom: 0, left: 200 })
+    expect(page.setBounds).toHaveBeenLastCalledWith({ x: 200, y: 26, width: 400, height: 374 })
+    expect(send).toHaveBeenLastCalledWith(
+      channels.stateChanged,
+      expect.objectContaining({ url: 'https://example.com/' }),
+    )
+    expect(app.call(channels.state)).toMatchObject({ url: '' })
+    callOwn(channels.reload)
+    expect(page.webContents.reload).toHaveBeenCalledOnce()
+    area.release()
+    expect(window.contentView.removeChildView).toHaveBeenCalledWith(page)
+    expect(page.webContents.close).not.toHaveBeenCalled()
+  })
+
+  it('leaves the browser window’s tab alone: addresses and reload don’t count as asked there', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const { area, callOwn } = open(app)
+    const second = getTabs()!.create({ url: 'https://b.example/', activate: false })
+    area.show(second)
+    const events: string[] = []
+    const stop = onPageEvent((event) => events.push(event.type))
+    callOwn(channels.go, 'https://c.example/')
+    callOwn(channels.reload)
+    stop()
+    expect(events).toEqual([])
+    expect(getTabs()!.active()).toBe(1)
+    expect(app.page.webContents.loadURL).toHaveBeenCalledOnce()
+    expect(FakeView.all[1]!.webContents.loadURL).toHaveBeenLastCalledWith(
+      'https://c.example/',
+      undefined,
+    )
+  })
+
+  it('reports which page the user looks at when the focus goes to another window', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const { area, focus, ctx } = open(app)
+    const second = getTabs()!.create({ url: 'https://b.example/', activate: false })
+    area.show(second)
+    const attended: number[] = []
+    const stop = onPageEvent((event) => event.type === 'attended' && attended.push(event.tabId))
+    expect(getTabs()!.attended().tabId).toBe(1)
+    focus()
+    expect(getTabs()!.attended().tabId).toBe(second)
+    ctx.window.emit('focus')
+    focus()
+    area.release()
+    stop()
+    expect(attended).toEqual([second, 1, second, 1])
+    expect(getTabs()!.attended().tabId).toBe(1)
+  })
+})
+
 describe('navigation main', () => {
   beforeEach(() => vi.clearAllMocks())
 

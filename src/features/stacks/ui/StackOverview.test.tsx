@@ -93,6 +93,41 @@ describe('StackOverview', () => {
     expect(api.prompt.focusPage).toHaveBeenCalledOnce()
   })
 
+  it('opens a stack in a new window with Shift+Enter, Shift+click or its button', async () => {
+    const { api, command } = await setup()
+    const open = vi.mocked(api.stacks.openWindow)
+    await command('overview-next')
+    await key('Enter', { shiftKey: true })
+    expect(open).toHaveBeenLastCalledWith('s2')
+    expect(dialog()).toBeNull()
+    await command('overview')
+    await act(async () => void fireEvent.click(cards()[0]!, { shiftKey: true }))
+    expect(open).toHaveBeenLastCalledWith('s3')
+    await command('overview')
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Open home in a new window' })),
+    )
+    expect(open).toHaveBeenLastCalledWith('s1')
+    expect(api.stacks.switch).not.toHaveBeenCalled()
+    // The new window takes the keyboard, not the page here.
+    expect(api.prompt.focusPage).not.toHaveBeenCalled()
+  })
+
+  it('goes to the window of a stack that has its own, and leaves the keyboard there', async () => {
+    const [news, ...others] = three.stacks
+    const { api, command } = await setup({
+      ...three,
+      stacks: [{ ...news!, ownWindow: true }, ...others],
+    })
+    await command('overview')
+    expect(cards()[0]!.textContent).toContain('Own window')
+    expect(screen.queryByRole('button', { name: 'Open news in a new window' })).toBeNull()
+    await act(async () => void fireEvent.click(cards()[0]!))
+    expect(api.stacks.switch).toHaveBeenCalledWith('s3')
+    expect(dialog()).toBeNull()
+    expect(api.prompt.focusPage).not.toHaveBeenCalled()
+  })
+
   it('goes by an order that arrived just ahead of the keys', async () => {
     const { emit } = await setup()
     await act(async () => {

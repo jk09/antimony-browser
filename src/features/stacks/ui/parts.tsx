@@ -79,6 +79,27 @@ export function AudioButton({ stack, label }: { stack: StackSummary; label: stri
   )
 }
 
+/** A window with an arrow leaving it, or coming back into it. */
+export function WindowIcon({ back = false }: { back?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M7 3H3.5A1.5 1.5 0 0 0 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8a1.5 1.5 0 0 0 1.5-1.5V9" />
+      <path d={back ? 'M14 2L7.5 8.5M7.5 4.5v4h4' : 'M7.5 8.5L14 2M10 2h4v4'} />
+    </svg>
+  )
+}
+
 /** `text` with the query's words marked. */
 export function Highlight({ text, query }: { text: string; query: string }) {
   const parts: ReactNode[] = []

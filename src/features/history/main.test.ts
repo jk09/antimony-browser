@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
 import type { HistoryPort } from '../agent/main'
 import type { PageEvent } from '../navigation/main'
-import type { MapResult } from './ipc'
+import type { MapResult, SearchResult } from './ipc'
 import type { PageMeta } from './shared/page-meta'
 
 let userData = ''
@@ -43,6 +43,9 @@ vi.mock('../agent/main', () => ({
 
 let pageListener: ((event: PageEvent) => void) | null = null
 let pageMeta: PageMeta
+/** The tab the user looks at. */
+let attendedTab = 1
+let ctxWindow: unknown
 const pageContents = {
   executeJavaScriptInIsolatedWorld: vi.fn(async () => pageMeta),
   capturePage: vi.fn(async () => ({
@@ -57,8 +60,9 @@ vi.mock('../passwords/main', () => ({
   filledPassword: (contents: unknown) => filledPassword(contents),
 }))
 vi.mock('../navigation/main', () => ({
-  getPage: () => ({ contents: () => pageContents }),
-  getTabs: () => ({ active: () => 1 }),
+  getTabs: () => ({
+    attended: () => ({ tabId: attendedTab, contents: pageContents, window: ctxWindow }),
+  }),
   onPageEvent: (listener: (event: PageEvent) => void) => {
     pageListener = listener
     return () => {}
@@ -111,6 +115,8 @@ function setup() {
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
     fileMenu: [] as MenuItemConstructorOptions[],
   }
+  attendedTab = 1
+  ctxWindow = ctx.window
   register(ctx as unknown as MainContext)
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   /** An event of the active tab (1); navigations add a session history entry. */
@@ -137,6 +143,30 @@ afterEach(() => {
 })
 
 describe('history main', () => {
+  it('records the page of the window the user looks at', async () => {
+    const { call, page } = setup()
+    const search = async () =>
+      (
+        (await call(channels.search, {
+          query: '',
+          related: false,
+          bookmarked: false,
+        })) as SearchResult
+      ).pages
+    const visit = (tabId: number, url: string) =>
+      page({ tabId, type: 'navigated', url, status: 200, transition: 'link' } as never)
+    visit(1, 'https://a.example/')
+    // Another window moves on by itself, then the user turns to it.
+    visit(2, 'https://b.example/')
+    expect((await search()).map(({ url }) => url)).toEqual(['https://a.example/'])
+    attendedTab = 2
+    page({ tabId: 2, type: 'attended', url: 'https://b.example/', title: 'B', loading: false })
+    page({ type: 'title', title: 'Not B' })
+    const pages = await search()
+    expect(pages.map(({ url }) => url).sort()).toEqual(['https://a.example/', 'https://b.example/'])
+    expect(pages.find(({ url }) => url === 'https://b.example/')!.title).toBe('B')
+  })
+
   it('rejects malformed arguments', () => {
     const { call } = setup()
     const bad: [string, ...unknown[]][] = [
@@ -368,6 +398,7 @@ describe('history main', () => {
     })
     await vi.advanceTimersByTimeAsync(1500)
     expect(call(channels.current)).toMatchObject({ url: 'https://example.com/a' })
+    attendedTab = 2
     page({ tabId: 2, type: 'activated', url: 'https://example.com/background' })
     await vi.advanceTimersByTimeAsync(1500)
     expect(call(channels.current)).toMatchObject({ url: 'https://example.com/background' })

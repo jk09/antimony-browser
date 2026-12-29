@@ -212,6 +212,10 @@ textarea {
   background: var(--hover);
 }
 
+.stack-switcher.own-window:hover {
+  background: transparent;
+}
+
 .stack-switcher:disabled {
   cursor: default;
   opacity: 0.5;
