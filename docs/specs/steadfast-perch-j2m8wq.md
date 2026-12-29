@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Closing a page above the open one keeps the open one |
 | **Spec ID** | steadfast-perch-j2m8wq |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 19:40 +00:00 |
-| **Last updated** | 2026-12-29 19:45 +00:00 |
+| **Last updated** | 2026-12-29 19:59 +00:00 |
 | **Affected features** | stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [falling-leaf-u6r3nc](./falling-leaf-u6r3nc.md) (animation and Undo) |
