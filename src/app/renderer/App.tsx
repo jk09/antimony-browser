@@ -4,6 +4,7 @@ import { DebugPanel } from '../../features/agent/ui/DebugPanel'
 import { AppearanceView } from '../../features/appearance/ui/AppearanceView'
 import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
 import { ThemePicker } from '../../features/appearance/ui/ThemePicker'
+import { FindBar } from '../../features/find/ui/FindBar'
 import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
 import { NoteView } from '../../features/history/ui/NoteView'
@@ -39,6 +40,7 @@ export function App() {
                 Chromium {chrome} · Electron {electron}
               </p>
             </PageArea>
+            <FindBar />
           </div>
         </ActingFrame>
         <HistoryView />

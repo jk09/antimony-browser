@@ -1,6 +1,7 @@
 import type { AgentApi } from '../features/agent/ipc'
 import type { AppearanceApi } from '../features/appearance/ipc'
 import type { FeedbackApi } from '../features/feedback/ipc'
+import type { FindApi } from '../features/find/ipc'
 import type { HistoryApi } from '../features/history/ipc'
 import type { ImportApi } from '../features/import/ipc'
 import type { MenuApi } from '../features/menu/ipc'
@@ -21,6 +22,7 @@ export interface AntimonyApi {
   agent: AgentApi
   appearance: AppearanceApi
   feedback: FeedbackApi
+  find: FindApi
   history: HistoryApi
   import: ImportApi
   menu: MenuApi

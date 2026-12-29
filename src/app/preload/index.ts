@@ -2,6 +2,7 @@ import { contextBridge } from 'electron'
 import { agentBridge } from '../../features/agent/preload'
 import { appearanceBridge } from '../../features/appearance/preload'
 import { feedbackBridge } from '../../features/feedback/preload'
+import { findBridge } from '../../features/find/preload'
 import { historyBridge } from '../../features/history/preload'
 import { importBridge } from '../../features/import/preload'
 import { menuBridge } from '../../features/menu/preload'
@@ -19,6 +20,7 @@ const api: AntimonyApi = {
   agent: agentBridge,
   appearance: appearanceBridge,
   feedback: feedbackBridge,
+  find: findBridge,
   history: historyBridge,
   import: importBridge,
   menu: menuBridge,

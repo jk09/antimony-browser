@@ -1561,6 +1561,81 @@ textarea {
   overflow: hidden;
 }
 
+/* Find in page, under the page: opening it leaves the top of the page where it was. */
+.find-bar {
+  contain: inline-size;
+  display: flex;
+  flex: 0 0 34px;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 6px 0 8px;
+  border-top: 1px solid var(--card-border);
+  background: var(--panel-bg);
+  font-size: 12px;
+}
+
+/* Squeezed to no width by one of the browser's own pages: keep focus out of it too. */
+.workspace:has(> .system-page:not([hidden])) .find-bar {
+  display: none;
+}
+
+.find-bar input {
+  flex: 0 1 280px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+}
+
+.find-bar input:focus {
+  border-color: var(--focus);
+  outline: none;
+}
+
+.find-bar input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.find-count {
+  min-width: 76px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-bar button {
+  display: grid;
+  flex: 0 0 26px;
+  place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.find-bar button:not(:disabled):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.find-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.find-bar button:last-child {
+  margin-left: auto;
+}
+
 .address-form,
 .address-display {
   display: flex;

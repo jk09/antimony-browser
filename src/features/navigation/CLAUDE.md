@@ -1,7 +1,7 @@
 # navigation – agent notes
 
 - Load pages only through `navigation:go` / `getPage().load` / `toUrl`, never `loadURL` with unchecked input.
-- The page view sits above the chrome UI: anything that must be visible changes the page area's box (assistant panel, debugger; the browser's own pages, class `system-page`, shrink it to nothing while shown), and `PageArea` reports it as insets. The exceptions are prompt's field of view and stacks' overview, which hide the page view (`setHidden`, each under its own name) and keep its size.
+- The page view sits above the chrome UI: anything that must be visible changes the page area's box (assistant panel, debugger, find bar; the browser's own pages, class `system-page`, shrink it to nothing while shown), and `PageArea` reports it as insets. The exceptions are prompt's field of view and stacks' overview, which hide the page view (`setHidden`, each under its own name) and keep its size.
 - Insets are the chrome UI's CSS pixels; main multiplies them by its zoom factor. Anything else mapping chrome UI coordinates onto views must do the same.
 - Start navigations through `open(url, transition)` (or set `pending`) so `onPageEvent` reports how they started; anything else is reported as a link.
 - Per-tab state (pending transition, input time, session-history index) lives on the `Tab` record; every `PageEvent` carries its `tabId`, and listeners that care about the visible page check `getTabs().active()`.
