@@ -68,12 +68,9 @@ describe.each([
     }
   })
 
-  // `text` carries the active page's address in the focused stacks panel; `muted` is too faint there.
-  it.each([
-    ['muted', 0.18],
-    ['text', 0.3],
-  ] as const)('has %s of at least 4.5:1 on an accent tint of %f', (token, share) => {
-    const tint = mix(theme.colors.accent, theme.colors['panel-bg'], share)
-    expect(contrast(theme.colors[token], tint)).toBeGreaterThanOrEqual(4.5)
+  it('has muted and normal text of at least 4.5:1 on the current page over the stack’s tree', () => {
+    const tint = mix(theme.colors.accent, theme.colors['panel-bg'], 0.18)
+    expect(contrast(theme.colors.muted, tint)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(theme.colors.text, tint)).toBeGreaterThanOrEqual(4.5)
   })
 })
