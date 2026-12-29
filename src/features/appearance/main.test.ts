@@ -23,6 +23,10 @@ function setup() {
   }
   const ctx = {
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    everyWindow: {
+      handle: (channel: string, fn: never) => handlers.set(channel, fn),
+      send: vi.fn(),
+    },
     window: { webContents: { capturePage: vi.fn(async () => image) } },
     fileMenu: [] as MenuItemConstructorOptions[],
   }
@@ -32,15 +36,15 @@ function setup() {
 }
 
 describe('appearance main', () => {
-  it('stores a checked theme, tells the chrome UI, and resets to the system default', () => {
+  it('stores a checked theme, tells every window, and resets to the system default', () => {
     const { ctx, call } = setup()
     expect(call(channels.get)).toBeNull()
     const theme = sampleTheme()
     expect(call(channels.set, theme)).toEqual(theme)
     expect(call(channels.get)).toEqual(theme)
-    expect(ctx.ipc.send).toHaveBeenCalledWith(channels.changed, theme)
+    expect(ctx.everyWindow.send).toHaveBeenCalledWith(channels.changed, theme)
     expect(call(channels.set, null)).toBeNull()
-    expect(ctx.ipc.send).toHaveBeenLastCalledWith(channels.changed, null)
+    expect(ctx.everyWindow.send).toHaveBeenLastCalledWith(channels.changed, null)
   })
 
   it('rejects malformed and unreadable themes', async () => {

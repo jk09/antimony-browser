@@ -21,7 +21,7 @@ import {
 } from '../shared/search'
 import { slug, uniqueName } from '../shared/tree'
 import { LookPicker } from './LookPicker'
-import { AudioButton, counted, Highlight, hint, labelOf, useLive } from './parts'
+import { AudioButton, counted, Highlight, hint, labelOf, useLive, WindowIcon } from './parts'
 import { StackBadge } from './StackBadge'
 import { useNear } from './useNear'
 
@@ -150,7 +150,17 @@ export function StackOverview() {
     } catch (reason) {
       report(reason)
     }
-    leave()
+    // A stack in a window of its own: that window has the keyboard now, not the page behind.
+    if (all.find((stack) => stack.id === stackId)?.ownWindow) close().catch(report)
+    else leave()
+  }
+  const openWindow = (stack: StackSummary) => {
+    if (running || stack.system) return
+    if (stack.ownWindow) return void choose(stack.id)
+    // The page shows again first; the new window then takes the keyboard.
+    close()
+      .then(() => api.stacks.openWindow(stack.id))
+      .catch(report)
   }
 
   const step = (by: 1 | -1) => {
@@ -338,6 +348,7 @@ export function StackOverview() {
     } else if (event.key === 'Enter' && element === search.current) {
       consume()
       if (!target) return
+      if (event.shiftKey) return openWindow(target.stack)
       const page = event.ctrlKey || event.metaKey ? target.pages[0]?.id : undefined
       void choose(target.stack.id, page)
     }
@@ -429,7 +440,9 @@ export function StackOverview() {
             onDragEnd={() => setDrag(null)}
             // Anything on the card that isn't a control of its own switches to the stack.
             onClick={(event) => {
-              if (!(event.target as Element).closest('button, input')) void choose(stack.id)
+              if ((event.target as Element).closest('button, input')) return
+              if (event.shiftKey) openWindow(stack)
+              else void choose(stack.id)
             }}
           >
             <div className="overview-head">
@@ -487,12 +500,13 @@ export function StackOverview() {
                   className="overview-title"
                   aria-current={stack.id === currentId ? 'true' : undefined}
                   title={stack.rootTitle}
-                  onClick={() => void choose(stack.id)}
+                  onClick={(event) => (event.shiftKey ? openWindow(stack) : void choose(stack.id))}
                 >
                   <span className="overview-name">
                     <Highlight text={labelOf(stack)} query={query} />
                   </span>
                   <span className="overview-detail">
+                    {stack.ownWindow && 'Own window · '}
                     {counted(stack.pages, 'page')} ·{' '}
                     <Highlight text={stack.rootTitle} query={query} />
                   </span>
@@ -508,6 +522,17 @@ export function StackOverview() {
                   onClick={() => startRename(stack)}
                 >
                   ✎
+                </button>
+              )}
+              {!stack.system && !stack.ownWindow && stack.pages > 0 && (
+                <button
+                  type="button"
+                  className="stack-action overview-more"
+                  aria-label={`Open ${labelOf(stack)} in a new window`}
+                  title="Open in a new window (Shift+Enter)"
+                  onClick={() => openWindow(stack)}
+                >
+                  <WindowIcon />
                 </button>
               )}
               <button
@@ -536,7 +561,7 @@ export function StackOverview() {
       <p className="overview-hint">
         {searching
           ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
-          : 'Tab or arrows: choose · Enter: switch · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
+          : 'Tab or arrows: choose · Enter: switch · Shift+Enter: new window · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
       </p>
       {styling && styled && (
         <LookPicker

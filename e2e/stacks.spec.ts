@@ -9,6 +9,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test'
+import type { AntimonyApi } from '../src/shared/api'
 import { newProfile } from './profile'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -473,4 +474,132 @@ test('the browser’s own pages open in the System stack; a tab always shows its
   } finally {
     await app.close()
   }
+})
+
+test('a stack opens in a window of its own with its page, and comes back when it closes', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  /** The page's URL and state in the browser window or the stack's own window. */
+  const pageIn = (own: boolean) =>
+    app.evaluate(({ BrowserWindow }, own) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => candidate.webContents.getURL().includes('view=stack') === own,
+      )
+      const view = window?.contentView.children[0] as Electron.WebContentsView | undefined
+      return view?.webContents.getURL() ?? null
+    }, own)
+  const ownWindow = () => app.windows().find((candidate) => candidate.url().includes('view=stack'))
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const titles = (of: Page) =>
+      of
+        .getByRole('treeitem')
+        .locator('.stack-row-title')
+        .evaluateAll((items) => items.map((item) => item.textContent))
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
+    const pageC = await pageWindow(app, '/c')
+    await pageC.getByRole('link', { name: 'new tab' }).click()
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/other`)
+    // A mark that a reload of the page would lose.
+    await pageC.evaluate(() => (document.body.dataset['kept'] = 'yes'))
+
+    // The other stack moves out from the overview, its page as it was; this one stays.
+    const overview = await openOverview(window)
+    await overview.getByRole('button', { name: /^page-a/ }).click({ modifiers: ['Shift'] })
+    await expect.poll(() => pageIn(true)).toBe(`${origin}/c`)
+    expect(await pageIn(false)).toBe(`${origin}/other`)
+    const own = ownWindow()!
+    await expect.poll(() => titles(own)).toEqual(['Page A', 'Page B', 'Page C'])
+    expect(await pageC.evaluate(() => document.body.dataset['kept'])).toBe('yes')
+    await expect.poll(() => own.title()).toBe('Page C – page-a – Antimony')
+
+    // Ctrl+W pressed in its page closes that page, not the browser window's.
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows().find((candidate) =>
+        candidate.webContents.getURL().includes('view=stack'),
+      )!
+      const { webContents } = window.contentView.children[0] as Electron.WebContentsView
+      webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] })
+      webContents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] })
+    })
+    await expect.poll(() => titles(own)).toEqual(['Page A', 'Page B'])
+    expect(await pageIn(false)).toBe(`${origin}/other`)
+
+    // The page fills the window beside the pages and below the address.
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) => {
+          const window = BrowserWindow.getAllWindows().find((candidate) =>
+            candidate.webContents.getURL().includes('view=stack'),
+          )!
+          const [width = 0, height = 0] = window.getContentSize()
+          const box = window.contentView.children[0]!.getBounds()
+          return [box.x > 200, box.y, box.x + box.width === width, box.y + box.height === height]
+        }),
+      )
+      .toEqual([true, 26, true, true])
+
+    // Going back in its tree and typing an address act there, not in the browser window.
+    await own.getByRole('treeitem').filter({ hasText: 'Page A' }).click()
+    await expect.poll(() => pageIn(true)).toBe(`${origin}/a`)
+    await own.getByRole('button', { name: /^Page address/ }).click()
+    await own.getByRole('textbox', { name: 'Page address' }).fill(`${origin}/c2`)
+    await own.keyboard.press('Enter')
+    await expect.poll(() => pageIn(true)).toBe(`${origin}/c2`)
+    expect(await pageIn(false)).toBe(`${origin}/other`)
+
+    // The window may ask only for what it shows.
+    const refused = await own.evaluate(() => {
+      const { stacks, passwords, agent } = (globalThis as unknown as { antimony: AntimonyApi })
+        .antimony
+      const asked: Promise<unknown>[] = [stacks.pages(), passwords.status(), agent.state()]
+      return Promise.all(asked.map((answer) => answer.then(() => 'answered', String)))
+    })
+    for (const answer of refused) expect(answer).toContain('Rejected')
+
+    // Closed, its stack is among the others again, the page still loaded.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((candidate) => candidate.webContents.getURL().includes('view=stack'))!
+        .close(),
+    )
+    await expect.poll(() => ownWindow()).toBeUndefined()
+    await prompt.fill('@page-a')
+    await prompt.press('Enter')
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
+
+    // The button moves the current stack out, and the one in the window brings it back.
+    await window.getByRole('button', { name: 'Open in a new window' }).click()
+    await expect.poll(() => pageIn(true)).toBe(`${origin}/c2`)
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/other`)
+    await expect.poll(() => ownWindow()).toBeTruthy()
+    await ownWindow()!.getByRole('button', { name: 'Move to the main window' }).click()
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
+    await expect.poll(() => ownWindow()).toBeUndefined()
+  } finally {
+    await app.close()
+  }
+})
+
+test('closing the browser window closes the stacks’ own windows and quits', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  const window = await app.firstWindow()
+  const prompt = window.getByRole('textbox', { name: 'Prompt' })
+  await prompt.fill(`${origin}/a`)
+  await prompt.press('Enter')
+  await expect(window.getByRole('treeitem')).toHaveText([/Page A/])
+  await window.getByRole('button', { name: 'Open in a new window' }).click()
+  await expect
+    .poll(() => app.windows().some((candidate) => candidate.url().includes('view=stack')))
+    .toBe(true)
+  const exited = new Promise((resolve) => app.process().once('exit', resolve))
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .find((candidate) => !candidate.webContents.getURL().includes('view=stack'))!
+      .close(),
+  )
+  expect(await exited).toBe(0)
 })

@@ -14,7 +14,16 @@ import { guides, type Guide } from '../shared/guides'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { searchPages, urlPrefixLength } from '../shared/search'
-import { ariaShortcut, AudioButton, counted, Highlight, hint, labelOf, useLive } from './parts'
+import {
+  ariaShortcut,
+  AudioButton,
+  counted,
+  Highlight,
+  hint,
+  labelOf,
+  useLive,
+  WindowIcon,
+} from './parts'
 import { StackBadge } from './StackBadge'
 import { UndoClose } from './UndoClose'
 
@@ -313,11 +322,22 @@ function Results({
  * The stacks panel's content: the current stack's name, which opens the overview of all stacks, and
  * its pages with guide lines from each page to the ones opened from it. Clicking a page goes to it
  * and leaves the tree as it is. `onReveal` shows the panel, before Ctrl/Cmd+E focuses something in it.
+ * In a window of its own (`ownWindow`) a stack has no others to switch to, only the way back.
  */
-export function TabList({ onReveal }: { onReveal?: () => void }) {
+export function TabList({
+  onReveal,
+  ownWindow = false,
+}: {
+  onReveal?: () => void
+  ownWindow?: boolean
+}) {
   const api = window.antimony
   const stacks = useLive<StacksState>(api.stacks.state, api.stacks.onChanged)
-  const agent = useLive<AgentState>(api.agent.state, api.agent.onStateChanged)
+  // The assistant acts in the browser window only; a stack's own window can't ask about it.
+  const agent = useLive<AgentState | null>(
+    ownWindow ? () => Promise.resolve(null) : api.agent.state,
+    api.agent.onStateChanged,
+  )
   const [navigation, setNavigation] = useState<NavigationState | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
@@ -378,8 +398,12 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
     if (activeId !== null && !onSystem) api.navigation.reload().catch(report)
   }
   const newStack = () => {
-    if (running) return
+    if (running || ownWindow) return
     api.stacks.create().catch(report)
+  }
+  const canOpenWindow = !running && !ownWindow && !onSystem && activeId !== null
+  const openWindow = () => {
+    if (canOpenWindow && current) api.stacks.openWindow(current.id).catch(report)
   }
   // Ctrl/Cmd+T: the home page as a new branch of the current stack (nothing without a home page);
   // an empty or missing stack, and the browser's own pages, are New stack's business.
@@ -454,9 +478,9 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
 
   // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI) do what the
   // buttons do.
-  const commands = useRef({ reload, newStack, newPage, closeActive, focusTree })
+  const commands = useRef({ reload, newStack, newPage, openWindow, closeActive, focusTree })
   useEffect(() => {
-    commands.current = { reload, newStack, newPage, closeActive, focusTree }
+    commands.current = { reload, newStack, newPage, openWindow, closeActive, focusTree }
   })
   useEffect(
     () =>
@@ -465,6 +489,7 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
         if (command === 'reload') run.reload()
         else if (command === 'new') run.newStack()
         else if (command === 'new-page') run.newPage()
+        else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
         else if (command === 'focus-tree') run.focusTree()
       }),
@@ -481,48 +506,86 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
   const shownSummary = departing?.whole ? departing.summary : summary
   const sounding = allStacks.filter((stack) => stack.audio !== null && stack !== summary)
 
+  const title = (
+    <>
+      {shownSummary && (
+        <StackBadge
+          color={shownSummary.color}
+          icon={shownSummary.icon}
+          system={shownSummary.system}
+        />
+      )}
+      <span className="stack-switcher-name">{shown ? labelOf(shown) : 'New tab'}</span>
+    </>
+  )
+
   return (
     <section className="tab-list" aria-label="Pages of the stack" ref={panel}>
       <div className="stack-toolbar">
-        <button
-          type="button"
-          className="stack-switcher"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="Control+Tab"
-          title={
-            running
-              ? 'Stop the assistant first to switch stacks'
-              : `All stacks (${OVERVIEW_SHORTCUT})`
-          }
-          disabled={running}
-          onClick={() => api.stacks.requestOverview().catch(report)}
-        >
-          {shownSummary && (
-            <StackBadge
-              color={shownSummary.color}
-              icon={shownSummary.icon}
-              system={shownSummary.system}
-            />
-          )}
-          <span className="stack-switcher-name">{shown ? labelOf(shown) : 'New tab'}</span>
-          <span className="stack-switcher-count">{counted(allStacks.length, 'stack')}</span>
-        </button>
+        {ownWindow ? (
+          <span className="stack-switcher own-window">{title}</span>
+        ) : (
+          <button
+            type="button"
+            className="stack-switcher"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Control+Tab"
+            title={
+              running
+                ? 'Stop the assistant first to switch stacks'
+                : `All stacks (${OVERVIEW_SHORTCUT})`
+            }
+            disabled={running}
+            onClick={() => api.stacks.requestOverview().catch(report)}
+          >
+            {title}
+            <span className="stack-switcher-count">{counted(allStacks.length, 'stack')}</span>
+          </button>
+        )}
         {sounding.map((stack) => (
           <AudioButton key={stack.id} stack={stack} label={labelOf(stack)} />
         ))}
-        <button
-          type="button"
-          className="stack-action"
-          aria-label="New stack"
-          title={
-            running ? 'Stop the assistant first to open a stack' : `New stack (${hint('new')})`
-          }
-          aria-keyshortcuts={ariaShortcut('new')}
-          disabled={running}
-          onClick={newStack}
-        >
-          +
-        </button>
+        {ownWindow ? (
+          <button
+            type="button"
+            className="stack-action"
+            aria-label="Move to the main window"
+            title="Move back to the main window"
+            onClick={() => api.stacks.toMainWindow().catch(report)}
+          >
+            <WindowIcon back />
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="stack-action"
+              aria-label="Open in a new window"
+              title={
+                running
+                  ? 'Stop the assistant first to move the stack'
+                  : 'Open this stack in a new window'
+              }
+              disabled={!canOpenWindow}
+              onClick={openWindow}
+            >
+              <WindowIcon />
+            </button>
+            <button
+              type="button"
+              className="stack-action"
+              aria-label="New stack"
+              title={
+                running ? 'Stop the assistant first to open a stack' : `New stack (${hint('new')})`
+              }
+              aria-keyshortcuts={ariaShortcut('new')}
+              disabled={running}
+              onClick={newStack}
+            >
+              +
+            </button>
+          </>
+        )}
       </div>
       <div className="stack-toolbar">
         {rows.length > 0 && (

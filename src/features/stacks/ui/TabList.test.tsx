@@ -58,6 +58,34 @@ const items = () =>
     .map((item) => `${item.getAttribute('aria-level')}:${item.textContent!.replace(/×$/, '')}`)
 
 describe('TabList', () => {
+  it('opens the stack in a new window, by the button and the menu item', async () => {
+    const { api, emit } = await renderHeader(state([row(1, 0)], 1))
+    const button = screen.getByRole('button', { name: 'Open in a new window' })
+    fireEvent.click(button)
+    expect(api.stacks.openWindow).toHaveBeenLastCalledWith('s1')
+    await act(async () => emit.stackCommand('open-window'))
+    expect(api.stacks.openWindow).toHaveBeenCalledTimes(2)
+    // The assistant works on the page shown here.
+    await act(async () => emit.state({ ...idleState, status: 'running' }))
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => emit.stackCommand('open-window'))
+    expect(api.stacks.openWindow).toHaveBeenCalledTimes(2)
+  })
+
+  it('has only the way back in a stack’s own window', async () => {
+    const { api, emit } = fakeApi({ stacks: state([row(1, 0)], 1) })
+    render(<TabList ownWindow />)
+    await act(async () => {})
+    expect(items()).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /^(New stack|Open in a new window)$/ })).toBeNull()
+    expect(document.querySelector('button.stack-switcher')).toBeNull()
+    expect(api.agent.state).not.toHaveBeenCalled()
+    await act(async () => emit.stackCommand('new'))
+    expect(api.stacks.create).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Move to the main window' }))
+    expect(api.stacks.toMainWindow).toHaveBeenCalledOnce()
+  })
+
   it('shows the System stack like any other, without reload or Ctrl+T', async () => {
     const web = state([row(1, 0)], 1)
     const own = { id: 1, url: '/history', title: 'History', depth: 0, last: true }

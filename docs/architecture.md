@@ -21,6 +21,7 @@ Antimony is a minimal Chromium-based browser built on [Electron](https://www.ele
 
 - **Main process = backend.** Everything with privileges lives here: creating and positioning `WebContentsView`s for pages, navigation, the browsing `session` (cookies, cache, downloads via `will-download`, permission prompts via `setPermissionRequestHandler`, request filtering via `webRequest`), and persistence under `app.getPath('userData')`. Use the built-in `node:sqlite` for history and bookmarks (no native module to rebuild) and JSON files for small settings.
 - **Chrome UI = frontend.** The `BrowserWindow`'s own webContents renders the browser's own UI (stacks panel, assistant panel with the prompt, debugger) in React. It has no Node access; it calls `window.antimony.<feature>.*`, which the preload maps to `ipcRenderer.invoke`, and subscribes to events the main process sends.
+- **A stack's own window** ([ADR 0033](./adr/0033-give-a-stack-a-light-window-of-its-own.md)) is a second `BrowserWindow` (`ctx.openWindow`) whose chrome UI is `src/app/renderer/StackWindow.tsx` (same document, `?view=stack`). An IPC handler answers only the window it was registered for; `ctx.everyWindow` reaches all. "The active page" always means the browser window's.
 - **Web pages** are separate `WebContentsView`s added to `window.contentView` and laid out by the main process in the page area, between the stacks panel (left) and the assistant panel (right). They run on their own session partition, get no preload and can reach the app only through normal browser behaviour (navigation, `window.open`, permission requests), which the main process intercepts.
 
 ## UI notes
@@ -78,7 +79,7 @@ Set up in `src/app/main/security.ts` and `src/app/main/ipc.ts`; see the Security
 - `app.enableSandbox()`, `contextIsolation`, no `nodeIntegration`, no `<webview>`, `window.open` denied unless a feature handles it.
 - The chrome UI can only navigate to its own document and has a strict CSP (`index.html`).
 - Web content starts with every permission denied; a feature that grants one does it through a spec and an ADR.
-- IPC handlers only answer the chrome UI's main frame and receive `unknown` arguments.
+- IPC handlers only answer the main frame of the window's chrome UI they were registered for and receive `unknown` arguments.
 
 ## Testing
 
