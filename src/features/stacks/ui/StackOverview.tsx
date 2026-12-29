@@ -59,17 +59,6 @@ function CardPicture({ stack }: { stack: StackSummary }) {
   )
 }
 
-/** Moves Tab around inside `box`: the window behind the overview is out of reach. */
-function keepTabInside(event: KeyboardEvent, box: HTMLElement) {
-  const stops = Array.from(
-    box.querySelectorAll<HTMLElement>('input, button:not(:disabled):not([tabindex="-1"])'),
-  )
-  const edge = event.shiftKey ? stops[0] : stops.at(-1)
-  if (document.activeElement !== edge && box.contains(document.activeElement)) return
-  event.preventDefault()
-  ;(event.shiftKey ? stops.at(-1) : stops[0])?.focus()
-}
-
 /**
  * All stacks as cards over the whole window, to switch between them. Ctrl+Tab opens it on the
  * stack used before the current one and, pressed again, goes on to older ones; it stays open when
@@ -304,8 +293,12 @@ export function StackOverview() {
     if (event.nativeEvent.isComposing || !box.current) return
     const element = event.target as HTMLElement
     if (event.key === 'Tab') {
-      // Ctrl+Tab comes from main.
-      if (!event.ctrlKey) keepTabInside(event, box.current)
+      // Ctrl+Tab comes from main. Tab goes from card to card, not through the buttons on them, and
+      // so never leaves the overview; focus stays in the search, where Enter switches.
+      if (event.ctrlKey) return
+      event.preventDefault()
+      focusSearch()
+      if (shown.length > 0) select((at + (event.shiftKey ? -1 : 1) + shown.length) % shown.length)
       return
     }
     // Colour, icon and the new name have keys of their own.
@@ -338,6 +331,10 @@ export function StackOverview() {
     } else if (event.key === 'F2' && target) {
       consume()
       startRename(target.stack)
+    } else if (event.key === 'Delete' && plain && !event.altKey && !query && target) {
+      // The × of a card is out of Tab's reach. While searching, Delete edits the text.
+      consume()
+      if (!event.repeat) closeStack(target.stack)
     } else if (event.key === 'Enter' && element === search.current) {
       consume()
       if (!target) return
@@ -538,8 +535,8 @@ export function StackOverview() {
       </ul>
       <p className="overview-hint">
         {searching
-          ? 'Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
-          : 'Ctrl+Tab or arrows: choose · Enter: switch · F2: rename · Alt+↑ ↓: move · Esc: close'}
+          ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
+          : 'Tab or arrows: choose · Enter: switch · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
       </p>
       {styling && styled && (
         <LookPicker

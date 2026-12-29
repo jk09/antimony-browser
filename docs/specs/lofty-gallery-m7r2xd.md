@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Overview of all stacks, and the tab list on the left edge |
 | **Spec ID** | lofty-gallery-m7r2xd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 15:20 +00:00 |
-| **Last updated** | 2026-12-29 15:35 +00:00 |
+| **Last updated** | 2026-12-29 16:55 +00:00 |
 | **Affected features** | stacks, history, prompt, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0032](../adr/0032-prepare-what-pages-are-about-for-the-search-over-all-stacks.md), replaces the stack column of [paired-column-j6w3rk](./paired-column-j6w3rk.md) |
@@ -44,9 +44,9 @@
 
 1. Ctrl+Tab opens the overview over the whole window with the previously used stack highlighted. Pressed again it goes on to older stacks, with Shift back. Releasing the keys changes nothing. The button with the current stack's name over the tab list and File → All Stacks… open it too.
 2. It closes when a stack or page is chosen or on Escape. It also gives way when something behind it is asked for (a new stack, the prompt, a page of the browser's own) or the assistant starts, and doesn't open while the assistant runs.
-3. Every stack is a card in the user's order: colour and icon, name, number of pages, picture of the page last visited. Arrows, Home and End move the highlight, Enter or a click switches.
+3. Every stack is a card in the user's order: colour and icon, name, number of pages, picture of the page last visited. Tab, Shift+Tab, arrows, Home and End move the highlight, Enter or a click switches.
 4. Typing filters the cards. Every word typed has to be part of a word in the stack's name or of a page's title, address or topics; case and accents don't matter. Names rank before titles, titles before topics. A card lists up to three matching pages; a click, or Ctrl/Cmd+Enter for the first, opens one.
-5. What the stack list could do moves to the cards: rename (✎, F2), colour and icon, mute, close, reorder (drag, Alt+↑ ↓).
+5. What the stack list could do moves to the cards: rename (✎, F2), colour and icon, mute, close (×, Delete with an empty search), reorder (drag, Alt+↑ ↓).
 6. A page's topics are prepared when it is visited: its most used words at once, on this computer, and topics named by the selected model in the background. `/history-topics on|off` controls the latter; it is on by default.
 7. The left panel holds only the current stack's pages. A stack out of sight that plays sound has a mute button there.
 
@@ -90,3 +90,4 @@
 ## 14. Changes during implementation
 
 - Double-click no longer renames a stack: a click switches at once instead of waiting for a second one.
+- After the merge, asked for by Jozef: Tab goes from card to card instead of through the buttons on them. Delete closes the highlighted stack, as × can no longer be reached with Tab.

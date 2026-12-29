@@ -73,6 +73,17 @@ export function LookPicker({
   }, [])
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Tab' && !event.ctrlKey) {
+      // Between colour and icon; in the overview behind, Tab goes from card to card.
+      event.preventDefault()
+      event.stopPropagation()
+      const chosen = box.current?.querySelectorAll<HTMLElement>('input:checked') ?? []
+      const group = document.activeElement?.closest('fieldset')
+      Array.from(chosen)
+        .find((input) => input.closest('fieldset') !== group)
+        ?.focus()
+      return
+    }
     if (event.key !== 'Escape' && event.key !== 'Enter') return
     event.preventDefault()
     event.stopPropagation()
