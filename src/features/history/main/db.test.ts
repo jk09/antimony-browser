@@ -403,6 +403,7 @@ describe('HistoryDb on disk', () => {
       at: NOW,
       referrerPageId: null,
     })
+    old.raw('DROP TABLE topics')
     old.raw('DROP TABLE thumbnails')
     old.raw('PRAGMA user_version = 1')
     old.close()
@@ -412,6 +413,31 @@ describe('HistoryDb on disk', () => {
     expect(migrated.page(1)!.hasScreenshot).toBe(true)
     migrated.close()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('prepares the words of pages read before topics were kept', () => {
+    const file = join(dir, 'history.sqlite')
+    const old = new HistoryDb(file)
+    old.startVisit({
+      url: 'https://example.com/a',
+      title: 'A',
+      transition: 'link',
+      at: NOW,
+      referrerPageId: null,
+    })
+    old.raw("UPDATE pages SET text = 'glacier glacier icefall'")
+    old.raw('DROP TABLE topics')
+    old.raw('PRAGMA user_version = 2')
+    old.close()
+    const migrated = new HistoryDb(file)
+    expect(migrated.topics(['https://example.com/a'])).toEqual([''])
+    expect(migrated.fillTerms(20)).toBe(1)
+    expect(migrated.fillTerms(20)).toBe(0)
+    expect(migrated.topics(['https://example.com/a', 'https://unknown.example/'])).toEqual([
+      'glacier icefall',
+      '',
+    ])
+    migrated.close()
   })
 
   it('refuses a database from a newer version', () => {

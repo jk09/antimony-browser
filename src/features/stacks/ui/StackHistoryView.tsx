@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { closedPage, followSystemPage } from '../../../shared/system-page'
 import type { AgentState } from '../../agent/ipc'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../ipc'
 import { searchPages } from '../shared/search'
 import { StackBadge } from './StackBadge'
+import { useNear } from './useNear'
 
 const SEARCH_DELAY_MS = 150
 
@@ -23,21 +24,6 @@ const badgeOf = ({ color, icon }: RecordedStack) =>
 
 const stateOf = ({ closedAt }: RecordedStack) =>
   closedAt === null ? 'open' : `closed ${new Date(closedAt).toLocaleDateString()}`
-
-/** Whether an element is, or has been, in or near the visible area. */
-function useNear(box: RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
-  useEffect(() => {
-    if (near || !box.current) return
-    const observer = new IntersectionObserver(
-      (entries) => entries.some((entry) => entry.isIntersecting) && setNear(true),
-      { rootMargin: '200px' },
-    )
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [near, box])
-  return near
-}
 
 /** The letter of a page's site, where there is no picture of it. */
 const Letter = ({ url }: { url: string }) => (

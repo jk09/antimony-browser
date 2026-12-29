@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleKeyFor, isHeldToggle, shortcutLabel, stackCommandFor, type KeyInput } from './keys'
+import { isHeldToggle, overviewKeyFor, shortcutLabel, stackCommandFor, type KeyInput } from './keys'
 
 const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -53,15 +53,14 @@ describe('stack shortcuts', () => {
     expect(shortcutLabel('focus-tree', 'darwin')).toBe('Cmd+E')
   })
 
-  it('maps the Ctrl+Tab cycle keys', () => {
-    expect(cycleKeyFor(key('Tab'))).toBe('next')
-    expect(cycleKeyFor(key('Tab', { isAutoRepeat: true }))).toBe('next')
-    expect(cycleKeyFor(key('Tab', { shift: true }))).toBe('previous')
-    expect(cycleKeyFor(key('Tab', { control: false }))).toBeNull()
-    expect(cycleKeyFor(key('Tab', { meta: true }))).toBeNull()
-    expect(cycleKeyFor(key('Control', { type: 'keyUp', control: false }))).toBe('release')
-    expect(cycleKeyFor(key('Tab', { type: 'keyUp' }))).toBeNull()
-    expect(cycleKeyFor(key('Escape', { control: false }))).toBe('escape')
-    expect(cycleKeyFor(key('r'))).toBeNull()
+  it('maps Ctrl+Tab and Ctrl+Shift+Tab to the overview', () => {
+    expect(overviewKeyFor(key('Tab'))).toBe('next')
+    expect(overviewKeyFor(key('Tab', { isAutoRepeat: true }))).toBe('next')
+    expect(overviewKeyFor(key('Tab', { shift: true }))).toBe('previous')
+    expect(overviewKeyFor(key('Tab', { control: false }))).toBeNull()
+    expect(overviewKeyFor(key('Tab', { meta: true }))).toBeNull()
+    expect(overviewKeyFor(key('Tab', { type: 'keyUp' }))).toBeNull()
+    expect(overviewKeyFor(key('Control', { type: 'keyUp', control: false }))).toBeNull()
+    expect(overviewKeyFor(key('r'))).toBeNull()
   })
 })

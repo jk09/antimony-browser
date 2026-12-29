@@ -1,6 +1,6 @@
 # 0031. Show the browser's own pages in a stack of their own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 - Features: stacks, history, skills, passwords, welcome, appearance, prompt, navigation, agent
 - Spec: tidy-annex-v5k8rd

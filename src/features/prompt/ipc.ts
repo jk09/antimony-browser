@@ -138,6 +138,12 @@ export const promptCommands: CommandInfo[] = [
     description: 'Turn automatic summaries of the pages you visit on or off',
     options: ['on', 'off'],
   },
+  {
+    name: 'history-topics',
+    usage: 'on|off',
+    description: 'Let the AI note what each page you visit is about, to find its stack later',
+    options: ['on', 'off'],
+  },
 ]
 
 export interface PromptApi {

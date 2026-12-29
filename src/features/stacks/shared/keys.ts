@@ -21,9 +21,6 @@ const KEYS: Record<string, StackCommand> = {
   b: 'toggle-panel',
 }
 
-/** A key of the Ctrl+Tab stack cycle. */
-export type CycleKey = 'next' | 'previous' | 'release' | 'escape'
-
 /** Ctrl/Cmd+R, +N, +T, +W, +E or +B pressed (not held) → its command, else null. */
 export function stackCommandFor(input: KeyInput, platform: string): StackCommand | null {
   const command =
@@ -45,14 +42,12 @@ export function shortcutLabel(command: StackCommand, platform: string): string {
   return `${platform === 'darwin' ? 'Cmd' : 'Ctrl'}+${key.toUpperCase()}`
 }
 
-/**
- * Ctrl+Tab → next, Ctrl+Shift+Tab → previous (Ctrl on every platform, repeats included), the
- * Control key going up → release, Escape → escape; else null.
- */
-export function cycleKeyFor(input: KeyInput): CycleKey | null {
-  if (input.type === 'keyUp') return input.key === 'Control' ? 'release' : null
+/** What Ctrl+Tab is called in hints; the same on every platform. */
+export const OVERVIEW_SHORTCUT = 'Ctrl+Tab'
+
+/** Ctrl+Tab → next, Ctrl+Shift+Tab → previous (Ctrl on every platform, repeats included); else null. */
+export function overviewKeyFor(input: KeyInput): 'next' | 'previous' | null {
   if (input.type !== 'keyDown') return null
-  if (input.key === 'Escape') return 'escape'
   if (input.key !== 'Tab' || !input.control || input.meta || input.alt) return null
   return input.shift ? 'previous' : 'next'
 }

@@ -93,6 +93,14 @@ export function AssistantPanel({
   )
   // Showing the sidebar prompt (Ctrl/Cmd+L, Ctrl/Cmd+Alt+I) closes the field of view.
   useEffect(() => api.prompt.onOpen(closeFov), [api, closeFov])
+  // So does the overview of all stacks, which covers the window.
+  useEffect(
+    () =>
+      api.stacks.onCommand((command) => {
+        if (command.startsWith('overview') && command !== 'overview-close') closeFov()
+      }),
+    [api, closeFov],
+  )
   // The note for the current page is written in the panel.
   useEffect(
     () =>

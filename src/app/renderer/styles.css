@@ -144,15 +144,14 @@ textarea {
   border-bottom: 1px solid var(--card-border);
 }
 
-/* Stacks panel (stacks), docked on the left: all stacks and the current stack's pages side by side,
-   with a focus ring while focus is inside it. */
+/* Stacks panel (stacks), docked on the left: the current stack's pages, with a focus ring while focus is inside it. */
 .stacks-panel {
   position: relative;
   display: flex;
   flex: 0 1 auto;
   box-sizing: border-box;
-  min-width: 320px;
-  max-width: 900px;
+  min-width: 200px;
+  max-width: 700px;
   border-right: 1px solid var(--card-border);
   background: var(--panel-bg);
 }
@@ -181,31 +180,61 @@ textarea {
   outline-offset: -2px;
 }
 
-.stack-columns {
+.tab-list {
   display: flex;
   flex: 1;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.stack-column {
-  position: relative;
-  display: flex;
   flex-direction: column;
   gap: 6px;
   box-sizing: border-box;
   min-width: 0;
   padding: 10px 6px 0;
+  line-height: 1.3;
 }
 
-.stack-list {
-  flex-shrink: 0;
-  max-width: calc(100% - 140px);
-  border-right: 1px solid var(--card-border);
-}
-
-.stack-pages {
+/* The current stack; opens the overview of all stacks. */
+.stack-switcher {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stack-switcher:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.stack-switcher:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.stack-switcher-name {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-switcher-count {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stack-note {
+  margin: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .stack-scroll {
@@ -326,15 +355,7 @@ textarea {
   visibility: visible;
 }
 
-.stack-list-heading {
-  margin: 6px 8px 2px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-/* A stack's name being edited in the list (double-click or F2). */
+/* A stack's name being edited in the overview (✎ or F2). */
 .stack-rename {
   cursor: text;
 }
@@ -354,80 +375,6 @@ textarea {
   font: inherit;
 }
 
-/* Reordering by drag-and-drop: the dragged row fades, a line marks where it will land. */
-.stack-list li[draggable='true'] {
-  cursor: grab;
-}
-
-.stack-list li.dragging {
-  opacity: 0.4;
-}
-
-.stack-list li.drop-before {
-  box-shadow: inset 0 2px 0 var(--focus);
-}
-
-.stack-list li.drop-after {
-  box-shadow: inset 0 -2px 0 var(--focus);
-}
-
-.stack-list li.selected {
-  background: color-mix(in srgb, var(--focus) 16%, transparent);
-}
-
-.stack-list ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.stack-list li {
-  display: flex;
-  align-items: center;
-  border-radius: 6px;
-}
-
-.stack-list li:hover {
-  background: var(--hover);
-}
-
-.stack-list li.current {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-/* Rename and close take room only on the row under the pointer or with focus inside. */
-.stack-list li:not(:hover, :focus-within) :is(.stack-list-rename, .stack-list-close) {
-  width: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-/* The stack Ctrl+Tab will switch to when Ctrl is released. */
-.stack-list li.target {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-.stack-list-item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  padding: 4px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* Stacks stand out from pages: a coloured icon and a semibold name against a dot and plain text. */
-.stack-list-name {
-  font-weight: 600;
-}
-
 .stack-badge {
   display: inline-flex;
   flex-shrink: 0;
@@ -443,7 +390,6 @@ textarea {
 .stack-look {
   display: inline-flex;
   flex-shrink: 0;
-  margin-left: 6px;
   padding: 2px;
   border: 0;
   border-radius: 8px;
@@ -455,13 +401,8 @@ textarea {
   cursor: default;
 }
 
-.stack-look + .stack-list-item {
-  padding-left: 6px;
-}
-
 .stack-look-picker {
   position: absolute;
-  left: 8px;
   z-index: 2;
   box-sizing: border-box;
   width: 274px;
@@ -508,55 +449,6 @@ textarea {
   outline-offset: 1px;
 }
 
-.stack-list-name,
-.stack-list-detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.stack-list-detail,
-.stack-list-note {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.stack-list-note {
-  margin: 4px 8px;
-}
-
-.stack-list-close {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.stack-list-close,
-.stack-list-rename {
-  width: 24px;
-  height: 24px;
-}
-
-/* The pencil shows on the row under the pointer or with focus inside, so rows stay calm. */
-.stack-list-rename {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  opacity: 0;
-}
-
-.stack-list li:hover .stack-list-rename,
-.stack-list li:focus-within .stack-list-rename,
-.stack-list-rename:focus-visible {
-  opacity: 1;
-}
-
 /* A stack's sound indicator; a click mutes or unmutes its tab. */
 .stack-audio {
   display: inline-flex;
@@ -589,15 +481,6 @@ textarea {
 
 .stack-audio:hover {
   background: var(--hover);
-}
-
-.stack-list button:not(:disabled):hover {
-  background: var(--hover);
-}
-
-.stack-list button:disabled {
-  cursor: default;
-  opacity: 0.5;
 }
 
 .visually-hidden {
@@ -649,8 +532,7 @@ textarea {
   color: var(--text);
 }
 
-.stack-row:focus-visible,
-.stack-list-item:focus-visible {
+.stack-row:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
@@ -730,6 +612,206 @@ textarea {
   background: var(--accent);
   vertical-align: middle;
   animation: stack-pulse 1s ease-in-out infinite;
+}
+
+/* The overview of all stacks (stacks): cards over the whole window; the page view is hidden. */
+.stack-overview {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--toolbar-bg);
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.overview-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  padding: 20px 16px 12px;
+}
+
+.overview-bar .stack-search {
+  height: 34px;
+  padding: 0 12px;
+  background: var(--field-bg);
+  font-size: 14px;
+}
+
+.overview-bar .stack-action {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+
+.overview-cards {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 24px 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 176px;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  cursor: pointer;
+}
+
+.overview-card:hover {
+  border-color: var(--field-border);
+}
+
+.overview-card.current {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-bg));
+}
+
+.overview-card.selected {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Reordering by drag-and-drop: the dragged card fades, a line marks where it will land. */
+.overview-card.dragging {
+  opacity: 0.4;
+}
+
+.overview-card.drop-before {
+  box-shadow: -4px 0 0 var(--focus);
+}
+
+.overview-card.drop-after {
+  box-shadow: 4px 0 0 var(--focus);
+}
+
+.overview-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 0 6px;
+}
+
+.overview-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-name {
+  font-weight: 600;
+}
+
+.overview-detail {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.overview-name,
+.overview-detail,
+.overview-page span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rename and close take room only on the card under the pointer, highlighted or with focus inside. */
+.overview-card:not(:hover, .selected, :focus-within) .overview-more {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.overview-picture {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  background: var(--toolbar-bg);
+}
+
+.overview-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.overview-pages {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 6px 6px;
+  overflow: hidden;
+  list-style: none;
+}
+
+.overview-pages > .overview-detail {
+  padding: 2px 6px;
+}
+
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-page:hover {
+  background: var(--hover);
+}
+
+.overview-title:focus-visible,
+.overview-page:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.overview-empty,
+.overview-hint {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.overview-hint {
+  border-top: 1px solid var(--card-border);
+  font-size: 11px;
 }
 
 @keyframes stack-pulse {

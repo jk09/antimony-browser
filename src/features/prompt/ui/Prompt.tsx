@@ -517,7 +517,7 @@ export function Prompt({
         else void submit()
         return
       case 'Tab':
-        // Ctrl+Tab switches stacks.
+        // Ctrl+Tab opens the overview of all stacks.
         if (!listed || event.ctrlKey) return
         event.preventDefault()
         accept(suggestions[Math.max(selected, 0)]!, false)

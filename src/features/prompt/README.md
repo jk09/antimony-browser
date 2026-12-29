@@ -26,7 +26,7 @@ The assistant panel docked on the right of the window, with a location bar shape
 - A command that doesn't run (missing macro argument, unknown name, bad value) keeps its text in the prompt, with the error above it – `ui/Prompt.test.tsx › keeps the text of a command that did not run…`
 - A bare `/` lists every command: the user's macros, the common ones, then the rest; a typed name lists at most 8 and "N more – type to narrow" – `ui/Prompt.test.tsx › lists every command after a bare /…`
 - Command and skill suggestions show no icon of their own: the label already starts with `/` – `ui/SuggestionList.tsx`
-- Tab completes a suggestion, Ctrl+Tab doesn't (it switches stacks) – `ui/Prompt.test.tsx › suggests stacks after @…`
+- Tab completes a suggestion, Ctrl+Tab doesn't (it opens the overview of stacks) – `ui/Prompt.test.tsx › suggests stacks after @…`
 - Escape closes suggestions, then stops a running assistant; it never hides the panel – `ui/Prompt.test.tsx`
 - The panel shows itself for an approval, and Ctrl/Cmd+Alt+B can't hide it while an approval is pending – `ui/AssistantPanel.test.tsx › shows itself…`, `› stays shown on Ctrl/Cmd+Alt+B…`
 - Ctrl/Cmd+Alt+B works with the page focused, and hiding leaves the page focused – `e2e/prompt.spec.ts › the menu bar is hidden…`

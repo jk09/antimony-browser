@@ -16,12 +16,13 @@ import { SaveBar } from '../../features/passwords/ui/SaveBar'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
+import { StackOverview } from '../../features/stacks/ui/StackOverview'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 
 /**
- * The chrome UI: the stacks panel on the left, the address bar over the page area (the page
+ * The chrome UI: the current stack's pages on the left, the address bar over the page area (the page
  * view is laid over the area), then the debugger, then the assistant panel on the right. Features mount their UI here.
  */
 export function App() {
@@ -30,6 +31,8 @@ export function App() {
     <div className="shell">
       <ThemeApplier />
       <StacksPanel />
+      {/* Before the assistant panel, so it gives the page back before the field of view covers it. */}
+      <StackOverview />
       <div className="workspace">
         <ActingFrame>
           <div className="page-column">

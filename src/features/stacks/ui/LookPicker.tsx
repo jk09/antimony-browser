@@ -15,36 +15,42 @@ const iconLabels: Partial<Record<StackIconName, string>> = {
 }
 
 /**
- * Chooses a stack's colour and icon; each choice applies at once. It stays inside the panel, because
- * the page's view covers anything drawn over the page. `top` is where it would like to be in
- * the panel; it moves up to fit. `onClose(true)` when focus should go back to the row.
+ * Chooses a stack's colour and icon; each choice applies at once. `left` and
+ * `top` are where it would like to be in the overview; it moves to fit. `onClose(true)` when focus should go back to the row.
  */
 export function LookPicker({
   stack,
   label,
+  left,
   top,
   onChange,
   onClose,
 }: {
   stack: StackSummary
   label: string
+  left: number
   top: number
   onChange: (look: { color: StackColor; icon: StackIconName }) => void
   onClose: (refocus: boolean) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const id = useId()
-  const [fitted, setFitted] = useState(top)
+  const [fitted, setFitted] = useState({ left, top })
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
   })
 
   useLayoutEffect(() => {
-    const room = box.current?.parentElement?.clientHeight ?? 0
-    const height = box.current?.offsetHeight ?? 0
-    setFitted(Math.max(8, Math.min(top, room - height - 8)))
-  }, [top])
+    const { clientWidth = 0, clientHeight = 0 } = box.current?.parentElement ?? {}
+    const { offsetWidth = 0, offsetHeight = 0 } = box.current ?? {}
+    const fit = (at: number, size: number, room: number) =>
+      Math.max(8, Math.min(at, room - size - 8))
+    setFitted({
+      left: fit(left, offsetWidth, clientWidth),
+      top: fit(top, offsetHeight, clientHeight),
+    })
+  }, [left, top])
 
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('input:checked')?.focus()
@@ -79,7 +85,7 @@ export function LookPicker({
       className="stack-look-picker"
       role="dialog"
       aria-label={`Colour and icon of ${label}`}
-      style={{ top: fitted }}
+      style={fitted}
       onKeyDown={onKeyDown}
     >
       <fieldset>

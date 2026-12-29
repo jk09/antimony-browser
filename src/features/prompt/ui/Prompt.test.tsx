@@ -477,6 +477,9 @@ describe('Prompt', () => {
     await waitFor(() =>
       expect(api.history.updateSettings).toHaveBeenCalledWith({ summaries: true }),
     )
+    type(box, '/history-topics off')
+    press(box, 'Enter')
+    await waitFor(() => expect(api.history.updateSettings).toHaveBeenCalledWith({ topics: false }))
 
     type(box, '/history-clear everything')
     press(box, 'Enter')
