@@ -1,6 +1,6 @@
 # 0033. Support no particular password app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
 - Features: passwords
 - Spec: plain-keyring-h4w8tz

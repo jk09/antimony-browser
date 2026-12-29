@@ -1,6 +1,6 @@
 # 0034. Fill saved logins without a click, and offer only logins that worked
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
 - Features: passwords, agent
 - Spec: plain-keyring-h4w8tz
