@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Find in page |
 | **Spec ID** | hidden-needle-r3v7kp |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 18:16 +00:00 |
-| **Last updated** | 2026-12-29 18:25 +00:00 |
+| **Last updated** | 2026-12-29 18:36 +00:00 |
 | **Affected features** | find (new), navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0033](../adr/0033-give-a-stack-a-light-window-of-its-own.md) (a stack's own window) |
@@ -91,4 +91,4 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved, since all of it can be undone; the pull request is where to approve or change it.
+- Built before the spec was approved, since all of it can be undone; approved by merging [PR 149](https://github.com/jk09/antimony-browser/pull/149).
