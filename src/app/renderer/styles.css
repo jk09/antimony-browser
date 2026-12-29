@@ -2844,23 +2844,13 @@ textarea {
   opacity: 0.5;
 }
 
-.passwords-form,
-.passwords-unlock {
+.passwords-form {
   display: grid;
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--card-bg);
-}
-
-.passwords-unlock {
-  grid-template-columns: 1fr auto;
-  align-items: end;
-}
-
-.passwords-unlock .passwords-notice {
-  grid-column: 1 / -1;
 }
 
 .passwords-view label {
@@ -2870,7 +2860,7 @@ textarea {
   font-size: 12px;
 }
 
-.passwords-view label :is(input, select) {
+.passwords-view label input {
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;

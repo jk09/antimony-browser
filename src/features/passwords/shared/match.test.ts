@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostOf, isFillable, matches, siteOf, uriMatch } from './match'
-
-const saved = (uri: string, match: number | null = null) => ({ uri, match })
+import { hostOf, isFillable, matches, siteOf } from './match'
 
 describe('matches', () => {
   it.each([
@@ -19,18 +17,7 @@ describe('matches', () => {
     ['androidapp://com.example', 'https://example.com/', false],
     ['', 'https://example.com/', false],
   ])('%s on %s: %s', (uri, page, expected) => {
-    expect(matches(saved(uri), page)).toBe(expected)
-  })
-
-  it('respects Bitwarden’s host, exact and never settings and skips the rules it can’t apply', () => {
-    const page = 'https://a.example.com/login'
-    expect(matches(saved('https://example.com', uriMatch.host), page)).toBe(false)
-    expect(matches(saved('https://a.example.com', uriMatch.host), page)).toBe(true)
-    expect(matches(saved('https://a.example.com', uriMatch.exact), page)).toBe(false)
-    expect(matches(saved('https://a.example.com/login', uriMatch.exact), page)).toBe(true)
-    for (const rule of [uriMatch.never, uriMatch.startsWith, uriMatch.regularExpression]) {
-      expect(matches(saved('https://a.example.com/login', rule), page)).toBe(false)
-    }
+    expect(matches(uri, page)).toBe(expected)
   })
 })
 

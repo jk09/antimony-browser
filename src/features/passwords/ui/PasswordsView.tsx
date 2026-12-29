@@ -1,30 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { closedPage, followSystemPage } from '../../../shared/system-page'
-import {
-  MAX_FIELD,
-  MAX_URL,
-  type Login,
-  type LoginInput,
-  type LoginRef,
-  type LoginSource,
-  type PasswordsStatus,
-} from '../ipc'
-
-const sourceNames: Record<LoginSource, string> = {
-  local: 'This computer',
-  bitwarden: 'Bitwarden',
-}
-const keyOf = (ref: LoginRef) => `${ref.source}:${ref.id}`
+import { MAX_FIELD, MAX_URL, type Login, type LoginInput, type PasswordsStatus } from '../ipc'
 
 /** A login being added (no id) or changed. */
 function LoginForm({
   initial,
-  sources,
   onSave,
   onCancel,
 }: {
   initial: LoginInput
-  sources: LoginSource[]
   /** Resolves with an error to show, or null once saved. */
   onSave: (login: LoginInput) => Promise<string | null>
   onCancel: () => void
@@ -95,21 +79,6 @@ function LoginForm({
           onChange={(event) => change({ password: event.target.value })}
         />
       </label>
-      {adding && sources.length > 1 && (
-        <label>
-          Save in
-          <select
-            value={login.source}
-            onChange={(event) => change({ source: event.target.value as LoginSource })}
-          >
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                {sourceNames[source]}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {error && (
         <p className="passwords-notice error" role="alert">
           {error}
@@ -133,83 +102,8 @@ function LoginForm({
   )
 }
 
-function Unlock({ status, onDone }: { status: PasswordsStatus; onDone: () => void }) {
-  const api = window.antimony.passwords
-  const field = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { state, email } = status.bitwarden
-
-  if (state === 'unlocked') {
-    return (
-      <p className="passwords-notice">
-        Bitwarden is unlocked{email && ` for ${email}`}. It locks after 15 minutes without use.{' '}
-        <button type="button" onClick={() => void api.lock().then(onDone)}>
-          Lock now
-        </button>
-      </p>
-    )
-  }
-  if (state !== 'locked') {
-    return (
-      <p className="passwords-notice">
-        {state === 'missing' ? (
-          <>
-            To use Bitwarden, install its command-line tool (
-            <code>npm install -g @bitwarden/cli</code> or <code>choco install bitwarden-cli</code>),
-            then run <code>bw login</code> in a terminal.{' '}
-          </>
-        ) : (
-          <>
-            Bitwarden is installed but not logged in. Run <code>bw login</code> in a terminal.{' '}
-          </>
-        )}
-        <button type="button" onClick={onDone}>
-          Check again
-        </button>
-      </p>
-    )
-  }
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const input = field.current
-    if (!input || busy) return
-    const master = input.value
-    // Not kept in React state, and gone from the page whatever the answer is.
-    input.value = ''
-    setBusy(true)
-    setError(null)
-    api
-      .unlock(master)
-      .then((result) => {
-        if (!result.ok) setError(result.error)
-        onDone()
-      })
-      .catch(() => setError('Bitwarden could not be unlocked.'))
-      .finally(() => setBusy(false))
-  }
-  return (
-    <form className="passwords-unlock" aria-label="Unlock Bitwarden" onSubmit={submit}>
-      <label>
-        Bitwarden master password{email && ` for ${email}`}
-        <input ref={field} type="password" autoComplete="off" maxLength={MAX_FIELD} required />
-      </label>
-      <button type="submit" className="primary" disabled={busy}>
-        {busy ? 'Unlocking…' : 'Unlock'}
-      </button>
-      {error && (
-        <p className="passwords-notice error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
-  )
-}
-
 /**
- * The Passwords page over the page area (the page view is hidden meanwhile): unlock Bitwarden and
- * search, reveal, copy, add, change and delete logins. Opened by /passwords, the key menu and the
+ * The Passwords page over the page area (the page view is hidden meanwhile): search, reveal, copy, add, change and delete logins. Opened by /passwords, the key menu and the
  * File menu, closed with × or Escape. Leaving or closing it drops every revealed password.
  */
 export function PasswordsView() {
@@ -220,7 +114,7 @@ export function PasswordsView() {
   const [logins, setLogins] = useState<Login[]>([])
   const [filter, setFilter] = useState('')
   const [form, setForm] = useState<LoginInput | null>(null)
-  const [revealed, setRevealed] = useState<{ key: string; password: string } | null>(null)
+  const [revealed, setRevealed] = useState<{ id: string; password: string } | null>(null)
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -236,7 +130,7 @@ export function PasswordsView() {
       api.onOpen(({ url }) => {
         stacks.openSystemPage('passwords').catch((reason: unknown) => console.error(reason))
         setNotice(null)
-        setForm(url ? { source: 'local', url, username: '', password: '' } : null)
+        setForm(url ? { url, username: '', password: '' } : null)
         refresh()
       }),
     [api, stacks, refresh],
@@ -276,20 +170,10 @@ export function PasswordsView() {
     else close()
   }
 
-  const sources: LoginSource[] = [
-    ...(status?.bitwarden.state === 'unlocked' ? (['bitwarden'] as const) : []),
-    ...(status?.local.available ? (['local'] as const) : []),
-  ]
   const wanted = filter.trim().toLowerCase()
   const shown = logins.filter((login) =>
     [login.name, login.username, login.url].some((part) => part.toLowerCase().includes(wanted)),
   )
-  // The form was opened before the sources were known, or for a source that is gone.
-  const formSource = (login: LoginInput): LoginInput =>
-    login.id !== undefined || sources.includes(login.source) || !sources[0]
-      ? login
-      : { ...login, source: sources[0] }
-
   const save = async (login: LoginInput) => {
     const result = await api.save(login)
     if (!result.ok) return result.error
@@ -298,14 +182,14 @@ export function PasswordsView() {
     return null
   }
   const reveal = async (login: Login) => {
-    if (revealed?.key === keyOf(login)) return setRevealed(null)
+    if (revealed?.id === login.id) return setRevealed(null)
     setNotice(null)
-    const result = await api.reveal({ source: login.source, id: login.id })
-    if (result.ok) setRevealed({ key: keyOf(login), password: result.password })
+    const result = await api.reveal(login.id)
+    if (result.ok) setRevealed({ id: login.id, password: result.password })
     else setNotice({ kind: 'error', text: result.error })
   }
   const copy = async (login: Login) => {
-    const result = await api.copy({ source: login.source, id: login.id })
+    const result = await api.copy(login.id)
     setNotice(
       result.ok
         ? { kind: 'info', text: 'Password copied. The clipboard is cleared in 30 seconds.' }
@@ -314,7 +198,7 @@ export function PasswordsView() {
   }
   const remove = async (login: Login) => {
     // The first click asks, the second deletes.
-    if (deleting !== keyOf(login)) return setDeleting(keyOf(login))
+    if (deleting !== login.id) return setDeleting(login.id)
     setDeleting(null)
     const result = await api.delete(login.id)
     if (!result.ok) setNotice({ kind: 'error', text: result.error })
@@ -339,15 +223,8 @@ export function PasswordsView() {
           ×
         </button>
       </header>
-      {status ? (
-        <Unlock key={status.bitwarden.state} status={status} onDone={refresh} />
-      ) : (
-        <p className="passwords-notice">Checking Bitwarden…</p>
-      )}
-      {status && !status.local.available && (
-        <p className="passwords-notice">
-          Logins can’t be saved on this computer. {status.local.reason}
-        </p>
+      {status && !status.available && (
+        <p className="passwords-notice">Logins can’t be saved on this computer. {status.reason}</p>
       )}
       <div className="passwords-toolbar">
         <input
@@ -361,8 +238,8 @@ export function PasswordsView() {
         />
         <button
           type="button"
-          disabled={sources.length === 0}
-          onClick={() => setForm({ source: sources[0]!, url: '', username: '', password: '' })}
+          disabled={!status?.available}
+          onClick={() => setForm({ url: '', username: '', password: '' })}
         >
           Add login
         </button>
@@ -375,11 +252,10 @@ export function PasswordsView() {
           {notice.text}
         </p>
       )}
-      {form && status && (
+      {form && (
         <LoginForm
-          key={`${form.source}:${form.id ?? 'new'}:${form.url}`}
-          initial={formSource(form)}
-          sources={sources}
+          key={`${form.id ?? 'new'}:${form.url}`}
+          initial={form}
           onSave={save}
           onCancel={() => setForm(null)}
         />
@@ -387,21 +263,22 @@ export function PasswordsView() {
       <div className="skills-body">
         {shown.length === 0 ? (
           <p className="passwords-notice">
-            {wanted ? 'Nothing matches.' : 'No logins yet. Add one, or unlock Bitwarden.'}
+            {wanted
+              ? 'Nothing matches.'
+              : 'No logins yet. Sign in to a site and save its login, or add one here.'}
           </p>
         ) : (
           <ul className="skills-list">
             {shown.map((login) => {
               const label = `${login.name} ${login.username}`.trim()
-              const visible = revealed?.key === keyOf(login)
+              const visible = revealed?.id === login.id
               return (
-                <li key={keyOf(login)} className="passwords-item">
+                <li key={login.id} className="passwords-item">
                   <div className="passwords-who">
                     <strong>{login.name || login.url}</strong>
                     <span>{login.username || 'No username'}</span>
                     {visible && <code>{revealed.password}</code>}
                   </div>
-                  <span className="skills-tag">{sourceNames[login.source]}</span>
                   <div className="passwords-actions">
                     <button
                       type="button"
@@ -422,7 +299,6 @@ export function PasswordsView() {
                       aria-label={`Edit ${label}`}
                       onClick={() =>
                         setForm({
-                          source: login.source,
                           id: login.id,
                           url: login.url,
                           username: login.username,
@@ -432,18 +308,16 @@ export function PasswordsView() {
                     >
                       Edit
                     </button>
-                    {login.source === 'local' && (
-                      <button
-                        type="button"
-                        className="danger"
-                        aria-label={
-                          deleting === keyOf(login) ? `Really delete ${label}` : `Delete ${label}`
-                        }
-                        onClick={() => void remove(login)}
-                      >
-                        {deleting === keyOf(login) ? 'Really delete?' : 'Delete'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label={
+                        deleting === login.id ? `Really delete ${label}` : `Delete ${label}`
+                      }
+                      onClick={() => void remove(login)}
+                    >
+                      {deleting === login.id ? 'Really delete?' : 'Delete'}
+                    </button>
                   </div>
                 </li>
               )

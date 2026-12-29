@@ -20,6 +20,8 @@ interface StoredLogin {
   /** The encrypted password, base64. */
   secret: string
   updatedAt: number
+  /** When it was last filled or typed in a sign-in that worked. */
+  usedAt?: number
 }
 
 /** passwords.json */
@@ -41,7 +43,8 @@ function parseStored(raw: unknown): Stored {
     if (
       !isRecord(login) ||
       !['id', 'url', 'username', 'secret'].every((key) => typeof login[key] === 'string') ||
-      typeof login['updatedAt'] !== 'number'
+      typeof login['updatedAt'] !== 'number' ||
+      !['undefined', 'number'].includes(typeof login['usedAt'])
     ) {
       throw new TypeError('a login is { id, url, username, secret, updatedAt }')
     }
@@ -58,6 +61,10 @@ export interface LocalStore {
   /** '' if logins can be kept here, else why not. */
   unavailable(): string
   list(): Login[]
+  /** The logins saved for exactly this origin, the one used last first. */
+  forOrigin(origin: string): Login[]
+  /** Remembers that the login was used now. */
+  touch(id: string): void
   /** Adds a login, or changes the one with `id`; an empty password keeps the stored one. */
   save(login: { id?: string; url: string; username: string; password: string }): void
   password(id: string): string
@@ -102,16 +109,29 @@ export function createLocalStore(
     store.flush()
   }
 
+  const toLogin = ({ id, url, username }: StoredLogin): Login => ({
+    id,
+    name: hostOf(url),
+    username,
+    url,
+  })
+
   return {
     unavailable,
-    list: () =>
-      store.get().logins.map(({ id, url, username }) => ({
-        source: 'local',
-        id,
-        name: hostOf(url),
-        username,
-        url,
-      })),
+    list: () => store.get().logins.map(toLogin),
+    forOrigin: (origin) =>
+      store
+        .get()
+        .logins.filter((login) => login.url === origin)
+        .sort((a, b) => (b.usedAt ?? b.updatedAt) - (a.usedAt ?? a.updatedAt))
+        .map(toLogin),
+    touch(id) {
+      const { logins } = store.get()
+      store.set({
+        ...store.get(),
+        logins: logins.map((login) => (login.id === id ? { ...login, usedAt: Date.now() } : login)),
+      })
+    },
     save({ id, url, username, password }) {
       const stored = id === undefined ? null : find(id)
       if (!stored && !password) throw new Error('Enter a password.')
@@ -121,6 +141,7 @@ export function createLocalStore(
         username,
         secret: password || !stored ? encrypt(password) : stored.secret,
         updatedAt: Date.now(),
+        ...(stored?.usedAt !== undefined && { usedAt: stored.usedAt }),
       }
       put([...store.get().logins.filter((other) => other.id !== login.id), login])
     },

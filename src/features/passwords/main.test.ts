@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import type { MenuItemConstructorOptions } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
-import type { Bitwarden, VaultLogin } from './main/bitwarden'
 
 const mocks = vi.hoisted(() => ({
   userData: '',
@@ -14,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   hello: vi.fn(async () => 'verified'),
   page: null as unknown,
   appListeners: new Map<string, () => void>(),
-  bitwarden: null as unknown,
   pageEvent: (_event: { type: string }) => {},
 }))
 vi.mock('electron', () => ({
@@ -52,25 +50,49 @@ vi.mock('../navigation/main', () => ({
   },
 }))
 vi.mock('./main/hello', () => ({ askWindowsHello: mocks.hello }))
-vi.mock('./main/bitwarden', async (original) => ({
-  ...(await original<typeof import('./main/bitwarden')>()),
-  createBitwarden: () => mocks.bitwarden,
-}))
-const { filledPassword, register, HELLO_IDLE_MS, CLIPBOARD_MS, OFFER_MS } = await import('./main')
+const {
+  ATTEMPT_MS,
+  ATTEMPT_POLL_MS,
+  CLIPBOARD_MS,
+  filledPassword,
+  HELLO_IDLE_MS,
+  OFFER_MS,
+  provideAssistantRunning,
+  register,
+} = await import('./main')
 const { channels } = await import('./ipc')
 
 type FakePage = ReturnType<typeof fakePage>
+/** Answers each script by its name; `result` answers those not in `answers`. */
 function fakePage(url: string) {
   const scripts: string[] = []
   return {
     url,
     scripts,
     result: 'filled' as unknown,
+    /** What waiting scripts find, each once. */
+    form: null as unknown,
+    sent: null as unknown,
+    state: { left: true, status: 200, asks: false },
     getURL() {
       return this.url
     },
     focus: vi.fn(),
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
     async executeJavaScriptInIsolatedWorld(_world: number, [{ code }]: [{ code: string }]) {
+      const name = /^\((?:async )?function (\w+)/.exec(code)?.[1]
+      if (name === 'watchSubmit') {
+        const { sent } = this
+        this.sent = null
+        return sent
+      }
+      if (name === 'signInState') return this.state
+      if (name === 'signInForm' && code.endsWith('"fill":null})')) {
+        const { form } = this
+        this.form = null
+        return form
+      }
       scripts.push(code)
       return this.result
     },
@@ -80,18 +102,6 @@ const show = (page: FakePage) => {
   mocks.page = page
   return page
 }
-
-let vaultLogins: VaultLogin[]
-const vault = {
-  unlocked: vi.fn(() => vaultLogins.length > 0),
-  status: vi.fn(async () => ({ state: 'locked' as const, email: '' })),
-  list: () => vaultLogins,
-  unlock: vi.fn(async (_master: string) => {}),
-  lock: vi.fn(async () => {}),
-  abandon: vi.fn(),
-  password: vi.fn(async (_id: string) => 'vault-pw'),
-  save: vi.fn(async () => {}),
-} satisfies Bitwarden
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
@@ -108,7 +118,6 @@ function setup() {
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   const save = (overrides = {}) =>
     call(channels.save, {
-      source: 'local',
       url: 'example.com/login',
       username: 'ann',
       password: 'local-pw',
@@ -133,10 +142,8 @@ const platform = (value: NodeJS.Platform) =>
 beforeEach(() => {
   vi.useFakeTimers()
   mocks.userData = mkdtempSync(join(tmpdir(), 'antimony-passwords-'))
-  mocks.bitwarden = vault
   mocks.page = null
   mocks.clipboard = ''
-  vaultLogins = []
   platform('linux')
 })
 afterEach(() => {
@@ -150,21 +157,9 @@ describe('filling', () => {
     const { menu, save } = setup()
     await save()
     await save({ url: 'https://other.test', username: 'bob' })
-    vaultLogins = [
-      {
-        source: 'bitwarden',
-        id: 'v1',
-        name: 'Example',
-        username: 'cat',
-        url: 'https://nowhere.test',
-        uris: [
-          { uri: 'https://nowhere.test', match: null },
-          { uri: 'https://example.com', match: null },
-        ],
-      },
-    ]
+    await save({ url: 'https://www.example.com', username: 'cat' })
     show(fakePage('https://www.example.com/login'))
-    expect(menu().slice(0, 3)).toEqual(['cat — Bitwarden', 'ann — this computer', '-'])
+    expect(menu().slice(0, 3)).toEqual(['ann', 'cat', '-'])
     show(fakePage('http://example.com/login'))
     expect(menu()[0]).toBe('Passwords work on https pages only')
   })
@@ -197,14 +192,10 @@ describe('filling', () => {
     await click(/^ann/)
     expect(page.scripts).toEqual([])
     page.url = 'https://example.com/login'
-    vi.setSystemTime(Date.now() + HELLO_IDLE_MS)
-    mocks.hello.mockImplementationOnce(async () => {
-      show(fakePage('https://example.com/login'))
-      return 'verified'
-    })
     await click(/^ann/)
-    expect(mocks.hello).toHaveBeenCalledTimes(2)
-    expect(page.scripts).toEqual([])
+    // Asked once per start of the browser.
+    expect(mocks.hello).toHaveBeenCalledTimes(1)
+    expect(page.scripts).toHaveLength(1)
   })
 })
 
@@ -214,15 +205,15 @@ describe('Windows Hello', () => {
     const { call, save } = setup()
     await save()
     const [login] = call(channels.list) as { id: string }[]
-    const ref = { source: 'local', id: login!.id }
+    const { id } = login!
     mocks.hello.mockResolvedValueOnce('denied')
-    await expect(call(channels.reveal, ref)).resolves.toMatchObject({ ok: false })
-    await expect(call(channels.reveal, ref)).resolves.toEqual({ ok: true, password: 'local-pw' })
+    await expect(call(channels.reveal, id)).resolves.toMatchObject({ ok: false })
+    await expect(call(channels.reveal, id)).resolves.toEqual({ ok: true, password: 'local-pw' })
     vi.setSystemTime(Date.now() + HELLO_IDLE_MS - 1)
-    await call(channels.reveal, ref)
+    await call(channels.reveal, id)
     expect(mocks.hello).toHaveBeenCalledTimes(2)
     vi.setSystemTime(Date.now() + HELLO_IDLE_MS)
-    await call(channels.reveal, ref)
+    await call(channels.reveal, id)
     expect(mocks.hello).toHaveBeenCalledTimes(3)
   })
 
@@ -233,10 +224,10 @@ describe('Windows Hello', () => {
     const [login] = call(channels.list) as { id: string }[]
     mocks.hello.mockResolvedValue('unavailable')
     mocks.showMessageBox.mockResolvedValueOnce({ response: 1 })
-    const ref = { source: 'local', id: login!.id }
-    await expect(call(channels.reveal, ref)).resolves.toMatchObject({ ok: false })
+    const { id } = login!
+    await expect(call(channels.reveal, id)).resolves.toMatchObject({ ok: false })
     mocks.showMessageBox.mockResolvedValueOnce({ response: 0 })
-    await expect(call(channels.reveal, ref)).resolves.toMatchObject({ ok: true })
+    await expect(call(channels.reveal, id)).resolves.toMatchObject({ ok: true })
   })
 })
 
@@ -253,7 +244,7 @@ describe('saving', () => {
     expect(call(channels.list)).toMatchObject([{ username: 'ann', url: 'https://example.com' }])
     await click(/^Save This/)
     expect(mocks.showMessageBox.mock.lastCall![1]).toMatchObject({
-      buttons: ['Update on this computer', 'Don’t save'],
+      buttons: ['Update', 'Don’t save'],
     })
     expect(call(channels.list)).toHaveLength(1)
     expect(JSON.stringify(mocks.showMessageBox.mock.calls)).not.toContain('typed-pw')
@@ -268,23 +259,108 @@ describe('saving', () => {
 
   it('stores the site’s origin, no plain-text password, and says what is wrong', async () => {
     const { call, save } = setup()
-    await expect(save({ url: 'not a site' })).resolves.toMatchObject({ ok: false })
-    await expect(save({ password: '' })).resolves.toEqual({ ok: false, error: 'Enter a password.' })
-    await expect(save()).resolves.toEqual({ ok: true })
+    expect(save({ url: 'not a site' })).toMatchObject({ ok: false })
+    expect(save({ password: '' })).toEqual({ ok: false, error: 'Enter a password.' })
+    expect(save()).toEqual({ ok: true })
     expect(call(channels.list)).toMatchObject([{ url: 'https://example.com', name: 'example.com' }])
     const file = readFileSync(join(mocks.userData, 'passwords.json'), 'utf8')
     expect(file).not.toContain('local-pw')
   })
 })
 
-describe('the offer to save a submitted login', () => {
-  /** Submits a login in a page of example.com. */
-  const submit = async (username: string, password: string) => {
-    const page = show(fakePage('https://example.com/login'))
-    const answers: unknown[] = [{ username, password }]
-    page.executeJavaScriptInIsolatedWorld = async () => answers.shift() ?? null
+describe('a sign-in without a click', () => {
+  const signIn = async (page: FakePage, form: unknown) => {
+    page.form = form
     mocks.pageEvent({ type: 'loaded' })
     await vi.advanceTimersByTimeAsync(1)
+  }
+  const form = (username = '', asks = 'password') => ({ asks, username })
+
+  it('fills the login used last on exactly its origin', async () => {
+    const { save } = setup()
+    await save()
+    await vi.advanceTimersByTimeAsync(10)
+    await save({ username: 'bob', password: 'bob-pw' })
+    const page = show(fakePage('https://example.com/login'))
+    await signIn(page, form())
+    expect(page.scripts).toHaveLength(1)
+    expect(page.scripts[0]).toContain('"fill":{"username":"bob","password":"bob-pw"}')
+    page.result = { held: true, shown: false }
+    await expect(filledPassword(page as never)).resolves.toEqual({ held: true, shown: false })
+    await vi.advanceTimersByTimeAsync(10)
+    const other = show(fakePage('https://example.com/login'))
+    await signIn(other, form('Ann'))
+    expect(other.scripts[0]).toContain('"username":"ann","password":"local-pw"')
+    // Used last now.
+    const again = show(fakePage('https://example.com/login'))
+    await signIn(again, form())
+    expect(again.scripts[0]).toContain('"username":"ann"')
+    for (const [url, typed] of [
+      ['https://www.example.com/', ''],
+      ['http://example.com/', ''],
+      ['https://example.com/', 'someone else'],
+    ] as const) {
+      const none = show(fakePage(url))
+      await signIn(none, form(typed))
+      expect(none.scripts).toEqual([])
+    }
+  })
+
+  it('gives a page that asks for the username first no password', async () => {
+    const { save } = setup()
+    await save()
+    const page = show(fakePage('https://example.com/login'))
+    page.result = 'username'
+    await signIn(page, form('', 'username'))
+    expect(page.scripts[0]).toContain('"fill":{"username":"ann","password":""}')
+  })
+
+  it('asks Windows Hello once, and after a refusal only when a login is chosen', async () => {
+    platform('win32')
+    const { click, save } = setup()
+    await save()
+    const page = show(fakePage('https://example.com/login'))
+    mocks.hello.mockResolvedValueOnce('denied')
+    await signIn(page, form())
+    await signIn(page, form())
+    expect(mocks.hello).toHaveBeenCalledTimes(1)
+    expect(page.scripts).toEqual([])
+    await click(/^ann/)
+    expect(page.scripts).toHaveLength(1)
+    vi.setSystemTime(Date.now() + 10 * HELLO_IDLE_MS)
+    await signIn(page, form())
+    expect(mocks.hello).toHaveBeenCalledTimes(2)
+    expect(page.scripts).toHaveLength(2)
+  })
+
+  it('does nothing while the assistant works, or if the page changed meanwhile', async () => {
+    platform('win32')
+    const { save } = setup()
+    await save()
+    const page = show(fakePage('https://example.com/login'))
+    provideAssistantRunning(() => true)
+    await signIn(page, form())
+    provideAssistantRunning(() => false)
+    expect(mocks.hello).not.toHaveBeenCalled()
+    mocks.hello.mockImplementationOnce(async () => {
+      page.url = 'https://evil.test/'
+      return 'verified'
+    })
+    await signIn(page, form())
+    expect(mocks.hello).toHaveBeenCalledTimes(1)
+    expect(page.scripts).toEqual([])
+  })
+})
+
+describe('the offer to save a login that worked', () => {
+  /** Sends a login in a page of example.com, which then looks like `state`. */
+  const submit = async (username: string, password: string, state = {}) => {
+    const page = show(fakePage('https://example.com/login'))
+    Object.assign(page.state, state)
+    page.sent = { username, password }
+    mocks.pageEvent({ type: 'loaded' })
+    await vi.advanceTimersByTimeAsync(3 * ATTEMPT_POLL_MS)
+    return page
   }
   const last = (send: ReturnType<typeof vi.fn>) =>
     send.mock.calls.filter(([channel]) => channel === channels.offerChanged).at(-1)?.[1] as {
@@ -299,14 +375,14 @@ describe('the offer to save a submitted login', () => {
       id: offer.id,
       host: 'example.com',
       username: 'ann',
-      places: [{ source: 'local', update: false }],
+      update: false,
     })
     expect(JSON.stringify(send.mock.calls)).not.toContain('typed-pw')
     expect(call(channels.list)).toEqual([])
-    await expect(call(channels.answerOffer, offer.id + 1, 'local')).resolves.toMatchObject({
+    expect(call(channels.answerOffer, offer.id + 1, 'save')).toMatchObject({
       ok: false,
     })
-    await expect(call(channels.answerOffer, offer.id, 'local')).resolves.toEqual({ ok: true })
+    expect(call(channels.answerOffer, offer.id, 'save')).toEqual({ ok: true })
     expect(call(channels.list)).toMatchObject([{ username: 'ann' }])
     expect(last(send)).toBeNull()
   })
@@ -317,14 +393,37 @@ describe('the offer to save a submitted login', () => {
     await submit('ann', 'local-pw')
     expect(last(send)).toBeUndefined()
     await submit('ann', 'changed-pw')
-    expect(last(send)).toMatchObject({ places: [{ source: 'local', update: true }] })
-    await call(channels.answerOffer, last(send)!.id, 'local')
+    expect(last(send)).toMatchObject({ update: true })
+    await call(channels.answerOffer, last(send)!.id, 'save')
     const [login] = call(channels.list) as { id: string }[]
-    await expect(call(channels.reveal, { source: 'local', id: login!.id })).resolves.toEqual({
+    await expect(call(channels.reveal, login!.id)).resolves.toEqual({
       ok: true,
       password: 'changed-pw',
     })
     expect(call(channels.list)).toHaveLength(1)
+  })
+
+  it('is not made for a sign-in that failed, and waits for one that takes a while', async () => {
+    const { send } = setup()
+    await submit('ann', 'wrong', { asks: true })
+    await submit('ann', 'wrong', { status: 401 })
+    await vi.advanceTimersByTimeAsync(ATTEMPT_MS)
+    expect(last(send)).toBeUndefined()
+    const page = await submit('ann', 'right', { left: false, asks: true })
+    expect(last(send)).toBeUndefined()
+    page.state.asks = false
+    await vi.advanceTimersByTimeAsync(3 * ATTEMPT_POLL_MS)
+    expect(last(send)).toMatchObject({ username: 'ann' })
+  })
+
+  it('knows the username from the page before', async () => {
+    const { send } = setup()
+    const page = await submit('ann', '')
+    expect(last(send)).toBeUndefined()
+    page.sent = { username: '', password: 'typed-pw' }
+    mocks.pageEvent({ type: 'loaded' })
+    await vi.advanceTimersByTimeAsync(3 * ATTEMPT_POLL_MS)
+    expect(last(send)).toMatchObject({ username: 'ann' })
   })
 
   it('remembers Never, and drops an offer nobody answers', async () => {
@@ -341,45 +440,41 @@ describe('the offer to save a submitted login', () => {
 })
 
 describe('the chrome UI', () => {
-  it('gets logins without passwords or match rules', async () => {
+  it('gets logins without passwords', async () => {
     const { call, save } = setup()
     await save()
-    vaultLogins = [
-      { source: 'bitwarden', id: 'v1', name: 'V', username: 'v', url: 'https://v.test', uris: [] },
-    ]
     for (const login of call(channels.list) as object[]) {
-      expect(Object.keys(login).sort()).toEqual(['id', 'name', 'source', 'url', 'username'])
+      expect(Object.keys(login).sort()).toEqual(['id', 'name', 'url', 'username'])
     }
   })
 
   it('has its arguments checked, without repeating them', async () => {
     const { call } = setup()
     const long = 'secret'.repeat(1000)
-    await expect(call(channels.unlock, long)).rejects.toThrow(/^the master password must be/)
-    await expect(call(channels.unlock, long)).rejects.not.toThrow('secret')
-    await expect(call(channels.save, { source: 'cloud' })).rejects.toThrow('expected')
-    expect(() => call(channels.reveal, { source: 'bitwarden', id: '--help' })).toThrow('id must be')
+    expect(() => call(channels.save, { url: 'a.test', username: 'ann', password: long })).toThrow(
+      /^password must be a string of up to 1000 characters$/,
+    )
+    expect(() => call(channels.save, 'x')).toThrow('expected')
+    expect(() => call(channels.reveal, '--help')).toThrow('id must be')
     expect(() => call(channels.delete, 7)).toThrow('id must be')
-    expect(vault.unlock).not.toHaveBeenCalled()
   })
 
   it('copies a password and clears the clipboard after 30 s unless something else is there', async () => {
     const { call, save } = setup()
     await save()
     const [login] = call(channels.list) as { id: string }[]
-    const ref = { source: 'local', id: login!.id }
-    await call(channels.copy, ref)
+    const { id } = login!
+    await call(channels.copy, id)
     expect(mocks.clipboard).toBe('local-pw')
     await vi.advanceTimersByTimeAsync(CLIPBOARD_MS)
     expect(mocks.clipboard).toBe('')
-    await call(channels.copy, ref)
+    await call(channels.copy, id)
     mocks.clipboard = 'mine'
     await vi.advanceTimersByTimeAsync(CLIPBOARD_MS)
     expect(mocks.clipboard).toBe('mine')
-    await call(channels.copy, ref)
+    await call(channels.copy, id)
     mocks.appListeners.get('will-quit')!()
     expect(mocks.clipboard).toBe('')
-    expect(vault.abandon).toHaveBeenCalled()
   })
 })
 

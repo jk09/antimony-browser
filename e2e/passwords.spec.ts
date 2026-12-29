@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   _electron as electron,
   expect,
@@ -17,25 +17,70 @@ const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 let server: Server
 let origin: string
 
+/** A site whose password is "right-pw", with a sign-in of one page, of two, and by script. */
+const pages: Record<string, string> = {
+  '/': `<form method="post" action="/in"><input id="u" name="u" autocomplete="username">
+      <input id="p" name="p" type="password"><button>Sign in</button></form>
+    <iframe srcdoc="<input id=f type=password>"></iframe>`,
+  '/two': `<form method="post" action="/two-password">
+      <input id="u" name="u" autocomplete="username"><button>Next</button></form>`,
+  '/two-password': `<form method="post" action="/in">
+      <input id="p" name="p" type="password"><button>Sign in</button></form>`,
+  // Like a page drawn by a framework: fields appear later and no form is submitted.
+  '/script': `<main></main><script>
+      const main = document.querySelector('main')
+      setTimeout(() => {
+        main.innerHTML = '<input id="u" type="email"><input id="p" type="password">' +
+          '<button type="button">Go</button>'
+        main.querySelector('button').onclick = () => {
+          const right = main.querySelector('#p').value === 'right-pw'
+          main.hidden = true
+          setTimeout(() => {
+            if (right) main.textContent = 'Welcome'
+            main.hidden = false
+          }, 200)
+        }
+      }, 300)
+    </script>`,
+  '/other': 'Another page',
+}
+
 test.beforeAll(async () => {
-  server = createServer((_request, response) => {
-    response.writeHead(200, { 'content-type': 'text/html' })
-    response.end(`<!doctype html><title>Sign in</title>
-      <form method="post" action="/"><input id="u" name="u" autocomplete="username">
-        <input id="p" name="p" type="password"><button>Sign in</button></form>
-      <iframe srcdoc="<input id=f type=password>"></iframe>`)
+  server = createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk) => (body += chunk))
+    request.on('end', () => {
+      const path = request.url ?? '/'
+      const right = new URLSearchParams(body).get('p') === 'right-pw'
+      response.writeHead(200, { 'content-type': 'text/html' })
+      const html =
+        path === '/in' ? (right ? 'Welcome' : `Wrong password ${pages['/']}`) : pages[path]
+      response.end(`<!doctype html><title>Sign in</title>${html ?? ''}`)
+    })
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   origin = `http://localhost:${(server.address() as AddressInfo).port}`
 })
 test.afterAll(() => new Promise<void>((done) => server.close(() => done())))
 
-function launch(userData: string, env: Record<string, string>) {
+function launch(userData: string) {
   return electron.launch({
     args: [...args, `--user-data-dir=${userData}`],
-    env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli'), ...env },
+    env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') },
   })
 }
+
+/** Test machines have no keyring; this stands in for the operating system's encryption. */
+const encrypt = (app: ElectronApplication) =>
+  app.evaluate(({ safeStorage }) => {
+    const flip = (data: Buffer) => Buffer.from([...data].map((byte) => byte ^ 0x5a))
+    Object.assign(safeStorage, {
+      isEncryptionAvailable: () => true,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
+      encryptString: (text: string) => flip(Buffer.from(text)),
+      decryptString: (data: Buffer) => flip(data).toString(),
+    })
+  })
 
 async function windowAt(app: ElectronApplication, matches: (url: string) => boolean) {
   const find = () => app.windows().find((candidate) => matches(candidate.url()))
@@ -48,15 +93,17 @@ async function windowAt(app: ElectronApplication, matches: (url: string) => bool
 /** The chrome UI. After a restart the restored page can appear first, so not `firstWindow()`. */
 const chromeWindow = (app: ElectronApplication) =>
   windowAt(app, (url) => url.startsWith('file:') && url.endsWith('/renderer/index.html'))
-const testPage = (app: ElectronApplication) => windowAt(app, (url) => url === `${origin}/`)
-
-async function openPage(app: ElectronApplication): Promise<{ window: Page; page: Page }> {
+async function openPage(
+  app: ElectronApplication,
+  path = '/',
+): Promise<{ window: Page; page: Page }> {
   const window = await chromeWindow(app)
   const prompt = window.getByRole('textbox', { name: 'Prompt' })
-  await prompt.fill(`${origin}/`)
+  await prompt.fill(`${origin}${path}`)
   await prompt.press('Enter')
-  return { window, page: await testPage(app) }
+  return { window, page: await windowAt(app, (url) => url === `${origin}${path}`) }
 }
+const saveBar = (window: Page) => window.getByRole('region', { name: 'Save login' })
 
 /** Native menus can't be clicked from here: keeps the last one shown and clicks its items. */
 async function interceptMenus(app: ElectronApplication) {
@@ -76,90 +123,117 @@ async function interceptMenus(app: ElectronApplication) {
   }
 }
 
-test('unlocks Bitwarden and fills only the login that matches the page', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'antimony-bw-'))
-  const vault = join(dir, 'vault.json')
-  const login = (id: string, uri: string) => ({
-    id,
-    type: 1,
-    name: id,
-    login: { username: `user-${id}`, password: `secret-${id}`, uris: [{ match: null, uri }] },
-  })
-  writeFileSync(
-    vault,
-    JSON.stringify([login('mine', origin), login('other', 'https://example.com')]),
-  )
-  const bw = resolve(import.meta.dirname, 'fixtures/fake-bw.mjs')
-  chmodSync(bw, 0o755)
+test('saves a login once it worked, and fills it without a click after a restart', async () => {
   const userData = newProfile()
-  const app = await launch(userData, {
-    BW_PATH: bw,
-    FAKE_BW_VAULT: vault,
-    FAKE_BW_LOG: join(dir, 'log'),
-  })
+  let app = await launch(userData)
   try {
+    await encrypt(app)
     const { window, page } = await openPage(app)
-    const menu = await interceptMenus(app)
-    const key = window.getByRole('button', { name: 'Passwords for this page' })
-    await key.click()
-    await expect.poll(menu.labels).toContain('Unlock Bitwarden…')
-    await menu.click('Unlock Bitwarden…')
+    const signIn = async (password: string) => {
+      await page.locator('#u').fill('ann')
+      await page.locator('#p').fill(password)
+      await page.locator('#p').press('Enter')
+    }
+    await signIn('wrong-pw')
+    await expect(page.locator('body')).toContainText('Wrong password')
+    // Longer than it takes to tell that a sign-in worked.
+    await page.waitForTimeout(2500)
+    await expect(saveBar(window)).toBeHidden()
+    await signIn('right-pw')
+    await expect(page.locator('body')).toContainText('Welcome')
+    await expect(saveBar(window)).toContainText('(ann)')
+    await saveBar(window).getByRole('button', { name: 'Save' }).click()
+    await expect(saveBar(window)).toBeHidden()
+    // Known now: no offer again. The page is filled in the same run too.
+    await openPage(app)
+    await expect(page.locator('#p')).toHaveValue('right-pw')
+    await page.locator('#p').press('Enter')
+    await expect(page.locator('body')).toContainText('Welcome')
+    await page.waitForTimeout(2000)
+    await expect(saveBar(window)).toBeHidden()
+    await openPage(app, '/other')
+  } finally {
+    await app.close()
+  }
+  const stored = readFileSync(join(userData, 'passwords.json'), 'utf8')
+  expect(stored).toContain('ann')
+  expect(stored).not.toContain('right-pw')
 
-    const view = window.getByRole('region', { name: 'Passwords' })
-    await view.getByLabel(/master password/).fill('wrong')
-    await view.getByRole('button', { name: 'Unlock' }).click()
-    await expect(view.getByRole('alert')).toContainText('did not accept')
-    await view.getByLabel(/master password/).fill('master')
-    await view.getByRole('button', { name: 'Unlock' }).click()
-    await expect(view.getByText('user-other')).toBeVisible()
-    await expect(view).not.toContainText('secret-')
-    await view.getByRole('button', { name: 'Close passwords' }).click()
-
-    await key.click()
-    await expect.poll(menu.labels).toContain('user-mine — Bitwarden')
-    expect((await menu.labels()).join()).not.toContain('user-other')
-    await menu.click('user-mine — Bitwarden')
-    await expect(page.locator('#p')).toHaveValue('secret-mine')
-    await expect(page.locator('#u')).toHaveValue('user-mine')
+  app = await launch(userData)
+  try {
+    await encrypt(app)
+    const { window, page } = await openPage(app)
+    await expect(page.locator('#u')).toHaveValue('ann')
+    await expect(page.locator('#p')).toHaveValue('right-pw')
     await expect(page.frameLocator('iframe').locator('#f')).toHaveValue('')
-
     // The page can't see the marker its password field got in the isolated world.
     expect(await page.evaluate(() => 'antimonyFilled' in globalThis)).toBe(false)
-    expect(readFileSync(join(dir, 'log'), 'utf8')).not.toMatch(/secret-|"master"|session-key/)
+
+    await openPage(app, '/two')
+    await expect(page.locator('#u')).toHaveValue('ann')
+    await page.locator('#u').press('Enter')
+    await expect(page.locator('#p')).toHaveValue('right-pw')
+
+    await openPage(app, '/script')
+    await expect(page.locator('#u')).toHaveValue('ann')
+    await expect(page.locator('#p')).toHaveValue('right-pw')
+
+    // The key menu still fills, here a field the user emptied.
+    await page.locator('#p').fill('')
+    const menu = await interceptMenus(app)
+    await window.getByRole('button', { name: 'Passwords for this page' }).click()
+    await expect.poll(menu.labels).toContain('ann')
+    await menu.click('ann')
+    await expect(page.locator('#p')).toHaveValue('right-pw')
   } finally {
     await app.close()
   }
 })
 
-test('keeps logins on this computer only encrypted, and fills them after a restart', async () => {
-  const userData = newProfile()
-  const env = { BW_PATH: join(tmpdir(), 'no-such-bw') }
-  // Test machines have no keyring; this stands in for the operating system's encryption.
-  const encrypt = (app: ElectronApplication) =>
-    app.evaluate(({ safeStorage }) => {
-      const flip = (data: Buffer) => Buffer.from([...data].map((byte) => byte ^ 0x5a))
-      Object.assign(safeStorage, {
-        isEncryptionAvailable: () => true,
-        getSelectedStorageBackend: () => 'gnome_libsecret',
-        encryptString: (text: string) => flip(Buffer.from(text)),
-        decryptString: (data: Buffer) => flip(data).toString(),
-      })
-    })
-  let app = await launch(userData, env)
+test('offers a login of a two-page sign-in and of one sent by script', async () => {
+  const app = await launch(newProfile())
+  try {
+    await encrypt(app)
+    const { window, page } = await openPage(app, '/two')
+    await page.locator('#u').fill('bob')
+    await page.locator('#u').press('Enter')
+    await page.locator('#p').fill('right-pw')
+    await page.locator('#p').press('Enter')
+    await expect(saveBar(window)).toContainText('(bob)')
+    await saveBar(window).getByRole('button', { name: 'Not now' }).click()
+    await expect(saveBar(window)).toBeHidden()
+
+    await openPage(app, '/script')
+    await page.locator('#u').fill('cat@example.com')
+    await page.locator('#p').fill('wrong-pw')
+    await page.getByRole('button', { name: 'Go' }).click()
+    await page.waitForTimeout(2000)
+    await expect(saveBar(window)).toBeHidden()
+    await page.locator('#p').fill('right-pw')
+    await page.getByRole('button', { name: 'Go' }).click()
+    await expect(page.locator('main')).toHaveText('Welcome')
+    await expect(saveBar(window)).toContainText('(cat@example.com)')
+  } finally {
+    await app.close()
+  }
+})
+
+test('the Passwords page saves only where the system can encrypt', async () => {
+  const app = await launch(newProfile())
   try {
     const { window } = await openPage(app)
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    await prompt.fill('/passwords')
-    await prompt.press('Escape')
-    await prompt.press('Enter')
+    const open = async () => {
+      await prompt.fill('/passwords')
+      await prompt.press('Escape')
+      await prompt.press('Enter')
+    }
+    await open()
     const view = window.getByRole('region', { name: 'Passwords' })
     await expect(view).toContainText('Logins can’t be saved on this computer')
     await view.getByRole('button', { name: 'Close passwords' }).click()
-
     await encrypt(app)
-    await prompt.fill('/passwords')
-    await prompt.press('Escape')
-    await prompt.press('Enter')
+    await open()
     await view.getByRole('button', { name: 'Add login' }).click()
     await view.getByLabel('Website').fill(origin)
     await view.getByLabel('Username').fill('ann')
@@ -169,26 +243,10 @@ test('keeps logins on this computer only encrypted, and fills them after a resta
   } finally {
     await app.close()
   }
-  expect(readFileSync(join(userData, 'passwords.json'), 'utf8')).not.toContain('local-secret')
-
-  app = await launch(userData, env)
-  try {
-    const window = await chromeWindow(app)
-    await encrypt(app)
-    // The page from before the restart is restored.
-    const page = await testPage(app)
-    const menu = await interceptMenus(app)
-    await window.getByRole('button', { name: 'Passwords for this page' }).click()
-    await expect.poll(menu.labels).toContain('ann — this computer')
-    await menu.click('ann — this computer')
-    await expect(page.locator('#p')).toHaveValue('local-secret')
-  } finally {
-    await app.close()
-  }
 })
 
 test('sites can create and use a passkey', async () => {
-  const app = await launch(newProfile(), {})
+  const app = await launch(newProfile())
   try {
     const { page } = await openPage(app)
     // A virtual authenticator in place of Windows Hello.
@@ -225,46 +283,6 @@ test('sites can create and use a passkey', async () => {
       return used.id === created.id
     })
     expect(same).toBe(true)
-  } finally {
-    await app.close()
-  }
-})
-
-test('offers to save a submitted login, every time', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'antimony-bw-'))
-  const vault = join(dir, 'vault.json')
-  writeFileSync(vault, '[]')
-  const app = await launch(newProfile(), {
-    BW_PATH: resolve(import.meta.dirname, 'fixtures/fake-bw.mjs'),
-    FAKE_BW_VAULT: vault,
-  })
-  try {
-    const { window, page } = await openPage(app)
-    const menu = await interceptMenus(app)
-    await window.getByRole('button', { name: 'Passwords for this page' }).click()
-    await expect.poll(menu.labels).toContain('Unlock Bitwarden…')
-    await menu.click('Unlock Bitwarden…')
-    const view = window.getByRole('region', { name: 'Passwords' })
-    await view.getByLabel(/master password/).fill('master')
-    await view.getByRole('button', { name: 'Unlock' }).click()
-    await expect(view).toContainText('Bitwarden is unlocked')
-    await view.getByRole('button', { name: 'Close passwords' }).click()
-
-    const bar = window.getByRole('region', { name: 'Save login' })
-    for (let round = 0; round < 8; round++) {
-      await page.locator('#u').fill(`user-${round}`)
-      await page.locator('#p').fill('typed-secret')
-      await page.locator('#p').press('Enter')
-      await expect(bar).toContainText(`user-${round}`)
-      // The form's own navigation must be over before the next round types.
-      await expect(page.locator('#p')).toHaveValue('')
-      if (round < 7) await bar.getByRole('button', { name: 'Not now' }).click()
-      if (round < 7) await expect(bar).toBeHidden()
-    }
-    expect(readFileSync(vault, 'utf8')).toBe('[]')
-    await bar.getByRole('button', { name: 'Save in Bitwarden' }).click()
-    await expect(bar).toBeHidden()
-    expect(readFileSync(vault, 'utf8')).toContain('typed-secret')
   } finally {
     await app.close()
   }

@@ -17,31 +17,45 @@ import {
   MAX_URL,
   type Login,
   type LoginInput,
-  type LoginRef,
-  type LoginSource,
   type OpenRequest,
   type PasswordsStatus,
   type Result,
   type SaveOffer,
   type Secret,
 } from './ipc'
-import { bwCommand, createBitwarden } from './main/bitwarden'
 import { askWindowsHello } from './main/hello'
 import { createLocalStore } from './main/local-store'
 import { markFilled, runInPage } from './main/page'
 import { generatePassword } from './shared/generate'
 import { hostOf, isFillable, matches, siteOf } from './shared/match'
-import { fillLogin, fillNewPassword, readLogin, watchSubmit } from './shared/page-scripts'
+import {
+  fillLogin,
+  fillNewPassword,
+  readLogin,
+  signInForm,
+  signInState,
+  watchSubmit,
+} from './shared/page-scripts'
 
 /** For agent (screenshots) and history (thumbnails, text): does the page hold a filled password? */
 export { filledPassword } from './main/page'
 
-/** Windows Hello is asked again after this long without using a login kept on this computer. */
+/** Before showing or copying a password, Windows Hello is asked again after this long unused. */
 export const HELLO_IDLE_MS = 5 * 60_000
 export const CLIPBOARD_MS = 30_000
 /** An unanswered offer to save a login is dropped after this long. */
 export const OFFER_MS = 5 * 60_000
+/** How long and how often to look whether a sign-in worked. */
+export const ATTEMPT_MS = 60_000
+export const ATTEMPT_POLL_MS = 500
 const MAX_LOGINS_IN_MENU = 20
+
+let assistantRuns = () => false
+
+/** Whether the assistant is working: nothing is filled by itself then. Called by the agent feature. */
+export function provideAssistantRunning(running: () => boolean): void {
+  assistantRuns = running
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -54,25 +68,16 @@ function field(value: unknown, name: string, max = MAX_FIELD): string {
   return value
 }
 
-export function parseRef(value: unknown): LoginRef {
-  if (!isRecord(value) || (value['source'] !== 'local' && value['source'] !== 'bitwarden')) {
-    throw new TypeError('expected { source, id }')
-  }
-  const id = field(value['id'], 'id', 100)
-  // It becomes an argument of `bw`: an option must not pass as one.
+export function parseId(value: unknown): string {
+  const id = field(value, 'id', 100)
   if (!/^[\w][\w-]*$/.test(id)) throw new TypeError('id must be letters, digits and -')
-  return { source: value['source'], id }
+  return id
 }
 
 export function parseInput(value: unknown): LoginInput {
-  if (!isRecord(value) || (value['source'] !== 'local' && value['source'] !== 'bitwarden')) {
-    throw new TypeError('expected { source, id, url, username, password }')
-  }
+  if (!isRecord(value)) throw new TypeError('expected { id, url, username, password }')
   return {
-    source: value['source'],
-    ...(value['id'] !== undefined && {
-      id: parseRef({ source: value['source'], id: value['id'] }).id,
-    }),
+    ...(value['id'] !== undefined && { id: parseId(value['id']) }),
     url: field(value['url'], 'url', MAX_URL),
     username: field(value['username'], 'username'),
     password: field(value['password'], 'password'),
@@ -87,30 +92,15 @@ const failure = (error: unknown): { ok: false; error: string } => ({
 export function register({ window, browsingSession, ipc, fileMenu }: MainContext): void {
   const local = createLocalStore(join(app.getPath('userData'), 'passwords.json'), safeStorage)
   const changed = () => ipc.send(channels.listChanged, null)
-  const bitwarden = createBitwarden({
-    command: () => bwCommand(process.env),
-    onChanged: changed,
-  })
 
   const logins = (): Login[] =>
-    [
-      ...local.list(),
-      ...bitwarden
-        .list()
-        .map(({ source, id, name, username, url }): Login => ({ source, id, name, username, url })),
-    ].sort((a, b) => a.name.localeCompare(b.name) || a.username.localeCompare(b.username))
-
-  const matching = (page: string): Login[] => {
-    const vault = new Map(bitwarden.list().map((login) => [login.id, login.uris]))
-    return logins().filter((login) =>
-      login.source === 'bitwarden'
-        ? (vault.get(login.id) ?? []).some((uri) => matches(uri, page))
-        : matches({ uri: login.url, match: null }, page),
-    )
-  }
+    local
+      .list()
+      .sort((a, b) => a.name.localeCompare(b.name) || a.username.localeCompare(b.username))
+  const matching = (page: string) => logins().filter((login) => matches(login.url, page))
 
   let verifiedUntil = 0
-  /** Windows Hello before a login kept here is used; true if it may be. */
+  /** Windows Hello before a password is used; true if it may be. */
   const verify = async (): Promise<boolean> => {
     if (process.platform !== 'win32') return true
     if (Date.now() >= verifiedUntil) {
@@ -119,7 +109,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       if (answer === 'unavailable') {
         const { response } = await dialog.showMessageBox(window, {
           type: 'warning',
-          message: 'Windows Hello isn’t set up. Use the saved password without it?',
+          message: 'Windows Hello isn’t set up. Use the saved passwords without it?',
           detail:
             'Without Windows Hello, anyone at this computer can use the passwords saved here. Set it up in Windows Settings › Accounts › Sign-in options.',
           buttons: ['Use without Windows Hello', 'Cancel'],
@@ -134,10 +124,16 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return true
   }
 
-  /** The password, after Windows Hello for one kept here; null if the user declined. */
-  const passwordOf = async (ref: LoginRef): Promise<string | null> => {
-    if (ref.source === 'bitwarden') return bitwarden.password(ref.id)
-    return (await verify()) ? local.password(ref.id) : null
+  /** Filling: Windows Hello once per start of the browser. Declined, only the user's choice asks. */
+  let filling: 'not asked' | 'allowed' | 'declined' = 'not asked'
+  let asking: Promise<boolean> | null = null
+  const mayFill = async (byItself: boolean): Promise<boolean> => {
+    if (filling === 'allowed') return true
+    if (filling === 'declined' && byItself) return false
+    asking ??= verify().finally(() => (asking = null))
+    const allowed = await asking
+    filling = allowed ? 'allowed' : 'declined'
+    return allowed
   }
 
   const tell = (message: string, detail = '') =>
@@ -159,8 +155,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   const fill = async (login: Login) => {
     const page = fillablePage()
     if (!page) return
-    const password = await passwordOf(login)
-    if (password === null) return
+    if (!(await mayFill(false))) return
+    const password = local.password(login.id)
     // Asking took a while: the user may have switched tabs or the page may have moved on.
     const now = fillablePage()
     if (now?.contents !== page.contents || now.origin !== page.origin) return
@@ -174,60 +170,82 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       await tell('No sign-in field found.', 'Click into the password field and try again.')
       return
     }
-    if (result !== 'wrong-page') page.contents.focus()
+    if (result === 'wrong-page') return
+    used(page, login)
+    page.contents.focus()
   }
 
-  /** Where a login of `url` can be kept now; a login with this username there is updated. */
-  const placesFor = (url: string, username: string) => {
-    const existing = matching(url).filter((login) => login.username === username)
-    const sources: LoginSource[] = [
-      ...(bitwarden.unlocked() ? (['bitwarden'] as const) : []),
-      ...(local.unavailable() ? [] : (['local'] as const)),
-    ]
-    return sources.map((source) => ({
-      source,
-      known: existing.find((login) => login.source === source) ?? null,
-    }))
+  type FillablePage = NonNullable<ReturnType<typeof fillablePage>>
+  /** The username last given to a page's site, for sign-ins that ask for the password later. */
+  const names = new WeakMap<WebContents, { origin: string; username: string }>()
+  const nameGiven = ({ contents, origin }: FillablePage) => {
+    const given = names.get(contents)
+    return given?.origin === origin ? given.username : ''
+  }
+  const used = ({ contents, origin }: FillablePage, { id, username }: Login) => {
+    names.set(contents, { origin, username })
+    local.touch(id)
   }
 
-  const store = async (
-    { source, known }: { source: LoginSource; known: Login | null },
-    login: { url: string; username: string; password: string },
-  ) => {
-    const target = { ...login, ...(known && { id: known.id, url: known.url }) }
-    if (source === 'bitwarden') await bitwarden.save(target)
-    else local.save(target)
+  /** Fills the page's sign-in form without a click as soon as it shows one. */
+  const fillByItself = async (page: FillablePage): Promise<void> => {
+    if (local.forOrigin(page.origin).length === 0) return
+    const form: unknown = await runInPage(page.contents, signInForm, {
+      origin: page.origin,
+      fill: null,
+    })
+    if (!isRecord(form) || assistantRuns()) return
+    const typed = field(form['username'], 'username') || nameGiven(page)
+    const same = (login: Login) => login.username.toLowerCase() === typed.toLowerCase()
+    // Read again: the form may have shown up long after the page.
+    const found = local.forOrigin(page.origin)
+    const login = typed ? found.find(same) : found[0]
+    if (!login || (form['asks'] === 'username' && !login.username)) return
+    if (!(await mayFill(true)) || assistantRuns()) return
+    const now = fillablePage()
+    if (now?.contents !== page.contents || now.origin !== page.origin) return
+    const password = form['asks'] === 'username' ? '' : local.password(login.id)
+    if (password) markFilled(page.contents)
+    const result = await runInPage(page.contents, signInForm, {
+      origin: page.origin,
+      fill: { username: login.username, password },
+    })
+    if (result !== 'filled' && result !== 'username') return
+    used(page, login)
+    // The password may be asked for next, in the same page.
+    return fillByItself(page)
+  }
+
+  /** The saved login of this site with this username. */
+  const known = (url: string, username: string) =>
+    matching(url).find((login) => login.username === username)
+
+  const store = (login: { url: string; username: string; password: string }) => {
+    const saved = known(login.url, login.username)
+    local.save({ ...login, ...(saved && { id: saved.id, url: saved.url }) })
     changed()
   }
 
-  /** Asks where to keep a login of the current page and stores it. */
+  /** Asks whether to keep a login of the current page and stores it. */
   const offer = async (url: string, username: string, password: string) => {
-    const places = placesFor(url, username)
-    if (places.length === 0) {
-      await tell(
-        'There is nowhere to save this login.',
-        `${local.unavailable()} Unlock Bitwarden first.`,
-      )
+    const reason = local.unavailable()
+    if (reason) {
+      await tell('This login can’t be saved.', reason)
       return
     }
-    const labels = { local: 'on this computer', bitwarden: 'in Bitwarden' }
     const { response } = await dialog.showMessageBox(window, {
       type: 'question',
       message: `Save the login for ${hostOf(url)}?`,
       detail: username ? `Username: ${username}` : 'No username was found on the page.',
-      buttons: [
-        ...places.map(({ source, known }) => `${known ? 'Update' : 'Save'} ${labels[source]}`),
-        'Don’t save',
-      ],
+      buttons: [known(url, username) ? 'Update' : 'Save', 'Don’t save'],
       defaultId: 0,
-      cancelId: places.length,
+      cancelId: 1,
       noLink: true,
     })
-    const place = places[response]
-    if (place) await store(place, { url, username, password })
+    if (response === 0) store({ url, username, password })
   }
 
-  // A submitted login waits here, in this process only, until the save bar is answered.
+  // A login that worked waits here, in this process only, until the save bar is answered.
   let pending: (SaveOffer & { origin: string; password: string }) | null = null
   let offers = 0
   let offerTimer: ReturnType<typeof setTimeout> | undefined
@@ -240,51 +258,94 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       id: next.id,
       host: next.host,
       username: next.username,
-      places: next.places,
+      update: next.update,
     }
     ipc.send(channels.offerChanged, shown)
   }
 
-  const submitted = async (origin: string, username: string, password: string) => {
-    if (local.neverAsk(origin)) return
-    for (const login of matching(origin).filter((known) => known.username === username)) {
+  /** Offers a login that worked, unless it is saved already. */
+  const worked = (origin: string, username: string, password: string) => {
+    if (local.neverAsk(origin) || local.unavailable()) return
+    const saved = known(origin, username)
+    if (saved) {
       try {
         // Compared here only, so Windows Hello isn't asked.
-        const known =
-          login.source === 'local' ? local.password(login.id) : await bitwarden.password(login.id)
-        if (known === password) return
+        if (local.password(saved.id) === password) {
+          local.touch(saved.id)
+          return
+        }
       } catch {
-        // Can't be compared (an item Bitwarden guards itself, say): offered as an update.
+        // Can't be decrypted (copied from another computer, say): offered as an update.
       }
     }
-    const places = placesFor(origin, username).map(({ source, known }) => ({
-      source,
-      update: known !== null,
-    }))
-    if (places.length === 0) return
-    setPending({ id: ++offers, host: hostOf(origin), username, places, origin, password })
+    const update = saved !== undefined
+    setPending({ id: ++offers, host: hostOf(origin), username, update, origin, password })
   }
 
-  /** Waits for a login submitted in the active page; asked again after every load. */
-  const watch = () => {
-    const page = fillablePage()
-    if (!page) return
+  // The sign-in last sent, in this process only, until it is known whether it worked.
+  let attempt: { username: string; password: string } | null = null
+  /**
+   * A sign-in worked if the page, or the one after it, no longer asks for a password. Seen twice in
+   * a row, because a form is often hidden while the site checks the password.
+   */
+  const follow = async (
+    { contents, origin }: FillablePage,
+    sent: { username: string; password: string },
+  ) => {
+    attempt = sent
+    const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))
+    let gone = 0
+    for (const end = Date.now() + ATTEMPT_MS; Date.now() < end;) {
+      await wait(ATTEMPT_POLL_MS)
+      if (attempt !== sent) return
+      if (contents.isDestroyed()) break
+      if (contents.isLoadingMainFrame()) {
+        gone = 0
+        continue
+      }
+      // A page on its way out may never answer.
+      const state = await Promise.race([
+        runInPage(contents, signInState, null).catch(() => null),
+        wait(4 * ATTEMPT_POLL_MS),
+      ])
+      if (attempt !== sent) return
+      if (!state) continue
+      if (state.left && (state.asks || state.status >= 400)) break
+      gone = state.asks ? 0 : gone + 1
+      if (gone < 2) continue
+      attempt = null
+      worked(origin, sent.username, sent.password)
+      return
+    }
+    if (attempt === sent) attempt = null
+  }
+
+  /** Waits for a login sent in the active page; asked again after every load. */
+  const watch = (page: FillablePage) => {
     runInPage(page.contents, watchSubmit, { origin: page.origin })
       .then((typed: unknown) => {
         if (!isRecord(typed)) return
         // A page that stays (sign-in by script, a wrong password) is watched on.
-        watch()
-        return submitted(
-          page.origin,
-          field(typed['username'], 'username'),
-          field(typed['password'], 'password'),
-        )
+        watch(page)
+        const username = field(typed['username'], 'username')
+        const password = field(typed['password'], 'password')
+        if (!password) {
+          names.set(page.contents, { origin: page.origin, username })
+          return
+        }
+        return follow(page, { username: username || nameGiven(page), password })
       })
-      // The page went away before anything was submitted.
+      // The page went away before anything was sent.
       .catch(() => {})
   }
   onPageEvent(({ type }) => {
-    if (type === 'navigated' || type === 'loaded' || type === 'activated') watch()
+    if (type === 'navigated' || type === 'loaded' || type === 'activated') {
+      const page = fillablePage()
+      if (!page) return
+      watch(page)
+      // The page went away, or a password can't be decrypted: nothing is filled.
+      fillByItself(page).catch(() => {})
+    }
   })
 
   const open = (request: OpenRequest = {}) => {
@@ -332,11 +393,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   const showMenu = () => {
     const page = fillablePage()
     const found = page ? matching(page.url) : []
-    const sources = { local: 'this computer', bitwarden: 'Bitwarden' }
     // `&` would underline the next letter instead of being shown.
     const plain = (label: string) => label.slice(0, 80).replaceAll('&', '&&')
     const items: MenuItemConstructorOptions[] = found.slice(0, MAX_LOGINS_IN_MENU).map((login) => ({
-      label: `${plain(login.username || login.name || 'No username')} — ${sources[login.source]}`,
+      label: plain(login.username || `No username (${login.name})`),
       click: act(() => fill(login)),
     }))
     if (items.length === 0) {
@@ -348,9 +408,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     Menu.buildFromTemplate([
       ...items,
       { type: 'separator' },
-      ...(bitwarden.unlocked()
-        ? [{ label: 'Lock Bitwarden', click: act(() => bitwarden.lock()) }]
-        : [{ label: 'Unlock Bitwarden…', click: () => open() }]),
       { label: 'Generate Password', enabled: page !== null, click: act(generateInPage) },
       { label: 'Save This Login…', enabled: page !== null, click: act(saveTyped) },
       { type: 'separator' },
@@ -391,24 +448,17 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   ipc.handle(channels.menu, showMenu)
-  ipc.handle(channels.status, async (): Promise<PasswordsStatus> => {
+  ipc.handle(channels.status, (): PasswordsStatus => {
     const reason = local.unavailable()
-    return { local: { available: !reason, reason }, bitwarden: await bitwarden.status() }
+    return { available: !reason, reason }
   })
   ipc.handle(channels.list, logins)
-  ipc.handle(channels.save, async (value): Promise<Result> => {
+  ipc.handle(channels.save, (value): Result => {
     const input = parseInput(value)
     try {
-      const stored = logins().find(
-        (login) => login.source === input.source && login.id === input.id,
-      )
-      // A Bitwarden address Antimony can't read (an app's) is kept unless it was edited.
-      const url = stored && stored.url === input.url ? stored.url : siteOf(input.url)
+      const url = siteOf(input.url)
       if (url === null) return { ok: false, error: 'Enter the site’s web address.' }
-      const { id, username, password } = input
-      const login = { ...(id !== undefined && { id }), url, username, password }
-      if (input.source === 'bitwarden') await bitwarden.save(login)
-      else local.save(login)
+      local.save({ ...input, url })
       changed()
       return { ok: true }
     } catch (error) {
@@ -416,28 +466,27 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     }
   })
   ipc.handle(channels.delete, (id): Result => {
-    const ref = parseRef({ source: 'local', id })
+    const login = parseId(id)
     try {
-      local.delete(ref.id)
+      local.delete(login)
       changed()
       return { ok: true }
     } catch (error) {
       return failure(error)
     }
   })
-  const secret = async (ref: LoginRef): Promise<Secret> => {
+  const secret = async (id: string): Promise<Secret> => {
     try {
-      const password = await passwordOf(ref)
-      return password === null
-        ? { ok: false, error: 'Windows Hello did not confirm it’s you.' }
-        : { ok: true, password }
+      return (await verify())
+        ? { ok: true, password: local.password(id) }
+        : { ok: false, error: 'Windows Hello did not confirm it’s you.' }
     } catch (error) {
       return failure(error)
     }
   }
-  ipc.handle(channels.reveal, (ref) => secret(parseRef(ref)))
-  ipc.handle(channels.copy, async (ref): Promise<Result> => {
-    const found = await secret(parseRef(ref))
+  ipc.handle(channels.reveal, (id) => secret(parseId(id)))
+  ipc.handle(channels.copy, async (id): Promise<Result> => {
+    const found = await secret(parseId(id))
     if (!found.ok) return found
     clearTimeout(clipboardTimer)
     copied = found.password
@@ -446,31 +495,16 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return { ok: true }
   })
   ipc.handle(channels.generate, newPassword)
-  ipc.handle(channels.unlock, async (value): Promise<Result> => {
-    const master = field(value, 'the master password')
-    if (!master) return { ok: false, error: 'Enter your master password.' }
-    try {
-      await bitwarden.unlock(master)
-      return { ok: true }
-    } catch (error) {
-      return failure(error)
+  ipc.handle(channels.answerOffer, (id, answer): Result => {
+    if (typeof answer !== 'string' || !['save', 'dismiss', 'never'].includes(answer)) {
+      throw new TypeError('answer must be save, dismiss or never')
     }
-  })
-  ipc.handle(channels.lock, () => bitwarden.lock())
-  ipc.handle(channels.answerOffer, async (id, answer): Promise<Result> => {
-    if (typeof answer !== 'string' || !['local', 'bitwarden', 'dismiss', 'never'].includes(answer))
-      throw new TypeError('answer must be local, bitwarden, dismiss or never')
-    const answered = pending
-    if (!answered || answered.id !== id) return { ok: false, error: 'This offer is out of date.' }
+    if (!pending || pending.id !== id) return { ok: false, error: 'This offer is out of date.' }
+    const { origin, username, password } = pending
     try {
-      if (answer === 'never') local.setNeverAsk(answered.origin)
-      else if (answer !== 'dismiss') {
-        const { origin, username, password } = answered
-        const place = placesFor(origin, username).find(({ source }) => source === answer)
-        if (!place) return { ok: false, error: 'Unlock Bitwarden first.' }
-        await store(place, { url: origin, username, password })
-      }
-      if (pending === answered) setPending(null)
+      if (answer === 'never') local.setNeverAsk(origin)
+      else if (answer === 'save') store({ url: origin, username, password })
+      setPending(null)
       return { ok: true }
     } catch (error) {
       return failure(error)
@@ -491,7 +525,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   app.on('will-quit', () => {
     // No time to ask what the clipboard holds now.
     if (copied !== null) clipboard.clear()
-    bitwarden.abandon()
     local.flush()
   })
 }

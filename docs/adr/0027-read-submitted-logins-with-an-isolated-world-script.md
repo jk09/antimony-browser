@@ -1,6 +1,6 @@
 # 0027. Read submitted logins with an isolated-world script
 
-- Status: Accepted
+- Status: Accepted (what counts as a sign-in and when it is offered superseded by 0034)
 - Date: 2026-12-27
 - Features: passwords
 - Spec: guarded-cedar-k7p3xw

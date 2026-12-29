@@ -1,6 +1,6 @@
 # 0026. Reach Bitwarden through the user's bw command-line tool
 
-- Status: Accepted
+- Status: Superseded by 0033
 - Date: 2026-12-27
 - Features: passwords
 - Spec: guarded-cedar-k7p3xw
