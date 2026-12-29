@@ -10,7 +10,7 @@
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
-| **Created on** | 2026-12-29 18:25 +00:00 |
+| **Created on** | 2026-12-29 18:15 +00:00 |
 | **Last updated** | 2026-12-29 18:23 +00:00 |
 | **Affected features** | navigation, history |
 | **Target release** | 0.1.0 |
