@@ -1,5 +1,4 @@
 export const channels = {
-  menu: 'passwords:menu',
   status: 'passwords:status',
   list: 'passwords:list',
   save: 'passwords:save',
@@ -65,8 +64,6 @@ export interface OpenRequest {
 }
 
 export interface PasswordsApi {
-  /** Shows the native menu with the logins for the current page. */
-  menu(): Promise<void>
   status(): Promise<PasswordsStatus>
   /** The saved logins, sorted by site. */
   list(): Promise<Login[]>

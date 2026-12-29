@@ -162,7 +162,7 @@ test('saves a login once it worked, and fills it without a click after a restart
   app = await launch(userData)
   try {
     await encrypt(app)
-    const { window, page } = await openPage(app)
+    const { page } = await openPage(app)
     await expect(page.locator('#u')).toHaveValue('ann')
     await expect(page.locator('#p')).toHaveValue('right-pw')
     await expect(page.frameLocator('iframe').locator('#f')).toHaveValue('')
@@ -178,10 +178,12 @@ test('saves a login once it worked, and fills it without a click after a restart
     await expect(page.locator('#u')).toHaveValue('ann')
     await expect(page.locator('#p')).toHaveValue('right-pw')
 
-    // The key menu still fills, here a field the user emptied.
+    // File → Fill Login… still fills, here a field the user emptied.
     await page.locator('#p').fill('')
     const menu = await interceptMenus(app)
-    await window.getByRole('button', { name: 'Passwords for this page' }).click()
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('fill-login')!.click(),
+    )
     await expect.poll(menu.labels).toContain('ann')
     await menu.click('ann')
     await expect(page.locator('#p')).toHaveValue('right-pw')

@@ -210,7 +210,6 @@ export function fakeApi(
       toUrl,
     },
     passwords: {
-      menu: vi.fn(async () => {}),
       status: vi.fn(
         async (): Promise<PasswordsStatus> =>
           options.passwordsStatus ?? { available: true, reason: '' },

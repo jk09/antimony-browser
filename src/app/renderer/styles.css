@@ -1534,7 +1534,6 @@ textarea {
   font-size: 12px;
 }
 
-/* The address and the key (passwords) beside it. */
 .address-row {
   display: flex;
   flex: 0 0 26px;
@@ -1545,28 +1544,6 @@ textarea {
   flex: 1;
 }
 
-.key-button {
-  display: grid;
-  flex: 0 0 30px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--panel-bg);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.key-button:hover {
-  color: var(--text);
-}
-
-/* Inside the bar: the page view covers anything past its edge. */
-.key-button:focus-visible {
-  outline-offset: -2px;
-}
-
-/* A page that takes the workspace over squeezes the bar to no width: keep focus out of it too. */
 /* The browser's own pages (history, skills…, the System stack) take the page area's place while
    one is shown; the others stay hidden, with their state. */
 .system-page[hidden] {
@@ -1578,10 +1555,6 @@ textarea {
   min-width: 0;
   padding: 0;
   overflow: hidden;
-}
-
-.workspace:has(> .system-page:not([hidden])) .address-row {
-  display: none;
 }
 
 .address-form,

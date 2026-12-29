@@ -97,64 +97,30 @@ test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () 
   }
 })
 
-test('the address bar over the page shows, copies and changes the address', async () => {
+test('the page fills its area from the top, and the assistant panel shows its address', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
     const location = await openLocation(app, window)
     await location.fill(`${origin}/hello`)
     await location.press('Enter')
-    const display = window.getByRole('button', { name: `Page address: ${origin}/hello` })
-    await expect(display).toBeVisible()
+    await expect(window.getByTestId('page-info')).toContainText(`${origin}/hello`)
 
-    // The page view starts right below the bar, also while the address is edited.
     const bounds = () =>
       app.evaluate(({ BrowserWindow }) => {
         const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
         return view!.getBounds()
       })
-    const bar = (await window.locator('.address-bar').boundingBox())!
-    expect(bar.y).toBe(0)
-    await expect.poll(async () => (await bounds()).y).toBe(bar.height)
+    await expect.poll(async () => (await bounds()).y).toBe(0)
+    await expect(window.getByRole('button', { name: /^Page address/ })).toHaveCount(0)
     const before = await bounds()
 
-    // The copy icon is there without opening the text box, and one click copies.
-    const readClipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
-    await app.evaluate(({ clipboard }) => clipboard.clear())
-    await window.getByRole('button', { name: 'Copy address' }).click()
-    await expect(window.getByRole('button', { name: 'Address copied' })).toBeVisible()
-    expect(await readClipboard()).toBe(`${origin}/hello`)
-    await expect(display).toBeVisible()
-
-    await display.click()
-    const box = window.getByRole('textbox', { name: 'Page address' })
-    await expect(box).toBeFocused()
-    await expect(box).toHaveValue(`${origin}/hello`)
-    await app.evaluate(({ clipboard }) => clipboard.clear())
-    await window.getByRole('button', { name: 'Copy address' }).click()
-    await expect(window.getByRole('button', { name: 'Address copied' })).toBeVisible()
-    expect(await readClipboard()).toBe(`${origin}/hello`)
-    expect(await bounds()).toEqual(before)
-
-    // Leaving by clicking the page isn't tested here: Playwright emulates focus, so nothing blurs.
-    await box.fill('half typed')
-    await box.press('Escape')
-    await expect(display).toBeFocused()
-
-    await display.click()
-    await box.fill(`${origin}/links`)
-    await box.press('Enter')
-    await expect.poll(() => pageUrls(app)).toEqual([`${origin}/links`])
-    await expect(
-      window.getByRole('button', { name: `Page address: ${origin}/links` }),
-    ).toBeVisible()
-
-    // A long address is cut off; it doesn't take room from the panels.
+    // A long address is cut off; it doesn't take room from the page.
     const long = `${origin}/hello?q=${'long'.repeat(200)}`
-    await window.locator('.address-bar').click()
-    await box.fill(long)
-    await box.press('Enter')
-    await expect(window.getByRole('button', { name: `Page address: ${long}` })).toBeVisible()
+    await openLocation(app, window)
+    await location.fill(long)
+    await location.press('Enter')
+    await expect(window.getByTestId('page-info')).toContainText(long)
     await window.evaluate(() => new Promise((done) => setTimeout(done, 200)))
     expect(await bounds()).toEqual(before)
   } finally {
