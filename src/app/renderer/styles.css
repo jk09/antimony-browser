@@ -343,20 +343,17 @@ textarea {
   outline-offset: -2px;
 }
 
-/* The row's × shows on the active row and on hover or focus of the others. */
+/* A row's × shows on its hover or focus; the current page's, over the tree, always. */
 .stack-row-close {
   flex-shrink: 0;
   align-self: flex-start;
   width: 20px;
   height: 20px;
   margin: 1px 2px 0 auto;
-  visibility: hidden;
 }
 
-.stack-row:hover .stack-row-close,
-.stack-row:focus-within .stack-row-close,
-.stack-row.active .stack-row-close {
-  visibility: visible;
+.stack-row:not(:hover, :focus-within) .stack-row-close {
+  visibility: hidden;
 }
 
 /* A stack's name being edited in the overview (✎ or F2). */
@@ -469,16 +466,6 @@ textarea {
   cursor: pointer;
 }
 
-.stack-row .stack-audio {
-  align-self: flex-start;
-  height: 20px;
-  margin: 1px 0 0 auto;
-}
-
-.stack-row .stack-audio + .stack-row-close {
-  margin-left: 0;
-}
-
 .stack-audio.muted {
   color: var(--muted);
 }
@@ -502,6 +489,58 @@ textarea {
   font-weight: 600;
 }
 
+/* The page on screen: over the tree, which scrolls beneath it. */
+.stack-current {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.stack-current-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stack-current .stack-row-close {
+  align-self: center;
+  margin-top: 0;
+}
+
+.stack-keys {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 8px;
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--card-border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stack-keys span {
+  white-space: nowrap;
+}
+
+.stack-keys kbd {
+  color: var(--text);
+  font: inherit;
+}
+
+/* Quieter than the current page over it; the row pointed at or focused is in full colour. */
 .stack-tree {
   margin: 2px 0 0;
   padding: 0;
@@ -515,6 +554,7 @@ textarea {
   min-height: 22px;
   box-sizing: border-box;
   border-radius: 6px;
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -522,17 +562,7 @@ textarea {
   background: var(--hover);
 }
 
-.stack-row.active {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-/* In a focused panel the active page stands out more. */
-.stacks-panel:focus-within .stack-row.active {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-/* Muted text is too faint on that tint. */
-.stacks-panel:focus-within .stack-row.active .stack-row-close {
+.stack-row:is(:hover, :focus, .active) {
   color: var(--text);
 }
 
@@ -647,7 +677,7 @@ textarea {
   bottom: 0;
   width: 1px;
   margin-left: -0.5px;
-  background: color-mix(in srgb, var(--muted) 60%, transparent);
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
 }
 
 .stack-guide.up {
@@ -673,7 +703,7 @@ textarea {
   height: 7px;
   margin-left: -3.5px;
   border-radius: 50%;
-  background: var(--muted);
+  background: color-mix(in srgb, var(--muted) 60%, var(--panel-bg));
 }
 
 .stack-row.active .stack-dot {

@@ -52,8 +52,10 @@ async function renderHeader(stacks: StacksState) {
   return fake
 }
 
+const tree = () => within(screen.getByRole('tree', { name: 'Navigation stack' }))
+const pinned = () => within(screen.getByRole('group', { name: 'Current page' }))
 const items = () =>
-  within(screen.getByRole('tree', { name: 'Navigation stack' }))
+  tree()
     .getAllByRole('treeitem')
     .map((item) => `${item.getAttribute('aria-level')}:${item.textContent!.replace(/×$/, '')}`)
 
@@ -128,9 +130,9 @@ describe('TabList', () => {
 
   it('goes to a clicked page and moves focus with the arrow keys', async () => {
     const { api } = await renderHeader(state([row(1, 0), row(2, 1), row(3, 2)], 3))
-    fireEvent.click(screen.getByText('Page 1'))
+    fireEvent.click(tree().getByText('Page 1'))
     expect(api.stacks.goToNode).toHaveBeenCalledWith(1)
-    fireEvent.click(screen.getByText('Page 3'))
+    fireEvent.click(tree().getByText('Page 3'))
     expect(api.stacks.goToNode).toHaveBeenCalledTimes(1)
     const [first, second] = screen.getAllByRole('treeitem')
     first!.focus()
@@ -138,6 +140,59 @@ describe('TabList', () => {
     expect(document.activeElement).toBe(second)
     fireEvent.keyDown(second!, { key: 'Enter' })
     expect(api.stacks.goToNode).toHaveBeenLastCalledWith(2)
+  })
+
+  it('keeps the current page over the tree, with its buttons there only', async () => {
+    const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1), row(3, 2)], 2))
+    expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3'])
+    expect(tree().queryByRole('button', { name: 'Close Page 2' })).toBeNull()
+    fireEvent.click(pinned().getByRole('button', { name: 'Page 2' }))
+    expect(document.activeElement?.getAttribute('data-row-id')).toBe('2')
+    expect(api.stacks.goToNode).not.toHaveBeenCalled()
+    fireEvent.click(pinned().getByRole('button', { name: 'Close Page 2' }))
+    expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
+    act(() => emit.stacks(state([row(1, 0)], 1)))
+    expect(pinned().getByRole('button', { name: 'Page 1' })).toBeTruthy()
+    // It stays while the search takes the tree's place; a click brings the tree back.
+    const search = screen.getByRole('combobox', { name: 'Search pages in this stack' })
+    fireEvent.change(search, { target: { value: 'zebra' } })
+    expect(screen.queryByRole('tree')).toBeNull()
+    fireEvent.click(pinned().getByRole('button', { name: 'Page 1' }))
+    expect(document.activeElement?.getAttribute('data-row-id')).toBe('1')
+  })
+
+  it('walks the tree back, forward, to the root and the leaf, and says so under it', async () => {
+    // 1 → 2 → 3 (current), 1 → 4 → 5
+    const all = [row(1, 0), row(2, 1, false), row(3, 2), row(4, 1), row(5, 2)]
+    const { api, emit } = await renderHeader(state(all, 3))
+    const press = (key: string, extra = {}) => {
+      fireEvent.keyDown(document.activeElement!, { key, ...extra })
+      return document.activeElement?.getAttribute('data-row-id')
+    }
+    act(() => emit.stackCommand('focus-tree'))
+    expect(press('ArrowLeft')).toBe('2')
+    expect(press('Home')).toBe('1')
+    // Forward returns the way it came, though 4 was opened later.
+    expect(press('ArrowRight')).toBe('2')
+    expect(press('End')).toBe('3')
+    expect(press('ArrowRight')).toBe('3')
+    // On another branch, that one is the way.
+    expect(press('ArrowDown')).toBe('4')
+    expect(press('ArrowLeft')).toBe('1')
+    expect(press('End')).toBe('5')
+    expect(press('ArrowLeft', { altKey: true })).toBe('5')
+    // From another page Ctrl+E goes to the current one, then to the page on screen.
+    act(() => emit.stackCommand('focus-tree'))
+    expect(document.activeElement?.getAttribute('data-row-id')).toBe('3')
+    expect(api.prompt.focusPage).not.toHaveBeenCalled()
+    act(() => emit.stackCommand('focus-tree'))
+    expect(api.prompt.focusPage).toHaveBeenCalledOnce()
+    // Only Enter opens a page.
+    expect(api.stacks.goToNode).not.toHaveBeenCalled()
+    const hintText = document.getElementById(
+      screen.getByRole('tree').getAttribute('aria-describedby')!,
+    )!.textContent
+    expect(hintText?.trim()).toBe('Ctrl+E current ← back → forward Home root End leaf Enter open')
   })
 
   it('names the current stack on a button that opens the overview; not while the assistant runs', async () => {
@@ -332,7 +387,7 @@ describe('TabList', () => {
     expect(api.navigation.reload).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the sound indicator on the active page, which mutes without navigating', async () => {
+  it('shows the sound indicator on the current page, which mutes without navigating', async () => {
     const withAudio = (audio: 'playing' | 'muted' | null): StacksState => ({
       ...state([row(1, 0), row(2, 1), row(3, 1)], 2),
       stacks: [
@@ -357,8 +412,7 @@ describe('TabList', () => {
       ],
     })
     const { api, emit } = await renderHeader(withAudio('playing'))
-    const tree = screen.getByRole('tree', { name: 'Navigation stack' })
-    const buttons = () => within(tree).queryAllByRole('button', { name: /mute/i })
+    const buttons = () => pinned().queryAllByRole('button', { name: /mute/i })
     expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['Mute Page 2'])
     fireEvent.click(buttons()[0]!)
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', true)
@@ -461,7 +515,7 @@ describe('TabList', () => {
 
     it('moves typing in the tree into the search box; Space and Escape still work', async () => {
       const { api } = await renderHeader(state(rowsOf, 3))
-      screen.getByText('Home').closest('li')!.focus()
+      tree().getByText('Home').closest('li')!.focus()
       type(' ')
       expect(api.stacks.goToNode).toHaveBeenCalledWith(1)
       type('Escape')
@@ -478,7 +532,7 @@ describe('TabList', () => {
       )
       many[2] = named(3, 1, 'Zebra')
       await renderHeader(state(many, 1))
-      screen.getByText('Page 1').closest('li')!.focus()
+      tree().getByText('Page 1').closest('li')!.focus()
       type('z')
       expect(results()).toEqual(['Zebrahttps://site.example/3'])
     })
