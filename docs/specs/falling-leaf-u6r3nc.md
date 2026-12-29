@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Animated closing of a page's branch, with Undo |
 | **Spec ID** | falling-leaf-u6r3nc |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 17:30 +00:00 |
-| **Last updated** | 2026-12-29 17:40 +00:00 |
+| **Last updated** | 2026-12-29 17:33 +00:00 |
 | **Affected features** | stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [nimble-anchor-w3p8kd](./nimble-anchor-w3p8kd.md) (closing pages), [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (stack history) |
