@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Save a login after a successful sign-in and fill it automatically next time; Bitwarden support removed |
 | **Spec ID** | plain-keyring-h4w8tz |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 18:40 +01:00 |
-| **Last updated** | 2026-12-29 19:10 +01:00 |
+| **Last updated** | 2026-12-29 18:55 +01:00 |
 | **Affected features** | passwords, agent, prompt |
 | **Target release** | – |
 | **Related links** | Spec guarded-cedar-k7p3xw; ADRs 0025, 0026, 0027, 0033, 0034; PRs #123, #141 |
