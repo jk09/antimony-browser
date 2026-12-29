@@ -11,7 +11,7 @@ import {
   type HistoryHit,
   type HistoryRecall,
 } from '../agent/main'
-import { getPage, getTabs, onPageEvent } from '../navigation/main'
+import { getTabs, onPageEvent } from '../navigation/main'
 import { filledPassword } from '../passwords/main'
 import {
   channels,
@@ -339,7 +339,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
 
   /** Reads metadata and text of the page view, if it still shows `visit`. */
   const readMeta = async (visit: Visit): Promise<PageMeta | null> => {
-    const contents = getPage()?.contents()
+    const contents = getTabs()?.attended().contents
     if (!contents || recorder.visit()?.visitId !== visit.visitId) return null
     try {
       const meta = (await contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
@@ -375,7 +375,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   /** A JPEG of the page view, if it still shows `visit`. */
   const capture = async (visit: Visit, maxWidth: number, quality: number) => {
     const showsVisit = () => recorder.visit()?.visitId === visit.visitId
-    const contents = getPage()?.contents()
+    const contents = getTabs()?.attended().contents
     if (!contents || !showsVisit()) return null
     const image = await contents.capturePage()
     // Another page may have come up meanwhile.
@@ -529,17 +529,30 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     },
   })
 
-  // Visits follow the active tab: background tabs aren't recorded until they're shown.
+  /** The page is on screen: a new visit, unless it is the one being recorded. */
+  const lookedAt = (address: string) => {
+    const url = canonicalUrl(address)
+    if (url === null || recorder.visit()?.url === url) return
+    recorder.navigated(address, 200, 'back_forward')
+  }
+  // Visits follow the tab the user looks at, in the window that has or last had the focus:
+  // background tabs, and pages that change in another window, aren't recorded until they're shown.
   onPageEvent((event) => {
-    if (event.type === 'activated') {
-      const url = canonicalUrl(event.url)
-      if (url !== null && recorder.visit()?.url !== url) {
-        recorder.navigated(event.url, 200, 'back_forward')
-      }
-      return
-    }
-    if (event.tabId !== getTabs()?.active()) return
+    if (event.tabId !== getTabs()?.attended().tabId) return
     switch (event.type) {
+      case 'activated':
+        return lookedAt(event.url)
+      case 'attended': {
+        lookedAt(event.url)
+        refreshActivity()
+        // It may have loaded while another window was looked at.
+        const visit = recorder.visit()
+        if (!visit || event.loading) return
+        if (event.title) recorder.title(event.title)
+        void refreshMeta(visit)
+        scheduleThumbnail(visit, THUMBNAIL_DELAY_MS)
+        return
+      }
       case 'navigated':
         recorder.navigated(event.url, event.status, event.transition)
         return
@@ -563,9 +576,11 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
   // Dwell counts while the window is focused and shown and the user isn't idle or locked away.
   let locked = false
   const refreshActivity = () => {
-    const shown = !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+    if (window.isDestroyed()) return
+    const looked = getTabs()?.attended().window ?? window
+    const shown = !looked.isDestroyed() && looked.isVisible() && !looked.isMinimized()
     const idle = powerMonitor.getSystemIdleTime() >= IDLE_SECONDS
-    recorder.setActive(shown && window.isFocused() && !idle && !locked)
+    recorder.setActive(shown && looked.isFocused() && !idle && !locked)
   }
   for (const event of ['focus', 'blur', 'minimize', 'restore', 'show', 'hide'] as const) {
     window.on(event as 'focus', refreshActivity)

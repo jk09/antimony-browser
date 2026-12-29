@@ -1,11 +1,18 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, Menu, session, type MenuItemConstructorOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  session,
+  type BrowserWindowConstructorOptions,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { windowTitle } from '../../shared/build-info'
 import { chromeUiZoomed } from '../../features/navigation/main'
 import { applyAppIcon } from './app-icon'
-import { features } from './features'
-import { createChromeUiIpc } from './ipc'
+import { features, type ExtraWindow } from './features'
+import { createIpcHub } from './ipc'
 import { appMenuTemplate } from './menu'
 import { denyAllPermissions, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
 import { nextZoomFactor, type ZoomDirection } from './zoom'
@@ -18,10 +25,10 @@ function chromeUiUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
-async function createWindow(): Promise<void> {
+/** A window with the chrome UI, locked to `url`. */
+function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    ...box,
     minWidth: 480,
     minHeight: 320,
     title: windowTitle,
@@ -41,20 +48,57 @@ async function createWindow(): Promise<void> {
   })
   applyAppIcon(window)
   window.once('ready-to-show', () => window.show())
-
-  const url = chromeUiUrl()
   hardenChromeUi(window.webContents, url)
+  return window
+}
+
+async function createWindow(): Promise<void> {
+  const url = chromeUiUrl()
+  const window = chromeUiWindow(url, { width: 1280, height: 800 })
 
   const browsingSession = session.fromPartition(BROWSING_PARTITION)
   denyAllPermissions(browsingSession)
 
   // Register features before the chrome UI loads, so their IPC handlers exist when it calls them.
-  const ipc = createChromeUiIpc(window.webContents)
+  const hub = createIpcHub()
+  const ipc = hub.forWindow(window.webContents)
+  const extraWindows = new Set<BrowserWindow>()
+  const openWindow = (): ExtraWindow => {
+    const { x, y } = window.getBounds()
+    const extra = chromeUiWindow(url, { width: 1000, height: 760, x: x + 40, y: y + 40 })
+    const { webContents } = extra
+    extraWindows.add(extra)
+    extra.once('closed', () => {
+      extraWindows.delete(extra)
+      hub.remove(webContents)
+    })
+    return {
+      window: extra,
+      ipc: hub.forWindow(webContents),
+      load: () => {
+        webContents.once('did-finish-load', () => {
+          if (!window.isDestroyed()) webContents.setZoomFactor(window.webContents.getZoomFactor())
+          chromeUiZoomed()
+        })
+        extra.loadURL(`${url}?view=stack`).catch((error: unknown) => {
+          console.error('Could not load the window', error)
+        })
+      },
+    }
+  }
+  // Every feature lives in the browser window: the others don't outlast it.
+  window.once('closed', () => {
+    for (const extra of extraWindows) extra.close()
+  })
   const fileMenu: MenuItemConstructorOptions[] = []
-  for (const register of features) await register({ window, browsingSession, ipc, fileMenu })
+  const { everyWindow } = hub
+  for (const register of features) {
+    await register({ window, browsingSession, ipc, everyWindow, openWindow, fileMenu })
+  }
   // Ctrl/Cmd + / - / 0 zoom the chrome UI; navigation scales the page area's insets to match.
   const zoom = (direction: ZoomDirection) => {
-    const chromeUi = window.webContents
+    const focused = BrowserWindow.getFocusedWindow()
+    const chromeUi = (focused && extraWindows.has(focused) ? focused : window).webContents
     chromeUi.setZoomFactor(nextZoomFactor(chromeUi.getZoomFactor(), direction))
     chromeUiZoomed()
   }
@@ -65,7 +109,7 @@ async function createWindow(): Promise<void> {
 
 hardenApp()
 
-// Single window for now; supporting several windows needs a spec (features register IPC once).
+// One browser window; a stack can get a window of its own (stacks, ADR 0033).
 app.on('window-all-closed', () => app.quit())
 
 app

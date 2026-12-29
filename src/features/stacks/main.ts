@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { MainContext } from '../../app/main/features'
+import type { BrowserWindow, WebContents } from 'electron'
+import type { ExtraWindow, MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import { complete, onRunStart, provideStacks, type StackInfo } from '../agent/main'
@@ -20,6 +21,7 @@ import {
   onPageEvent,
   setHistoryResolver,
   type PageEvent,
+  type WindowArea,
 } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
 import {
@@ -140,7 +142,13 @@ export function focusSystemPage(): boolean {
   return systemPageFocus?.() ?? false
 }
 
-export function register({ window, browsingSession, ipc, fileMenu }: MainContext): void {
+export function register({
+  window,
+  browsingSession,
+  ipc,
+  fileMenu,
+  openWindow,
+}: MainContext): void {
   const tabs = getTabs()
   if (!tabs) throw new Error('stacks needs navigation to be registered first')
 
@@ -192,6 +200,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     for (const s of others) stacks.set(s.id, s)
   }
   const byRecentUse = () => [...stacks.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+  // Stacks in windows of their own (ADR 0033), by stack id. They are never the current one, which
+  // is what the browser window shows.
+  const windows = new Map<string, ExtraWindow & { area: WindowArea }>()
+  const inOwnWindow = (stack: Stack) => windows.has(stack.id)
+  /** Where the browser window goes when its stack leaves it. */
+  const nextStack = () => byRecentUse().find((s) => s.id !== currentId && !inOwnWindow(s))
   const current = () => (currentId === null ? null : (stacks.get(currentId) ?? null))
 
   // The browser's own pages (history, skills…) have a stack of their own, kept apart from the
@@ -243,12 +257,46 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
   /** For the overview: what is shown comes first, also after a web page behind it was used by itself. */
   const recentIds = () => {
-    const ids = byRecentUse().map((s) => s.id)
+    // The current one leads, also while a stack in another window is used.
+    const ids = byRecentUse()
+      .sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId))
+      .map((s) => s.id)
     if (system.size === 0) return ids
     const newer = [...stacks.values()].filter((s) => s.lastUsedAt >= system.lastUsedAt).length
     ids.splice(system.shown ? 0 : Math.max(newer, currentId === null ? 0 : 1), 0, SYSTEM_STACK)
     return ids
   }
+
+  const summaryOf = (stack: LookedStack): StackSummary => ({
+    id: stack.id,
+    name: stack.name ?? '',
+    rootTitle: rootTitle(stack),
+    pages: nodeCount(stack),
+    audio: audioOf(stack),
+    color: stack.color,
+    icon: stack.icon,
+    ...(inOwnWindow(stack) && { ownWindow: true as const }),
+  })
+  const currentOf = (stack: Stack) => ({
+    id: stack.id,
+    name: stack.name ?? '',
+    rows: rows(stack),
+    activeId: stack.activeId,
+  })
+  /** The last close, for the window it is offered in: a stack's own, else the browser window. */
+  const closedIn = (stack: Stack | null) => {
+    const closed = undoable()
+    const own = closed?.branch && inOwnWindow(closed.stack) ? closed.stack : null
+    if (!closed || own !== stack) return null
+    return { closed: { id: closed.id, title: closed.title, children: closed.children } }
+  }
+  /** What a stack's own window shows. */
+  const windowState = (stack: LookedStack): StacksState => ({
+    current: currentOf(stack),
+    stacks: [summaryOf(stack)],
+    recent: [stack.id],
+    ...closedIn(stack),
+  })
 
   const state = (): StacksState => {
     const stack = current()
@@ -267,31 +315,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
               system: true,
             },
           ]
-    const closed = undoable()
-    const others = inOrder().map((s): StackSummary => ({
-      id: s.id,
-      name: s.name ?? '',
-      rootTitle: rootTitle(s),
-      pages: nodeCount(s),
-      audio: audioOf(s),
-      color: s.color,
-      icon: s.icon,
-    }))
     return {
-      current: system.shown
-        ? systemPages()
-        : stack && {
-            id: stack.id,
-            name: stack.name ?? '',
-            rows: rows(stack),
-            activeId: stack.activeId,
-          },
+      current: system.shown ? systemPages() : stack && currentOf(stack),
       // On top, so it isn't lost below the user's stacks.
-      stacks: [...own, ...others],
+      stacks: [...own, ...inOrder().map(summaryOf)],
       recent: recentIds(),
-      ...(closed && {
-        closed: { id: closed.id, title: closed.title, children: closed.children },
-      }),
+      ...closedIn(null),
     }
   }
 
@@ -304,6 +333,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (JSON.stringify(own) !== systemSent) ipc.send(channels.systemChanged, own)
     systemSent = JSON.stringify(own)
     ipc.send(channels.stateChanged, state())
+    for (const [id, own] of windows) {
+      const stack = stacks.get(id)
+      if (stack) own.ipc.send(channels.stateChanged, windowState(stack))
+    }
   }
   const publish = () => {
     timer ??= setTimeout(publishNow, PUBLISH_DELAY_MS)
@@ -361,7 +394,24 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   // What the assistant or a skill does to the page must be seen (and captured at its real size).
   onRunStart(leaveSystem)
 
+  /** Takes a stack out of its own window, which is closing; its tab stays as it is. */
+  const leaveWindow = (stack: Stack) => {
+    const own = windows.get(stack.id)
+    if (!own) return null
+    windows.delete(stack.id)
+    own.area.release()
+    publish()
+    return own.window
+  }
+  const closeWindow = (stack: Stack) => leaveWindow(stack)?.close()
+  const raise = (target: BrowserWindow) => {
+    if (target.isMinimized()) target.restore()
+    target.show()
+    target.focus()
+  }
+
   const closeStack = (stack: Stack) => {
+    closeWindow(stack)
     const tabId = tabOfStack.get(stack.id)
     record(() => archive.closeStack(stack, Date.now()))
     stacks.delete(stack.id)
@@ -379,7 +429,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     // New stacks go on top of the order.
     place(stack, 0)
     // Keep at most MAX_STACKS: the least recently used other stacks go.
-    const others = byRecentUse().filter((s) => s !== stack && s.id !== currentId)
+    const others = byRecentUse().filter((s) => s !== stack && s.id !== currentId && !inOwnWindow(s))
     while (stacks.size > MAX_STACKS && others.length > 0) closeStack(others.pop()!)
     return stack
   }
@@ -445,6 +495,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   const switchTo = (stack: Stack) => {
+    const own = windows.get(stack.id)
+    if (own) {
+      raise(own.window)
+      tabs.focus(tabOfStack.get(stack.id)!)
+      return
+    }
     leaveSystem()
     makeCurrent(stack)
     const tabId = tabOfStack.get(stack.id)
@@ -487,7 +543,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       case 'opened': {
         const stack = addStack()
         bind(stack, event.tabId)
-        if (event.active) makeCurrent(stack)
+        if (event.active) {
+          makeCurrent(stack)
+          // A link in a stack's own window: its new stack shows in the browser window.
+          if (windows.has(stackOfTab.get(event.openerId) ?? '')) raise(window)
+        }
         changed()
         return
       }
@@ -517,7 +577,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
           Date.now(),
         )
         targets.delete(stack.id)
-        if (stack.id === currentId) stack.lastUsedAt = Date.now()
+        if (stack.id === currentId || inOwnWindow(stack)) stack.lastUsedAt = Date.now()
         prune(stack)
         deriveName(stack, takenNames(stack), false)
         changed()
@@ -564,7 +624,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     record(() => archive.clear())
     if (!all) return publish()
     for (const stack of [...stacks.values()]) {
-      if (stack.id === currentId) trimToActive(stack)
+      if (stack.id === currentId || inOwnWindow(stack)) trimToActive(stack)
       else closeStack(stack)
     }
     changed()
@@ -624,13 +684,15 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     }
     return page
   }
-  ipc.handle(channels.goToNode, (value) => {
-    if (system.shown) return showSystemPage(parseSystemNode(channels.goToNode, value))
-    const stack = current()
+  const goToNodeOf = (stack: Stack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.goToNode} expects a node of the current stack`)
     }
     goToNode(stack, value)
+  }
+  ipc.handle(channels.goToNode, (value) => {
+    if (system.shown) return showSystemPage(parseSystemNode(channels.goToNode, value))
+    goToNodeOf(current(), value)
   })
   ipc.handle(channels.switch, (value) => {
     if (value === SYSTEM_STACK && system.size > 0) return showSystemPage(system.active)
@@ -793,6 +855,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     },
     switch: (name) => {
       const stack = byName(name)
+      // The assistant acts on the browser window's page, so the stack comes back there.
+      if (stack) closeWindow(stack)
       if (stack) switchTo(stack)
       return stack !== undefined
     },
@@ -816,18 +880,64 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       return true
     },
   })
-  const closeAndSwitch = (stack: Stack) => {
-    const wasCurrent = stack.id === currentId
+  /** Shows the next stack in the browser window after `leave` took the current one out of it. */
+  const moveOn = (leave: () => void) => {
     // Closing a stack from the list leaves the browser's own page that is shown in place.
     const staysShown = system.shown
-    closeStack(stack)
-    const next = byRecentUse()[0]
-    if (wasCurrent && next) switchTo(next)
-    // The last stack closed: a new one at the home page.
-    else if (wasCurrent && home !== null) openNewStack()
+    const next = nextStack()
+    leave()
+    if (next) switchTo(next)
+    // The last stack left: a new one at the home page.
+    else if (home !== null) openNewStack()
+    else tabs.activate(null)
     if (staysShown && !system.shown) showSystemPage(system.active)
+  }
+  const closeAndSwitch = (stack: Stack) => {
+    if (stack.id === currentId) moveOn(() => closeStack(stack))
+    else closeStack(stack)
     changed()
   }
+
+  /** Moves a stack to a window of its own: its pages, the address and the page, without the rest. */
+  const showInWindow = (stack: LookedStack) => {
+    if (inOwnWindow(stack)) return switchTo(stack)
+    if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
+    const own = openWindow()
+    const area = tabs.addWindow(own.window, own.ipc)
+    const leave = () => {
+      windows.set(stack.id, { ...own, area })
+      if (stack.id === currentId) currentId = null
+    }
+    if (stack.id === currentId) moveOn(leave)
+    else leave()
+    if (!tabOfStack.has(stack.id)) goToNode(stack, stack.activeId)
+    const tabId = tabOfStack.get(stack.id)!
+    area.show(tabId)
+    stack.lastUsedAt = Date.now()
+
+    own.ipc.handle(channels.state, () => windowState(stack))
+    own.ipc.handle(channels.goToNode, (value) => goToNodeOf(stack, value))
+    own.ipc.handle(channels.closeNode, (value) => closeNodeOf(stack, value))
+    own.ipc.handle(channels.undoClose, undoClose)
+    own.ipc.handle(channels.home, () => home)
+    own.ipc.handle(channels.setMuted, (value) => setMuted(value, stack))
+    own.ipc.handle(channels.toMainWindow, () => {
+      closeWindow(stack)
+      switchTo(stack)
+      raise(window)
+    })
+    own.ipc.handle(promptChannels.focusPage, () => tabs.focus(tabId))
+    catchKeys(own.window.webContents)
+    // Closed by the user: the stack goes back to the others, its page as it is. Before the window
+    // is gone, or it would take the page view with it.
+    own.window.on('close', () => {
+      leaveWindow(stack)
+    })
+    own.window.once('show', () => tabs.focus(tabId))
+    own.load()
+    changed()
+  }
+  ipc.handle(channels.openWindow, (value) => showInWindow(parseStackId(channels.openWindow, value)))
   ipc.handle(channels.close, (value) => {
     if (value === SYSTEM_STACK && system.size > 0) {
       for (const page of system.state().open) closeSystemPage(page)
@@ -835,9 +945,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     // The next stack's page took the keyboard; while the overview covers it, it goes back there.
     if (overview) window.webContents.focus()
   })
-  ipc.handle(channels.closeNode, (value) => {
-    if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
-    const stack = current()
+  const closeNodeOf = (stack: LookedStack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.closeNode} expects a node of the current stack`)
     }
@@ -859,15 +967,19 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
             opened: null,
           }
     if (whole) {
-      const last = stacks.size === 1
+      const last = stack.id === currentId && !nextStack()
       closeAndSwitch(stack)
       if (undo && last) undo.opened = currentId
       return
     }
     if (removeBranch(stack, value)) goToNode(stack, stack.activeId!)
     changed()
+  }
+  ipc.handle(channels.closeNode, (value) => {
+    if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
+    closeNodeOf(current(), value)
   })
-  ipc.handle(channels.undoClose, (value) => {
+  const undoClose = (value: unknown) => {
     const closed = undoable()
     if (!closed || value !== closed.id) {
       throw new TypeError(`${channels.undoClose} expects the id of the last close`)
@@ -894,8 +1006,10 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       closeStack(opened)
       changed()
     }
-  })
-  ipc.handle(channels.setMuted, (value) => {
+  }
+  ipc.handle(channels.undoClose, undoClose)
+  /** `only`: the stack a window may mute, when it isn't the browser window. */
+  const setMuted = (value: unknown, only?: Stack) => {
     const { stackId, muted } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       muted?: unknown
@@ -903,9 +1017,12 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (typeof muted !== 'boolean') {
       throw new TypeError(`${channels.setMuted} expects { stackId, muted: boolean }`)
     }
-    const tabId = tabOfStack.get(parseStackId(channels.setMuted, stackId).id)
+    const stack = parseStackId(channels.setMuted, stackId)
+    if (only && stack !== only) throw new TypeError(`${channels.setMuted} expects this stack`)
+    const tabId = tabOfStack.get(stack.id)
     if (tabId !== undefined) tabs.setMuted(tabId, muted)
-  })
+  }
+  ipc.handle(channels.setMuted, (value) => setMuted(value))
   ipc.handle(channels.home, () => home)
   ipc.handle(channels.setHome, (value) => {
     const url = value === null ? null : parseHome(value)
@@ -936,11 +1053,27 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   })
   ipc.handle(channels.requestOverview, () => command('overview'))
 
+  /** The own window of a stack that has the focus: the menu's items act there. */
+  const focusedWindow = () => [...windows.values()].find((own) => own.window.isFocused())
+  /** The own window of a stack whose chrome UI or page this is. */
+  const windowOf = (contents: WebContents) => {
+    const tabId = tabs.idOf(contents)
+    const own = tabId === null ? undefined : windows.get(stackOfTab.get(tabId) ?? '')
+    return own ?? [...windows.values()].find((other) => other.window.webContents === contents)
+  }
   // Ctrl/Cmd+R, +N, +T, +W and +E go to the UI, which runs them like its buttons (and knows whether the
   // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
-  const command = (name: StackCommand) => {
+  // In a stack's own window they act on that stack; a new stack and the overview are the browser
+  // window's.
+  const command = (name: StackCommand, own = focusedWindow()) => {
+    if (own && name !== 'new' && !name.startsWith('overview')) {
+      if (name !== 'toggle-panel') own.window.webContents.focus()
+      own.ipc.send(channels.command, name)
+      return
+    }
+    if (own) raise(window)
     if (!name.startsWith('overview')) {
       // A page that can't be seen is neither closed nor reloaded.
       if (overview && (name === 'close-page' || name === 'reload')) return
@@ -988,6 +1121,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       accelerator: 'CmdOrCtrl+B',
       click: () => command('toggle-panel'),
     },
+    {
+      id: 'stacks-window',
+      label: 'Open Stack in New Window',
+      click: () => command('open-window'),
+    },
     // The keys are only shown here; before-input-event handles them.
     {
       id: 'stacks-overview',
@@ -998,21 +1136,21 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     },
   )
 
-  const catchKeys = (contents: Electron.WebContents) =>
+  const catchKeys = (contents: WebContents) =>
     contents.on('before-input-event', (event, input) => {
       // Ctrl+[Shift+]Tab opens the overview, which stays open when the keys go up, and steps
       // through it. A held key steps once: its repeats would race through the stacks.
       const step = overviewKeyFor(input)
       if (step) {
         event.preventDefault()
-        if (!input.isAutoRepeat) command(`overview-${step}`)
+        if (!input.isAutoRepeat) command(`overview-${step}`, windowOf(contents))
         return
       }
       if (isHeldToggle(input, process.platform)) return event.preventDefault()
       const name = stackCommandFor(input, process.platform)
       if (name === null) return
       event.preventDefault()
-      command(name)
+      command(name, windowOf(contents))
     })
   catchKeys(window.webContents)
   app.on('web-contents-created', (_event, contents) => {
@@ -1063,14 +1201,16 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   ])
   /** Goes to a page of an open stack, switching to the stack if needed; focuses the page. */
   const openPage = (stack: Stack, nodeId: number) => {
-    leaveSystem()
-    if (stack.id !== currentId) {
+    const own = windows.get(stack.id)
+    if (!own) leaveSystem()
+    if (!own && stack.id !== currentId) {
       makeCurrent(stack)
       const tabId = tabOfStack.get(stack.id)
       if (tabId !== undefined) tabs.activate(tabId)
     }
     // The shown page already is the one asked for: nothing to load (a load would reload it).
     if (!(tabOfStack.has(stack.id) && stack.activeId === nodeId)) goToNode(stack, nodeId)
+    if (own) raise(own.window)
     tabs.focus(tabOfStack.get(stack.id)!)
     changed()
   }

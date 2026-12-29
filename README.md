@@ -35,6 +35,8 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 `/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, as a square with a few thumbnails, its name, number of tabs and a short summary. A click shows pictures of all its pages; **Restore stack** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
 
+To see two stacks at once, open one in a window of its own: the button beside the stack's name, or Shift+Enter on its card in the overview. Its pages move there as they are; closing the window puts the stack back. The assistant works in the main window.
+
 The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a stack of their own, **system**, the first in the overview. Switch to and from it like any other stack: the pages stay open until you close them.
 
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.

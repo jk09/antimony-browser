@@ -9,9 +9,9 @@ export const DEFAULT_WIDTH = 280
 /**
  * The stacks panel, docked on the left edge of the window: the current
  * stack's pages. Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the pages. It stays
- * mounted while hidden, so the stack shortcuts keep working.
+ * mounted while hidden, so the stack shortcuts keep working. `ownWindow`: in the window of one stack.
  */
-export function StacksPanel() {
+export function StacksPanel({ ownWindow = false }: { ownWindow?: boolean }) {
   const api = window.antimony
   const [shown, setShown] = useState(true)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
@@ -49,7 +49,7 @@ export function StacksPanel() {
       style={{ flexBasis: width }}
     >
       {/* Rendered at once, so the tree can take focus right after. */}
-      <TabList onReveal={() => flushSync(() => show(true))} />
+      <TabList ownWindow={ownWindow} onReveal={() => flushSync(() => show(true))} />
       <ResizeEdge
         label="Resize stacks panel"
         width={width}

@@ -14,14 +14,27 @@ import { register as stacks } from '../../features/stacks/main'
 import { register as welcome } from '../../features/welcome/main'
 import type { ChromeUiIpc } from './ipc'
 
+/** A window besides the browser window; it closes with it. */
+export interface ExtraWindow {
+  window: BrowserWindow
+  /** Answers only what is registered here (and `everyWindow`). */
+  ipc: ChromeUiIpc
+  /** Loads the chrome UI; to be called once the handlers are registered. */
+  load(): void
+}
+
 /** What a feature's main-process side gets at startup. */
 export interface MainContext {
   /** The browser window. Its own webContents is the chrome UI (src/app/renderer). */
   window: BrowserWindow
   /** Session for web content, separate from the chrome UI's default session. */
   browsingSession: Session
-  /** Sender-checked IPC with the chrome UI. Use this, not ipcMain directly. */
+  /** Sender-checked IPC with this window's chrome UI. Use this, not ipcMain directly. */
   ipc: ChromeUiIpc
+  /** The same for the chrome UI of every window: only for what a stack's own window needs too. */
+  everyWindow: ChromeUiIpc
+  /** Opens another window with the reduced chrome UI (src/app/renderer/StackWindow.tsx). */
+  openWindow: () => ExtraWindow
   /**
    * Items for the application menu's File menu. The app builds the menu once every feature is
    * registered (src/app/main/menu.ts); features never call Menu.setApplicationMenu themselves.

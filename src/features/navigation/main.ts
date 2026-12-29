@@ -1,12 +1,13 @@
-import { WebContentsView, type WebContents } from 'electron'
+import { WebContentsView, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
+import type { ChromeUiIpc } from '../../app/main/ipc'
 import { secureWebPreferences } from '../../app/main/security'
 import { channels, type NavigationState, type PageInsets } from './ipc'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
 
-/** Controls for the active tab's page, for other features' main code (the agent, history). */
+/** Controls for the browser window's active tab's page, for other features' main code (the agent, history). */
 export interface PageControls {
   /** Loads typed text or a URL if `toUrl` accepts it; returns the URL, or null (nothing loaded). */
   load(input: string): string | null
@@ -28,10 +29,37 @@ export interface PageControls {
   contents(): WebContents | null
 }
 
-/** The tabs, for other features' main code (stacks). Ids are positive integers. */
+/** The page area of a window besides the browser window; it shows one tab at a time. */
+export interface WindowArea {
+  /** Shows the tab here, taking it from the window it was in. Unknown ids are ignored. */
+  show(id: number): void
+  /** Takes the tab out of the window, before that closes; the tab stays open. */
+  release(): void
+}
+
+/** What the user looks at: the page of the window that has, or last had, the focus. */
+export interface Attended {
+  tabId: number | null
+  contents: WebContents | null
+  window: BrowserWindow
+}
+
+/**
+ * The tabs, for other features' main code (stacks). Ids are positive integers. "Active" is the tab
+ * shown in the browser window.
+ */
 export interface TabControls {
   /** The active tab's id, or null with no tab. */
   active(): number | null
+  /** The page being looked at, in whichever window. */
+  attended(): Attended
+  /**
+   * Gives another window a page area: its chrome UI gets the navigation bridge, acting on the tab
+   * shown there.
+   */
+  addWindow(window: BrowserWindow, ipc: ChromeUiIpc): WindowArea
+  /** The tab whose page this is, or null. */
+  idOf(contents: WebContents): number | null
   ids(): number[]
   /** Creates a tab, loading `url` (checked with `toUrl`) if given; returns its id. */
   create(options: { url?: string; activate: boolean; transition?: Transition }): number
@@ -117,6 +145,8 @@ export type PageEvent = { tabId: number } & (
   | { type: 'requested' }
   /** The tab became the active one ('' before its first page). */
   | { type: 'activated'; url: string }
+  /** The user turned to a tab in another window than before; `loading`: a `loaded` follows. */
+  | { type: 'attended'; url: string; title: string; loading: boolean }
   /** The tab started or stopped playing sound, or was muted or unmuted. */
   | ({ type: 'audio' } & TabAudio)
 )
@@ -182,6 +212,22 @@ function parseInsets(value: unknown): PageInsets {
   return insets
 }
 
+/** A window's page area: shows its active tab where its chrome UI says. */
+interface Area {
+  window: BrowserWindow
+  ipc: ChromeUiIpc
+  active: Tab | null
+  /** The tab whose view is in the window. */
+  attached: Tab | null
+  /** Who has the page view hidden (`setHidden`): in the window but not drawn. */
+  hiddenBy: Set<string>
+  /**
+   * Reported by the chrome UI when it mounts, before a page can be loaded. In its CSS pixels:
+   * times its zoom factor, they're window pixels.
+   */
+  insets: PageInsets
+}
+
 interface Tab {
   id: number
   view: WebContentsView
@@ -211,18 +257,23 @@ const empty: NavigationState = {
 export function register({ window, browsingSession, ipc }: MainContext): void {
   const tabs = new Map<number, Tab>()
   let nextId = 1
-  let active: Tab | null = null
-  /** The tab whose view is in the window. */
-  let attached: Tab | null = null
-  /** Who has the page view hidden (`setHidden`): in the window but not drawn. */
-  const hiddenBy = new Set<string>()
+  const newArea = (areaWindow: BrowserWindow, areaIpc: ChromeUiIpc): Area => ({
+    window: areaWindow,
+    ipc: areaIpc,
+    active: null,
+    attached: null,
+    hiddenBy: new Set(),
+    insets: { top: 0, right: 0, bottom: 0, left: 0 },
+  })
+  /** The browser window's area; the others belong to windows of single stacks. */
+  const main = newArea(window, ipc)
+  const areas = new Set([main])
+  /** The area of the window that has, or last had, the focus. */
+  let attended = main
 
-  // The chrome UI reports the page area's insets when it mounts, before a page can be loaded.
-  // They're in its CSS pixels: times its zoom factor, they're window pixels.
-  let insets: PageInsets = { top: 0, right: 0, bottom: 0, left: 0 }
-  const bounds = () => {
-    const [width = 0, height = 0] = window.getContentSize()
-    const zoom = window.webContents.getZoomFactor()
+  const bounds = ({ window: areaWindow, insets }: Area) => {
+    const [width = 0, height = 0] = areaWindow.getContentSize()
+    const zoom = areaWindow.webContents.getZoomFactor()
     const [top, right, bottom, left] = [insets.top, insets.right, insets.bottom, insets.left].map(
       (inset) => Math.round(inset * zoom),
     ) as [number, number, number, number]
@@ -234,34 +285,36 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     }
   }
   /** Sizes the shown view and the prepared ones, so they don't reflow when shown. */
-  const layout = () => {
-    const prepared = [...tabs.values()].filter((tab) => tab.held && tab !== attached)
-    if (!attached && prepared.length === 0) return
-    const box = bounds()
-    attached?.view.setBounds(box)
+  const layout = (area: Area) => {
+    const prepared =
+      area === main ? [...tabs.values()].filter((tab) => tab.held && tab !== area.attached) : []
+    if (!area.attached && prepared.length === 0) return
+    const box = bounds(area)
+    area.attached?.view.setBounds(box)
     for (const tab of prepared) tab.view.setBounds(box)
   }
-  window.on('resize', layout)
-  layoutPages = layout
+  layoutPages = () => areas.forEach(layout)
 
   /** Puts the active tab's view in the window if it has a page; the placeholder shows otherwise. */
-  const attach = () => {
-    const wanted = active?.hasPage ? active : null
-    if (attached === wanted) return
-    if (attached) window.contentView.removeChildView(attached.view)
-    attached = wanted
-    if (attached) {
-      window.contentView.addChildView(attached.view)
-      attached.view.setVisible(hiddenBy.size === 0)
-      layout()
+  const attach = (area: Area) => {
+    const wanted = area.active?.hasPage ? area.active : null
+    if (area.attached === wanted) return
+    if (area.attached) area.window.contentView.removeChildView(area.attached.view)
+    area.attached = wanted
+    if (wanted) {
+      area.window.contentView.addChildView(wanted.view)
+      wanted.view.setVisible(area.hiddenBy.size === 0)
+      layout(area)
     }
   }
+  /** The area that shows the tab. */
+  const areaOf = (tab: Tab) => [...areas].find((area) => area.active === tab)
 
   const live = (tab: Tab | null): tab is Tab =>
     tab !== null && tab.hasPage && !tab.contents.isDestroyed()
 
-  const state = (): NavigationState => {
-    const tab = active
+  const state = (area: Area): NavigationState => {
+    const tab = area.active
     if (!live(tab)) return empty
     const history = tab.contents.navigationHistory
     return {
@@ -272,11 +325,12 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       canGoForward: resolver ? resolver.canGoForward(tab.id) : history.canGoForward(),
     }
   }
-  const publish = () => ipc.send(channels.stateChanged, state())
+  const publish = (area: Area) => area.ipc.send(channels.stateChanged, state(area))
 
   const load = (tab: Tab, url: string, options?: Electron.LoadURLOptions) => {
     tab.hasPage = true
-    if (tab === active) attach()
+    const area = areaOf(tab)
+    if (area) attach(area)
     tab.contents.loadURL(url, options).catch((error: unknown) => {
       console.warn(`Failed to load ${url}`, error)
     })
@@ -285,25 +339,49 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const open = (tab: Tab, input: string, transition: Transition) => {
     const url = toUrl(input)
     if (url === null) return null
-    if (tab === active) emit({ tabId: tab.id, type: 'requested' })
+    if (tab === main.active) emit({ tabId: tab.id, type: 'requested' })
     tab.pending = transition
     load(tab, url)
     return url
   }
 
-  const activate = (tab: Tab | null) => {
-    if (active === tab) return
-    active = tab
-    attach()
-    if (tab) emit({ tabId: tab.id, type: 'activated', url: live(tab) ? tab.contents.getURL() : '' })
+  /** Tells what the user looks at, after they turned to another window (or it got another tab). */
+  const emitAttended = () => {
+    const tab = attended.active
+    if (!live(tab)) return
+    const { contents } = tab
+    emit({
+      tabId: tab.id,
+      type: 'attended',
+      url: contents.getURL(),
+      title: contents.getTitle(),
+      loading: contents.isLoading(),
+    })
+  }
+
+  const show = (area: Area, tab: Tab | null) => {
+    if (area.active === tab) return
+    // A view is in one window at a time.
+    const from = tab && areaOf(tab)
+    if (from) {
+      from.active = null
+      attach(from)
+      publish(from)
+    }
+    area.active = tab
+    attach(area)
+    if (tab && area === main) {
+      emit({ tabId: tab.id, type: 'activated', url: live(tab) ? tab.contents.getURL() : '' })
+    } else if (area === attended) emitAttended()
     // A prepared tab is shown: what happened in it in the background is reported now.
     if (tab?.held) {
       const held = tab.held
       tab.held = null
       for (const event of held) emit({ ...event, tabId: tab.id } as PageEvent)
     }
-    publish()
+    publish(area)
   }
+  const activate = (tab: Tab | null) => show(main, tab)
 
   const createTab = (): Tab => {
     const view = new WebContentsView({
@@ -334,7 +412,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       tab.preparedState = 'failed'
     })
     const publishIfActive = () => {
-      if (tab === active) publish()
+      const area = areaOf(tab)
+      if (area) publish(area)
     }
 
     const guard = (event: Electron.Event<{ url: string }>) => {
@@ -353,8 +432,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       if (isWebUrl(url)) {
         const opened = createTab()
         opened.pending = 'link'
-        const show = disposition !== 'background-tab'
-        emit({ tabId: opened.id, type: 'opened', openerId: tab.id, active: show })
+        const shown = disposition !== 'background-tab'
+        emit({ tabId: opened.id, type: 'opened', openerId: tab.id, active: shown })
         load(opened, url, {
           httpReferrer: referrer,
           ...(postBody && {
@@ -362,7 +441,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
             extraHeaders: `Content-Type: ${postBody.contentType}`,
           }),
         })
-        if (show) activate(opened)
+        if (shown) activate(opened)
       }
       return { action: 'deny' }
     })
@@ -423,10 +502,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
 
   const closeTab = (tab: Tab) => {
-    if (active === tab) {
-      active = null
-      attach()
-      publish()
+    const area = areaOf(tab)
+    if (area) {
+      area.active = null
+      attach(area)
+      publish(area)
     }
     tabs.delete(tab.id)
     if (!tab.contents.isDestroyed()) {
@@ -434,42 +514,77 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     }
   }
 
-  const ensureActive = (): Tab => {
-    if (active) return active
+  const ensureActive = (area: Area): Tab => {
+    if (area.active) return area.active
     const tab = createTab()
-    activate(tab)
+    show(area, tab)
     return tab
   }
 
-  const onActive = (action: (tab: Tab) => void) => () => {
-    if (!live(active)) return
-    emit({ tabId: active.id, type: 'requested' })
-    action(active)
+  /** What the address bar, the keys and the mouse do to the page an area shows. */
+  const controlsOf = (area: Area) => {
+    const onActive = (action: (tab: Tab) => void) => () => {
+      const tab = area.active
+      if (!live(tab)) return
+      if (area === main) emit({ tabId: tab.id, type: 'requested' })
+      action(tab)
+    }
+    return {
+      back: onActive((tab) => {
+        if (resolver?.back(tab.id)) return
+        tab.pending = 'back_forward'
+        tab.contents.navigationHistory.goBack()
+      }),
+      forward: onActive((tab) => {
+        if (resolver?.forward(tab.id)) return
+        tab.pending = 'back_forward'
+        tab.contents.navigationHistory.goForward()
+      }),
+      reload: onActive((tab) => {
+        tab.pending = 'reload'
+        tab.contents.reload()
+      }),
+      stop: onActive((tab) => tab.contents.stop()),
+      state: () => state(area),
+    }
+  }
+  /** Connects an area with its window and its chrome UI. */
+  const serve = (area: Area) => {
+    const page = controlsOf(area)
+    area.window.on('resize', () => layout(area))
+    area.window.on('focus', () => {
+      if (attended === area || !areas.has(area)) return
+      attended = area
+      emitAttended()
+    })
+    // Mouse back/forward buttons (Windows reports them as app commands).
+    area.window.on('app-command', (_event, command: string) => {
+      if (command === 'browser-backward') page.back()
+      else if (command === 'browser-forward') page.forward()
+    })
+    area.ipc.handle(channels.go, (input) => {
+      const url = typeof input === 'string' ? toUrl(input) : null
+      if (url === null) throw new TypeError(`${channels.go} expects an http(s) URL`)
+      const tab = ensureActive(area)
+      open(tab, url, 'typed')
+      tab.contents.focus()
+    })
+    area.ipc.handle(channels.back, () => page.back())
+    area.ipc.handle(channels.forward, () => page.forward())
+    area.ipc.handle(channels.reload, () => page.reload())
+    area.ipc.handle(channels.stop, () => page.stop())
+    area.ipc.handle(channels.state, page.state)
+    area.ipc.handle(channels.setInsets, (value) => {
+      area.insets = parseInsets(value)
+      layout(area)
+    })
   }
 
-  const goBack = onActive((tab) => {
-    if (resolver?.back(tab.id)) return
-    tab.pending = 'back_forward'
-    tab.contents.navigationHistory.goBack()
-  })
-  const goForward = onActive((tab) => {
-    if (resolver?.forward(tab.id)) return
-    tab.pending = 'back_forward'
-    tab.contents.navigationHistory.goForward()
-  })
-
   const pageControls: PageControls = {
-    load: (input) => open(ensureActive(), input, 'assistant'),
-    back: goBack,
-    forward: goForward,
-    reload: onActive((tab) => {
-      tab.pending = 'reload'
-      tab.contents.reload()
-    }),
-    stop: onActive((tab) => tab.contents.stop()),
-    state,
+    ...controlsOf(main),
+    load: (input) => open(ensureActive(main), input, 'assistant'),
     waitForLoad(timeoutMs) {
-      const tab = active
+      const tab = main.active
       if (!live(tab) || !tab.contents.isLoading()) return Promise.resolve(null)
       const contents = tab.contents
       return new Promise((resolve) => {
@@ -496,27 +611,50 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       })
     },
     setHidden(hidden, by) {
-      if (hidden) hiddenBy.add(by)
-      else hiddenBy.delete(by)
-      attached?.view.setVisible(hiddenBy.size === 0)
+      if (hidden) main.hiddenBy.add(by)
+      else main.hiddenBy.delete(by)
+      main.attached?.view.setVisible(main.hiddenBy.size === 0)
     },
-    contents: () => (live(active) ? active.contents : null),
+    contents: () => (live(main.active) ? main.active.contents : null),
   }
   controls = pageControls
 
-  // Mouse back/forward buttons (Windows reports them as app commands).
-  window.on('app-command', (_event, command: string) => {
-    if (command === 'browser-backward') goBack()
-    else if (command === 'browser-forward') goForward()
-  })
+  serve(main)
 
   tabControls = {
-    active: () => active?.id ?? null,
+    active: () => main.active?.id ?? null,
+    attended() {
+      const tab = attended.active
+      return {
+        tabId: tab?.id ?? null,
+        contents: live(tab) ? tab.contents : null,
+        window: attended.window,
+      }
+    },
+    addWindow(areaWindow, areaIpc) {
+      const area = newArea(areaWindow, areaIpc)
+      areas.add(area)
+      serve(area)
+      return {
+        show(id) {
+          const tab = tabs.get(id)
+          if (tab) show(area, tab)
+        },
+        release() {
+          show(area, null)
+          areas.delete(area)
+          if (attended !== area) return
+          attended = main
+          emitAttended()
+        },
+      }
+    },
+    idOf: (contents) => [...tabs.values()].find((tab) => tab.contents === contents)?.id ?? null,
     ids: () => [...tabs.keys()],
-    create({ url, activate: show, transition = 'typed' }) {
+    create({ url, activate: shown, transition = 'typed' }) {
       const tab = createTab()
       if (url !== undefined) open(tab, url, transition)
-      if (show) activate(tab)
+      if (shown) activate(tab)
       return tab.id
     },
     activate: (id) => {
@@ -551,7 +689,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       if (url === null) return null
       const tab = createTab()
       tab.held = []
-      tab.view.setBounds(bounds())
+      tab.view.setBounds(bounds(main))
       open(tab, url, 'typed')
       return tab.id
     },
@@ -576,21 +714,4 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       emit({ tabId: id, type: 'audio', audible: tab.contents.isCurrentlyAudible(), muted })
     },
   }
-
-  ipc.handle(channels.go, (input) => {
-    const url = typeof input === 'string' ? toUrl(input) : null
-    if (url === null) throw new TypeError(`${channels.go} expects an http(s) URL`)
-    const tab = ensureActive()
-    open(tab, url, 'typed')
-    tab.contents.focus()
-  })
-  ipc.handle(channels.back, () => pageControls.back())
-  ipc.handle(channels.forward, () => pageControls.forward())
-  ipc.handle(channels.reload, () => pageControls.reload())
-  ipc.handle(channels.stop, () => pageControls.stop())
-  ipc.handle(channels.state, state)
-  ipc.handle(channels.setInsets, (value) => {
-    insets = parseInsets(value)
-    layout()
-  })
 }

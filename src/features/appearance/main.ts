@@ -38,7 +38,7 @@ function parseOpenRequest(value: unknown): OpenRequest {
   return { description: parseDescription(description) }
 }
 
-export function register({ ipc, window, fileMenu }: MainContext): void {
+export function register({ ipc, everyWindow, window, fileMenu }: MainContext): void {
   const store = createJsonStore<Stored>(join(app.getPath('userData'), 'appearance.json'), {
     parse: parseStored,
     fallback: () => ({ theme: null }),
@@ -48,11 +48,12 @@ export function register({ ipc, window, fileMenu }: MainContext): void {
   // The running model request; a new one or Cancel stops it.
   let generating: AbortController | null = null
 
-  ipc.handle(channels.get, () => store.get().theme)
+  // A stack's own window has the same theme.
+  everyWindow.handle(channels.get, () => store.get().theme)
   ipc.handle(channels.set, (value) => {
     const theme = parseThemeUpdate(value)
     store.set({ theme })
-    ipc.send(channels.changed, theme)
+    everyWindow.send(channels.changed, theme)
     return theme
   })
   ipc.handle(channels.generate, async (value) => {

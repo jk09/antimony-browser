@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MenuItemConstructorOptions } from 'electron'
+import type { BrowserWindow, MenuItemConstructorOptions } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
@@ -36,6 +36,17 @@ class FakeTabs implements TabControls {
   calls: string[] = []
   active = () => this.activeId
   ids = () => [...this.open]
+  attended = () => ({ tabId: this.activeId, contents: null, window: {} as BrowserWindow })
+  idOf = () => null
+  addWindow = () => ({
+    show: (id: number) => {
+      this.calls.push(`window ${id}`)
+      if (this.activeId === id) this.activeId = null
+    },
+    release: () => {
+      this.calls.push('release')
+    },
+  })
   create = ({ url, activate }: { url?: string; activate: boolean }) => {
     const id = this.next++
     this.open.add(id)
@@ -134,6 +145,29 @@ vi.mock('../history/main', () => ({
 const { register, importStacks, focusSystemPage } = await import('./main')
 const { channels } = await import('./ipc')
 
+/** A stack's own window, as `openWindow` gives it. */
+function fakeWindow() {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const listeners = new Map<string, () => void>()
+  const window = {
+    on: (event: string, listener: () => void) => listeners.set(event, listener),
+    once: (event: string, listener: () => void) => listeners.set(event, listener),
+    webContents: { on: () => {}, focus: () => {} },
+    close: vi.fn(() => listeners.get('close')!()),
+    isFocused: vi.fn(() => false),
+    isMinimized: () => false,
+    show: () => {},
+    focus: vi.fn(),
+  }
+  return {
+    window,
+    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    load: vi.fn(),
+    call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args),
+    channels: () => [...handlers.keys()],
+  }
+}
+
 /**
  * Registers stacks on `dir`. A fresh directory gets a stacks.json with `home` (none by default,
  * so nothing opens at start); 'default' writes no file, as on a first run.
@@ -157,9 +191,14 @@ function setup(dir?: string, home: string | null = null) {
   let onInput: ((event: { preventDefault(): void }, input: object) => void) | null = null
   const focusUi = vi.fn()
   setHidden.mockClear()
+  const extra = fakeWindow()
   register({
+    openWindow: () => extra,
     window: {
       on: () => {},
+      isMinimized: () => false,
+      show: () => {},
+      focus: () => {},
       webContents: {
         focus: focusUi,
         on: (_: string, listener: typeof onInput) => (onInput = listener),
@@ -218,12 +257,167 @@ function setup(dir?: string, home: string | null = null) {
     fileMenu,
     press,
     focusUi,
+    extra,
   }
 }
 
 describe('stacks main', () => {
   beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
   afterEach(() => vi.useRealTimers())
+
+  describe('a stack in a window of its own', () => {
+    /** Stacks `a` (tab 1) and `b` (tab 2, current), each with a second page. */
+    const two = () => {
+      const app = setup()
+      tabs.open.add(1).add(2)
+      tabs.next = 3
+      tabs.activate(1)
+      app.visit(1, 'a')
+      app.visit(1, 'a2')
+      tabs.activate(2)
+      app.visit(2, 'b')
+      app.visit(2, 'b2')
+      const id = (name: string) => app.state().stacks.find((stack) => stack.name === name)!.id
+      const own = () => app.extra.call(channels.state) as StacksState
+      return { ...app, id, own }
+    }
+
+    it('takes the current stack along with its tab and shows the next one instead', () => {
+      const { call, state, id, own, extra } = two()
+      call(channels.openWindow, id('b'))
+      expect(state().current!.name).toBe('a')
+      expect(state().stacks.map((s) => [s.name, s.ownWindow])).toEqual([
+        ['b', true],
+        ['a', undefined],
+      ])
+      expect(own().current).toMatchObject({ name: 'b', rows: [{ title: 'b' }, { title: 'b2' }] })
+      expect(tabs.calls).toContain('window 2')
+      expect(tabs.calls.filter((c) => /^(create|close|load)/.test(c))).toEqual([])
+      expect(extra.load).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the current stack alone when another one is opened, and loads one not opened yet', () => {
+      const { dir, call, id } = two()
+      call(channels.switch, id('b'))
+      quitListeners.forEach((quit) => quit())
+      const again = setup(dir)
+      again.call(channels.openWindow, again.state().stacks.find((s) => s.name === 'a')!.id)
+      expect(again.state().current!.name).toBe('b')
+      expect(tabs.calls.slice(-2)).toEqual(['create 2 https://site.example/a2', 'window 2'])
+    })
+
+    it('answers the window about its own stack only', () => {
+      const { call, id, extra, own } = two()
+      const other = id('a')
+      call(channels.openWindow, id('b'))
+      expect(extra.channels()).not.toContain(channels.switch)
+      expect(extra.channels()).not.toContain(channels.pages)
+      expect(() => extra.call(channels.setMuted, { stackId: other, muted: true })).toThrow(
+        TypeError,
+      )
+      expect(() => extra.call(channels.goToNode, 99)).toThrow(TypeError)
+      extra.call(channels.goToNode, own().current!.rows[0]!.id)
+      expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
+      expect(() => call(channels.openWindow, 'nope')).toThrow(TypeError)
+    })
+
+    it('gives the stack back with its tab when the window is closed', () => {
+      const { call, state, id, extra } = two()
+      call(channels.openWindow, id('b'))
+      extra.window.close()
+      expect(tabs.calls.at(-1)).toBe('release')
+      expect(tabs.open.has(2)).toBe(true)
+      expect(state().current!.name).toBe('a')
+      expect(state().stacks.some((s) => s.ownWindow)).toBe(false)
+    })
+
+    it('shows the stack in the browser window again when asked, there or by the assistant', () => {
+      for (const back of ['button', 'assistant']) {
+        const { call, state, id, extra } = two()
+        call(channels.openWindow, id('b'))
+        if (back === 'button') extra.call(channels.toMainWindow)
+        else stackPort!.switch('b')
+        expect(extra.window.close).toHaveBeenCalledOnce()
+        expect(state().current!.name).toBe('b')
+        expect(tabs.activeId).toBe(2)
+      }
+    })
+
+    it('brings the window to the front when the stack is chosen', () => {
+      const { call, state, id, extra } = two()
+      call(channels.openWindow, id('b'))
+      call(channels.switch, id('b'))
+      expect(extra.window.focus).toHaveBeenCalledTimes(1)
+      const node = (call(channels.pages) as StackPages[]).find((s) => s.name === 'b')!.rows[0]!.id
+      call(channels.openPage, { stackId: id('b'), nodeId: node })
+      expect(extra.window.focus).toHaveBeenCalledTimes(2)
+      expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
+      expect(state().current!.name).toBe('a')
+    })
+
+    it('closes the window with its stack, and offers to undo that in the browser window', () => {
+      const { call, state, id, extra, own } = two()
+      call(channels.openWindow, id('b'))
+      extra.call(channels.closeNode, own().current!.rows[0]!.id)
+      expect(extra.window.close).toHaveBeenCalledOnce()
+      expect(tabs.open.has(2)).toBe(false)
+      expect(state().stacks.map((s) => s.name)).toEqual(['a'])
+      call(channels.undoClose, state().closed!.id)
+      expect(state().current!.name).toBe('b')
+    })
+
+    it('offers to undo a closed branch where it was closed', () => {
+      const { call, state, id, visit, extra, own } = two()
+      visit(2, 'b3')
+      call(channels.openWindow, id('b'))
+      extra.call(channels.closeNode, own().current!.rows[1]!.id)
+      expect(state().closed).toBeUndefined()
+      extra.call(channels.undoClose, own().closed!.id)
+      expect(own().current!.rows).toHaveLength(3)
+    })
+
+    it('opens a new stack in the browser window when the only one moves out', () => {
+      const { call, state, id, visit } = setupOne()
+      visit(1, 'a')
+      call(channels.openWindow, id('a'))
+      expect(state().current).toMatchObject({ name: '' })
+      expect(tabs.activeId).not.toBe(1)
+    })
+
+    it('never shows it in the browser window when the current stack closes', () => {
+      const { call, state, id } = two()
+      call(channels.openWindow, id('b'))
+      call(channels.close, id('a'))
+      expect(state().current).toBeNull()
+      expect(state().stacks.map((s) => s.name)).toEqual(['b'])
+    })
+
+    it('runs the shortcuts of a focused window there, but a new stack in the browser window', () => {
+      const { call, id, extra, fileMenu, send } = two()
+      call(channels.openWindow, id('b'))
+      extra.window.isFocused.mockReturnValue(true)
+      const click = (item: string) =>
+        (fileMenu.find((entry) => entry.id === item)!.click as () => void)()
+      send.mockClear()
+      click('stacks-reload')
+      expect(extra.ipc.send).toHaveBeenCalledWith(channels.command, 'reload')
+      expect(send).not.toHaveBeenCalledWith(channels.command, 'reload')
+      click('stacks-new')
+      expect(send).toHaveBeenCalledWith(channels.command, 'new')
+    })
+
+    function setupOne() {
+      const app = setup(undefined, 'https://home.example/')
+      vi.advanceTimersByTime(0)
+      const first = tabs.activeId!
+      const id = (name: string) => app.state().stacks.find((stack) => stack.name === name)!.id
+      const visit = (_: number, name: string) => {
+        app.nav(first, 'https://home.example/')
+        app.visit(first, name)
+      }
+      return { ...app, id, visit }
+    }
+  })
 
   describe('the System stack', () => {
     /** Two stacks, `b` current, and the history and skills pages opened over it. */
@@ -953,6 +1147,7 @@ describe('stacks main', () => {
       ['Close Page', 'CmdOrCtrl+W'],
       ['Focus Stack', 'CmdOrCtrl+E'],
       ['Toggle Stacks', 'CmdOrCtrl+B'],
+      ['Open Stack in New Window', undefined],
       ['All Stacks…', 'Ctrl+Tab'],
     ])
     expect(press('r')).toBe(true)

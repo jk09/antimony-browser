@@ -10,6 +10,8 @@ export const channels = {
   home: 'stacks:home',
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
+  openWindow: 'stacks:open-window',
+  toMainWindow: 'stacks:to-main-window',
   pages: 'stacks:pages',
   openPage: 'stacks:open-page',
   searchIndex: 'stacks:search-index',
@@ -39,6 +41,7 @@ export const channels = {
 
 /**
  * What Ctrl/Cmd+R, +N, +T, +W, +E and +B (and their File menu items) ask the UI to do, and the
+ * item that gives the current stack a window of its own. The
  * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
  * (main already shows the page again).
  */
@@ -49,6 +52,7 @@ export type StackCommand =
   | 'close-page'
   | 'focus-tree'
   | 'toggle-panel'
+  | 'open-window'
   | 'overview'
   | 'overview-next'
   | 'overview-previous'
@@ -203,6 +207,8 @@ export interface StackSummary {
   icon: StackIconName
   /** The stack of the browser's own pages: it can't be renamed, recoloured or moved. */
   system?: true
+  /** The stack is in a window of its own. */
+  ownWindow?: true
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -306,15 +312,26 @@ export interface StacksState {
   closed?: ClosedBranch
 }
 
+/**
+ * The window of a single stack has part of this: `state` and the events tell of its stack only, and
+ * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted` and `toMainWindow` there.
+ */
 export interface StacksApi {
   state(): Promise<StacksState>
   /** Loads a node of the current stack; the tree doesn't change. */
   goToNode(nodeId: number): Promise<void>
-  /** Makes a stack current (its tab is created if it isn't live). */
+  /**
+   * Makes a stack current (its tab is created if it isn't live); one in a window of its own stays
+   * there, and that window comes to the front.
+   */
   switch(stackId: string): Promise<void>
   /** Starts a stack in a new tab at the home page (empty without one) and makes it current. */
   create(): Promise<void>
   close(stackId: string): Promise<void>
+  /** Moves a stack with at least one page to a window of its own; the current one gives way to the next. */
+  openWindow(stackId: string): Promise<void>
+  /** From a stack's own window: closes it and shows the stack in the browser window. */
+  toMainWindow(): Promise<void>
   /** Removes a node of the current stack and its branch; the root closes the whole stack. */
   closeNode(nodeId: number): Promise<void>
   /** Brings back the pages of `StacksState.closed` (by its id), and shows the page shown before. */
