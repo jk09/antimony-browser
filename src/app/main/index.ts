@@ -15,6 +15,7 @@ import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
 import { appMenuTemplate } from './menu'
 import { denyAllPermissions, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
+import { browserUserAgent } from './user-agent'
 import { nextZoomFactor, zoomWithWheel, type ZoomDirection } from './zoom'
 
 const BROWSING_PARTITION = 'persist:browsing'
@@ -111,6 +112,8 @@ async function createWindow(): Promise<void> {
 }
 
 hardenApp()
+// Before any session exists, so requests, pages and workers of every session agree.
+app.userAgentFallback = browserUserAgent(app.userAgentFallback)
 
 // One browser window; a stack can get a window of its own (stacks, ADR 0033).
 app.on('window-all-closed', () => app.quit())

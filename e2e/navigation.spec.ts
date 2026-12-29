@@ -16,9 +16,12 @@ const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 
 let server: Server
 let origin: string
+/** The user agent of the last request for each path. */
+const userAgents = new Map<string, string | undefined>()
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
+    userAgents.set(request.url ?? '', request.headers['user-agent'])
     response.writeHead(200, { 'content-type': 'text/html' })
     response.end(
       request.url === '/links'
@@ -171,6 +174,31 @@ test('links that open a new window open a new tab and stack', async () => {
       .toEqual([`${origin}/hello`, `${origin}/links`])
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
     await expect(window.getByRole('button', { name: /^test-page/ })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('names itself to sites as plain Chrome, in requests and in the page', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    const location = await openLocation(app, window)
+    await location.fill(`${origin}/user-agent`)
+    await location.press('Enter')
+    await expect.poll(() => pageUrls(app)).toContain(`${origin}/user-agent`)
+
+    const plainChrome = /\(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/
+    expect(userAgents.get('/user-agent')).toMatch(plainChrome)
+    const inPage = await app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((contents) => contents.getURL() === url)!
+          .executeJavaScript('navigator.userAgent') as Promise<string>,
+      `${origin}/user-agent`,
+    )
+    expect(inPage).toBe(userAgents.get('/user-agent'))
   } finally {
     await app.close()
   }

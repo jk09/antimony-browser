@@ -79,6 +79,7 @@ Set up in `src/app/main/security.ts` and `src/app/main/ipc.ts`; see the Security
 - `app.enableSandbox()`, `contextIsolation`, no `nodeIntegration`, no `<webview>`, `window.open` denied unless a feature handles it.
 - The chrome UI can only navigate to its own document and has a strict CSP (`index.html`).
 - Web content starts with every permission denied; a feature that grants one does it through a spec and an ADR.
+- Sites see Chrome's user agent for the real engine version, without Antimony's and Electron's names (`src/app/main/user-agent.ts`, [ADR 0035](./adr/0035-name-the-browser-to-sites-as-plain-chrome.md)).
 - IPC handlers only answer the main frame of the window's chrome UI they were registered for and receive `unknown` arguments.
 
 ## Testing
