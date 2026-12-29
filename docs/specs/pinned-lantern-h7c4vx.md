@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | The current page stays at the top of the tab list, the navigation tree below it is subdued, and keys go back, forward, to the root, the leaf and the current page |
 | **Spec ID** | pinned-lantern-h7c4vx |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
