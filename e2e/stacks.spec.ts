@@ -247,8 +247,7 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(titles).toEqual(['Page A', 'Page B'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
 
-    // The × of a page closes it with everything below it: they go one after another, the leaf
-    // first, and Undo brings them back with the page that was shown.
+    // The × of a page above the one on screen closes it, and the page on screen stays.
     await b.getByRole('link', { name: 'to C', exact: true }).click()
     await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
@@ -257,16 +256,31 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
       await window.getByRole('button', { name: 'Close Page B' }).click()
     }
     await closeB()
+    await expect.poll(titles).toEqual(['Page A', 'Page C'])
+    expect(await shownUrl(app)).toBe(`${origin}/c`)
+
+    // The × of the page on screen closes it with everything below it: they go one after another,
+    // the leaf first, and Undo brings them back with the page that was shown.
+    await tree.getByText('Page A').click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C2' }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page C', 'Page B', 'Page C2'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
+    await tree.getByText('Page B').click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await closeB()
     await expect(tree.locator('.stack-row.leaving')).toHaveCount(2)
-    await expect.poll(titles).toEqual(['Page A'])
+    await expect.poll(titles).toEqual(['Page A', 'Page C'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
     await expect(window.getByText('and 1 page opened from it')).toBeVisible()
     await window.getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
-    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+    await expect.poll(titles).toEqual(['Page A', 'Page C', 'Page B', 'Page C2'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
     await expect(window.getByRole('button', { name: 'Undo' })).toHaveCount(0)
     await closeB()
-    await expect.poll(titles).toEqual(['Page A'])
+    await expect.poll(titles).toEqual(['Page A', 'Page C'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
 
     // Ctrl+N opens a new stack at the home page.

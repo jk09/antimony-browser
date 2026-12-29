@@ -61,8 +61,12 @@ import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './sha
 import {
   backTarget,
   branchOf,
+  canRejoin,
+  cutAround,
+  type CutBranch,
   deriveName,
   forwardTarget,
+  isAboveActive,
   MAX_STACKS,
   namingNode,
   navigated,
@@ -72,6 +76,7 @@ import {
   pageOutline,
   pageRefs,
   prune,
+  rejoin,
   removeBranch,
   restoreBranch,
   rows,
@@ -218,6 +223,8 @@ export function register({
         stack: LookedStack
         /** The closed pages; null when the stack's root, so the whole stack, was closed. */
         branch: StackNode[] | null
+        /** Set when the page shown was under the closed one, and so was kept. */
+        cut: CutBranch | null
         /** The page the stack showed when it was closed. */
         activeId: number | null
         /** The stack's place in the order. */
@@ -230,11 +237,10 @@ export function register({
   /** The last close as the UI may offer to undo it: not once what it belongs to is gone or back. */
   const undoable = () => {
     if (!undo) return null
-    const { stack, branch } = undo
-    const possible = branch
-      ? stacks.get(stack.id) === stack && stack.nodes[branch[0]!.parentId!] !== undefined
-      : !stacks.has(stack.id)
-    return possible ? undo : null
+    const { stack, branch, cut } = undo
+    if (!branch) return stacks.has(stack.id) ? null : undo
+    const possible = cut ? canRejoin(stack, cut) : stack.nodes[branch[0]!.parentId!] !== undefined
+    return possible && stacks.get(stack.id) === stack ? undo : null
   }
 
   const audioOf = (stack: Stack): StackAudio => {
@@ -950,9 +956,11 @@ export function register({
       throw new TypeError(`${channels.closeNode} expects a node of the current stack`)
     }
     const { activeId } = stack
-    const branch = branchOf(stack, value)
+    // The page on screen stays open when one above it is closed.
+    const cut = isAboveActive(stack, value) ? cutAround(stack, value) : null
+    const branch = cut?.nodes ?? branchOf(stack, value)
     const { title, url } = branch[0]!
-    const whole = value === stack.rootId
+    const whole = !cut && value === stack.rootId
     undo =
       branch.length < 2
         ? null
@@ -962,6 +970,7 @@ export function register({
             children: branch.length - 1,
             stack,
             branch: whole ? null : branch,
+            cut,
             activeId,
             index: inOrder().indexOf(stack),
             opened: null,
@@ -972,7 +981,7 @@ export function register({
       if (undo && last) undo.opened = currentId
       return
     }
-    if (removeBranch(stack, value)) goToNode(stack, stack.activeId!)
+    if (!cut && removeBranch(stack, value)) goToNode(stack, stack.activeId!)
     changed()
   }
   ipc.handle(channels.closeNode, (value) => {
@@ -985,9 +994,10 @@ export function register({
       throw new TypeError(`${channels.undoClose} expects the id of the last close`)
     }
     undo = null
-    const { stack, branch, activeId } = closed
+    const { stack, branch, cut, activeId } = closed
     if (branch) {
-      restoreBranch(stack, branch)
+      if (cut) rejoin(stack, cut)
+      else restoreBranch(stack, branch)
       // Back to the page shown before, unless the user has moved on from the one shown instead.
       const back =
         branch.some(({ id }) => id === activeId) && stack.activeId === branch[0]!.parentId

@@ -9,6 +9,9 @@ import {
   outline,
   prune,
   branchOf,
+  canRejoin,
+  cutAround,
+  rejoin,
   removeBranch,
   restoreBranch,
   rows,
@@ -18,6 +21,7 @@ import {
   trimToActive,
   uniqueName,
 } from './tree'
+import { parseStack } from './stored'
 
 const A = 'https://a.example/'
 const B = 'https://a.example/b'
@@ -63,6 +67,65 @@ describe('stack tree', () => {
     restoreBranch(stack, branch)
     expect(shape(stack)).toEqual(before)
     expect(() => restoreBranch(newStack('t', 0), branch)).toThrow(RangeError)
+  })
+
+  describe('closing a page above the active one', () => {
+    /** A → B → (C, C2), C active with D under it. */
+    const D = 'https://a.example/d'
+    const build = () => {
+      const stack = newStack('s', 0)
+      for (const url of [A, B, C, D]) go(stack, url)
+      goTo(stack, idOf(stack, B), B)
+      go(stack, C2)
+      goTo(stack, idOf(stack, C), C)
+      return stack
+    }
+
+    it('keeps the active page with its own branch in the place of the closed one', () => {
+      const stack = build()
+      const cut = cutAround(stack, idOf(stack, B))
+      expect(cut.nodes.map((node) => node.url).sort()).toEqual([B, C2])
+      expect(shape(stack)).toEqual([A, `.${C}`, `..${D}`])
+      expect(stack.nodes[stack.activeId!]!.url).toBe(C)
+      expect(() => parseStack(stack)).not.toThrow()
+    })
+
+    it('makes it the root when the root is closed, and puts all of it back', () => {
+      const stack = build()
+      stack.startRoot = true
+      const before = structuredClone(stack)
+      const cut = cutAround(stack, stack.rootId!)
+      expect(shape(stack)).toEqual([C, `.${D}`])
+      expect(stack.startRoot).toBeUndefined()
+      expect(() => parseStack(stack)).not.toThrow()
+      rejoin(stack, cut)
+      expect(stack).toEqual(before)
+    })
+
+    it('puts it back with the pages opened since, and not once the kept page moved', () => {
+      const stack = build()
+      const cut = cutAround(stack, idOf(stack, B))
+      go(stack, 'https://a.example/e')
+      rejoin(stack, cut)
+      expect(shape(stack)).toEqual([
+        A,
+        `.${B}`,
+        `..${C}`,
+        `...${D}`,
+        '...https://a.example/e',
+        `..${C2}`,
+      ])
+      const again = cutAround(stack, idOf(stack, B))
+      cutAround(stack, idOf(stack, A))
+      expect(canRejoin(stack, again)).toBe(false)
+      expect(() => rejoin(stack, again)).toThrow(RangeError)
+    })
+
+    it('refuses the active page and pages that are not above it', () => {
+      const stack = build()
+      expect(() => cutAround(stack, stack.activeId!)).toThrow(RangeError)
+      expect(() => cutAround(stack, idOf(stack, C2))).toThrow(RangeError)
+    })
   })
 
   it('builds A → B → C from links, C active', () => {

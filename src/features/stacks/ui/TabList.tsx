@@ -43,7 +43,7 @@ interface Leaving {
   summary: StackSummary | undefined
   /** When each closed page starts to go, by row id. */
   starts: Map<number, number>
-  /** The root was closed: the whole stack goes, and main shows another one. */
+  /** The root was closed while it was shown: the whole stack goes, and main shows another one. */
   whole: boolean
 }
 
@@ -493,10 +493,10 @@ export function TabList({
   }
   // Main closes the pages at once; the tree shows them go one after another.
   const close = (nodeId: number) => {
-    const starts = leavingOrder(rows, nodeId)
+    const starts = leavingOrder(rows, nodeId, activeId)
     setLeaving(
       current && starts.size > 1 && !searching && !reducedMotion()
-        ? { current, summary, starts, whole: starts.has(rows[0]!.id) }
+        ? { current, summary, starts, whole: starts.size === rows.length }
         : null,
     )
     api.stacks.closeNode(nodeId).catch((reason: unknown) => {

@@ -332,7 +332,10 @@ export interface StacksApi {
   openWindow(stackId: string): Promise<void>
   /** From a stack's own window: closes it and shows the stack in the browser window. */
   toMainWindow(): Promise<void>
-  /** Removes a node of the current stack and its branch; the root closes the whole stack. */
+  /**
+   * Removes a node of the current stack and its branch, except the active node with its own branch
+   * when that is below it: that takes its place. The root closes the whole stack if it is active.
+   */
   closeNode(nodeId: number): Promise<void>
   /** Brings back the pages of `StacksState.closed` (by its id), and shows the page shown before. */
   undoClose(closedId: number): Promise<void>

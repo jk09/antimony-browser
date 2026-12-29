@@ -14,7 +14,7 @@
 | **Last updated** | 2026-12-29 17:33 +00:00 |
 | **Affected features** | stacks |
 | **Target release** | 0.1.0 |
-| **Related links** | [nimble-anchor-w3p8kd](./nimble-anchor-w3p8kd.md) (closing pages), [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (stack history) |
+| **Related links** | [nimble-anchor-w3p8kd](./nimble-anchor-w3p8kd.md) (closing pages), [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (stack history), changed by [steadfast-perch-j2m8wq](./steadfast-perch-j2m8wq.md) |
 
 ## 2. Summary
 
