@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A prompt and an assistant in every window |
 | **Spec ID** | paired-beacon-w8n3qk |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 19:00 +00:00 |
-| **Last updated** | 2026-12-29 19:15 +00:00 |
+| **Last updated** | 2026-12-29 19:45 +00:00 |
 | **Affected features** | agent, prompt, stacks, navigation, skills, menu, link-summaries, passwords, history, appearance, feedback, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0036](../adr/0036-give-every-window-an-assistant-of-its-own.md), [second-lantern-p5t9wd](./second-lantern-p5t9wd.md) |

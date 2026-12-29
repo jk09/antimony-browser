@@ -1,6 +1,6 @@
 # 0036. Give every window an assistant of its own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
 - Features: agent, prompt, stacks, navigation, skills, menu, link-summaries, passwords, history
 - Spec: paired-beacon-w8n3qk
