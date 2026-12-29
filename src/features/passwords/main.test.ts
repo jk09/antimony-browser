@@ -107,13 +107,14 @@ function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const send = vi.fn()
   const sessionListeners = new Map<string, (...args: never[]) => void>()
+  const fileMenu: MenuItemConstructorOptions[] = []
   register({
     window: { webContents: { focus: vi.fn() } },
     browsingSession: {
       on: (event: string, listener: () => void) => sessionListeners.set(event, listener),
     },
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send },
-    fileMenu: [],
+    fileMenu,
   } as unknown as MainContext)
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   const save = (overrides = {}) =>
@@ -123,9 +124,9 @@ function setup() {
       password: 'local-pw',
       ...overrides,
     })
-  /** Opens the key menu and returns its labels. */
+  /** Opens File → Fill Login… and returns its labels. */
   const menu = () => {
-    call(channels.menu)
+    ;(fileMenu.find((item) => item.id === 'fill-login')!.click as () => void)()
     return mocks.menu.map((item) => item.label ?? '-')
   }
   const click = async (label: RegExp) => {

@@ -2,7 +2,6 @@ import { ipcRenderer } from 'electron'
 import { channels, type OpenRequest, type PasswordsApi, type SaveOffer } from './ipc'
 
 export const passwordsBridge: PasswordsApi = {
-  menu: () => ipcRenderer.invoke(channels.menu),
   status: () => ipcRenderer.invoke(channels.status),
   list: () => ipcRenderer.invoke(channels.list),
   save: (login) => ipcRenderer.invoke(channels.save, login),

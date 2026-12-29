@@ -8,9 +8,7 @@ import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
 import { NoteView } from '../../features/history/ui/NoteView'
 import { RecallView } from '../../features/history/ui/RecallView'
-import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
-import { KeyButton } from '../../features/passwords/ui/KeyButton'
 import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
 import { SaveBar } from '../../features/passwords/ui/SaveBar'
 import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
@@ -22,8 +20,8 @@ import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 
 /**
- * The chrome UI: the current stack's pages on the left, the address bar over the page area (the page
- * view is laid over the area), then the debugger, then the assistant panel on the right. Features mount their UI here.
+ * The chrome UI: the current stack's pages on the left, the page area (the page view is
+ * laid over it), then the debugger, then the assistant panel on the right. Features mount their UI here.
  */
 export function App() {
   const { chrome, electron } = window.antimony.versions
@@ -36,10 +34,6 @@ export function App() {
       <div className="workspace">
         <ActingFrame>
           <div className="page-column">
-            <div className="address-row">
-              <AddressBar />
-              <KeyButton />
-            </div>
             <PageArea>
               <p>
                 Chromium {chrome} · Electron {electron}

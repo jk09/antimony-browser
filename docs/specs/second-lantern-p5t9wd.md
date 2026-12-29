@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Open a stack in a new window |
 | **Spec ID** | second-lantern-p5t9wd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 17:36 +00:00 |
-| **Last updated** | 2026-12-29 17:55 +00:00 |
+| **Last updated** | 2026-12-29 18:12 +00:00 |
 | **Affected features** | stacks, navigation, history, appearance |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0033](../adr/0033-give-a-stack-a-light-window-of-its-own.md), [lofty-gallery-m7r2xd](./lofty-gallery-m7r2xd.md) (the overview) |

@@ -103,7 +103,7 @@ function LoginForm({
 }
 
 /**
- * The Passwords page over the page area (the page view is hidden meanwhile): search, reveal, copy, add, change and delete logins. Opened by /passwords, the key menu and the
+ * The Passwords page over the page area (the page view is hidden meanwhile): search, reveal, copy, add, change and delete logins. Opened by /passwords, the Fill Login menu and the
  * File menu, closed with × or Escape. Leaving or closing it drops every revealed password.
  */
 export function PasswordsView() {
