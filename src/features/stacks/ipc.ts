@@ -6,6 +6,7 @@ export const channels = {
   close: 'stacks:close',
   outline: 'stacks:outline',
   closeNode: 'stacks:close-node',
+  undoClose: 'stacks:undo-close',
   home: 'stacks:home',
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
@@ -284,6 +285,16 @@ export interface RecordedPage {
   closed: boolean
 }
 
+/** A page the user closed together with the pages opened from it; `undoClose` brings all back. */
+export interface ClosedBranch {
+  /** Different for every close. */
+  id: number
+  /** The closed page's title, else its address. */
+  title: string
+  /** How many pages under it closed with it (at least one). */
+  children: number
+}
+
 export interface StacksState {
   /** The current stack; null with no stack at all ("New tab"). */
   current: { id: string; name: string; rows: StackRow[]; activeId: number | null } | null
@@ -291,6 +302,8 @@ export interface StacksState {
   stacks: StackSummary[]
   /** The stack ids, most recently used first (Ctrl+Tab in the overview). */
   recent: string[]
+  /** The last close, while it can be undone and took more than one page. */
+  closed?: ClosedBranch
 }
 
 export interface StacksApi {
@@ -304,6 +317,8 @@ export interface StacksApi {
   close(stackId: string): Promise<void>
   /** Removes a node of the current stack and its branch; the root closes the whole stack. */
   closeNode(nodeId: number): Promise<void>
+  /** Brings back the pages of `StacksState.closed` (by its id), and shows the page shown before. */
+  undoClose(closedId: number): Promise<void>
   /** The URL new stacks open at, or null for an empty stack. */
   home(): Promise<string | null>
   /** Sets (an http(s) URL) or clears (null) the home page. */

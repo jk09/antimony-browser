@@ -537,6 +537,98 @@ textarea {
   outline-offset: -2px;
 }
 
+/* A closed page on its way out (LEAVE_MS in stacks/shared/leaving.ts); each row starts later than
+   the pages below it (--leaves-at). Lines that only pass through it stay until it has collapsed. */
+.stack-row.leaving {
+  overflow: hidden;
+  pointer-events: none;
+  animation: stack-row-collapse 0.26s ease-in var(--leaves-at) forwards;
+}
+
+.stack-row.leaving :is(.stack-row-text, .stack-dot, .stack-guide:is(.up, .down, .branch)) {
+  animation: stack-row-fade 0.16s ease-in var(--leaves-at) forwards;
+}
+
+.stack-row.leaving .stack-row-text {
+  animation-name: stack-row-fade, stack-row-slide;
+}
+
+@keyframes stack-row-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes stack-row-slide {
+  to {
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes stack-row-collapse {
+  0%,
+  60% {
+    max-height: 23px;
+  }
+
+  to {
+    min-height: 0;
+    max-height: 0;
+  }
+}
+
+/* Closing a page closed others with it: said for a while under the tree. */
+.stack-undo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.stack-undo p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-undo p span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stack-undo button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.stack-undo button:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.stack-undo button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stack-undo button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* Guide lines: rows touch, so each draws its part of the lines through it. The dot's middle is at
    the title's middle. */
 .stack-guides {

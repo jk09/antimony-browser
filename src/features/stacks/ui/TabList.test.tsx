@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { StackRow, StacksState } from '../ipc'
 import { TabList } from './TabList'
+import { UNDO_MS } from './UndoClose'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const row = (id: number, depth: number, last = true): StackRow => ({
   id,
@@ -209,6 +214,77 @@ describe('TabList', () => {
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(1)
     act(() => emit.stackCommand('close-page'))
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(3)
+  })
+
+  describe('closing a page with children', () => {
+    const all = [row(1, 0), row(2, 1, false), row(3, 2), row(4, 1)]
+    const leaving = () =>
+      [...document.querySelectorAll<HTMLElement>('.stack-row.leaving')].map(
+        (item) => [item.textContent, parseInt(item.style.getPropertyValue('--leaves-at'))] as const,
+      )
+    const closed = { id: 1, title: 'Page 2', children: 1 }
+
+    it('shows the pages go, the leaves first, then the tree without them', async () => {
+      const { api, emit } = await renderHeader(state(all, 3))
+      vi.useFakeTimers()
+      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
+      act(() => emit.stacks({ ...state([row(1, 0), row(4, 1)], 1), closed }))
+      const [parent, child] = leaving()
+      expect([parent![0], child![0]]).toEqual(['Page 2', 'Page 3'])
+      expect(child![1]).toBeLessThan(parent![1])
+      // They're closed: only the others can be used.
+      expect(items()).toEqual(['1:Page 1', '2:Page 4'])
+      act(() => vi.advanceTimersByTime(2000))
+      expect(leaving()).toEqual([])
+      expect(items()).toEqual(['1:Page 1', '2:Page 4'])
+    })
+
+    it('shows a whole stack go before the next one', async () => {
+      const { emit } = await renderHeader(state(all, 1))
+      vi.useFakeTimers()
+      act(() => emit.stackCommand('close-page'))
+      const next = state([row(1, 0)], 1)
+      next.stacks = [next.stacks[1]!]
+      next.current = { ...next.current!, id: 's2', name: 'docs' }
+      act(() => emit.stacks(next))
+      expect(leaving()).toHaveLength(4)
+      expect(screen.getByRole('button', { name: /^page-1/ })).toBeTruthy()
+      act(() => vi.advanceTimersByTime(2000))
+      expect(screen.getByRole('button', { name: /^docs/ })).toBeTruthy()
+      expect(items()).toEqual(['1:Page 1'])
+    })
+
+    it('skips the animation for a page without children and with reduced motion', async () => {
+      await renderHeader(state(all, 1))
+      fireEvent.click(screen.getByRole('button', { name: 'Close Page 4' }))
+      expect(leaving()).toEqual([])
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      expect(leaving()).toEqual([])
+    })
+
+    it('offers Undo for a while, longer with the pointer on it', async () => {
+      const { api, emit } = await renderHeader(state(all, 1))
+      vi.useFakeTimers()
+      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      act(() => emit.stacks({ ...state([row(1, 0), row(4, 1)], 1), closed }))
+      expect(screen.getByText('and 1 page opened from it')).toBeTruthy()
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      fireEvent.mouseEnter(undo.parentElement!)
+      act(() => vi.advanceTimersByTime(UNDO_MS * 2))
+      fireEvent.click(undo)
+      expect(api.stacks.undoClose).toHaveBeenCalledWith(1)
+      // The pages are back at once, also during the animation.
+      act(() => emit.stacks({ ...state(all, 1), closed }))
+      expect(leaving()).toEqual([])
+      fireEvent.mouseLeave(undo.parentElement!)
+      act(() => vi.advanceTimersByTime(UNDO_MS))
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      // The next close is offered again.
+      act(() => emit.stacks({ ...state(all, 1), closed: { ...closed, id: 2 } }))
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+    })
   })
 
   it('neither closes pages nor opens stacks while the assistant runs; reload still works', async () => {
