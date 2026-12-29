@@ -468,7 +468,7 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     // The rows and the search switch between its pages.
     await tree.getByText('History').click()
     await expect(history).toBeVisible()
-    await window.getByRole('combobox', { name: 'Search pages in this stack' }).fill('skil')
+    await window.getByRole('combobox', { name: 'Search page history in this stack' }).fill('skil')
     await window.keyboard.press('Enter')
     await expect(skills).toBeVisible()
 

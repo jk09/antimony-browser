@@ -154,7 +154,7 @@ describe('TabList', () => {
     act(() => emit.stacks(state([row(1, 0)], 1)))
     expect(pinned().getByRole('button', { name: 'Page 1' })).toBeTruthy()
     // It stays while the search takes the tree's place; a click brings the tree back.
-    const search = screen.getByRole('combobox', { name: 'Search pages in this stack' })
+    const search = screen.getByRole('combobox', { name: 'Search page history in this stack' })
     fireEvent.change(search, { target: { value: 'zebra' } })
     expect(screen.queryByRole('tree')).toBeNull()
     fireEvent.click(pinned().getByRole('button', { name: 'Page 1' }))
@@ -441,7 +441,7 @@ describe('TabList', () => {
     })
     const focused = () => document.activeElement?.getAttribute('data-row-id')
     const type = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
-    const box = () => screen.getByRole('combobox', { name: 'Search pages in this stack' })
+    const box = () => screen.getByRole('combobox', { name: 'Search page history in this stack' })
     const results = () =>
       within(screen.getByRole('listbox', { name: 'Matching pages' }))
         .getAllByRole('option')
