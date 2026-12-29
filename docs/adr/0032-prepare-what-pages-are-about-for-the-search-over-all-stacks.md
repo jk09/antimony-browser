@@ -1,6 +1,6 @@
 # 0032. Prepare what pages are about for the search over all stacks
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
 - Features: history, stacks, prompt
 - Spec: lofty-gallery-m7r2xd

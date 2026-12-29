@@ -322,6 +322,17 @@ test('Ctrl+Tab opens the overview, which stays until a stack is chosen or Escape
     await window.keyboard.type('ew ta')
     await expect(overview.locator('.overview-card')).toHaveCount(1)
     await expect(overview.getByRole('button', { name: /^Page C/ })).toBeVisible()
+
+    // Tab goes from stack to stack, not through the buttons on the cards.
+    await window.keyboard.press('Control+A')
+    await window.keyboard.press('Backspace')
+    await expect(overview.locator('.overview-card')).toHaveCount(2)
+    const before = await selected.locator('.overview-name').textContent()
+    await window.keyboard.press('Tab')
+    await expect(selected.locator('.overview-name')).not.toHaveText(before!)
+    await window.keyboard.press('Tab')
+    await expect(selected.locator('.overview-name')).toHaveText(before!)
+    await expect(overview.getByRole('combobox')).toBeFocused()
     await window.keyboard.press('Escape')
   } finally {
     await app.close()
