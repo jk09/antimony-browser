@@ -20,7 +20,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 - Replays make no model request (apart from `/link-summaries`' one summary request), need page access for page steps, ask one approval for any page actions, and stop at the first failing step – `../agent/main/agent.test.ts › Agent.replay`, `e2e/prompt.spec.ts`
 
 ## Dependencies
-- Features: stacks (`openSystemPage`, through its bridge), agent (`replay`, `checkStep`, `provideMacros`, `provideHelpTopics` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list, the help)
+- Features: stacks (`openSystemPage`, through its bridge), navigation (`onPageArea`: a skill runs on the page of the window it was typed in), agent (`replay`, `checkStep`, `provideMacros`, `provideHelpTopics` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list, the help)
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `src/shared/macro-args.ts` (the argument syntax: `parseArgs`, `paramLabel`, and `argumentHint` for the prompt's faint hint)
 - Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps }] }`)
 
@@ -34,4 +34,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0004, 0013, 0017, 0018, 0031
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk · ADRs: 0004, 0013, 0017, 0018, 0031, 0036

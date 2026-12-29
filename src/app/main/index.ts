@@ -67,7 +67,7 @@ async function createWindow(): Promise<void> {
   const extraWindows = new Set<BrowserWindow>()
   const openWindow = (): ExtraWindow => {
     const { x, y } = window.getBounds()
-    const extra = chromeUiWindow(url, { width: 1000, height: 760, x: x + 40, y: y + 40 })
+    const extra = chromeUiWindow(url, { width: 1280, height: 800, x: x + 40, y: y + 40 })
     const { webContents } = extra
     extraWindows.add(extra)
     extra.once('closed', () => {

@@ -83,6 +83,12 @@ export const workingCli: CliCheck = {
   answered: { ok: true, model: 'claude-sonnet-5-5', ms: 1234 },
 }
 
+// jsdom has none; the prompt and the conversation use it to follow their size.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+
 export function fakeApi(
   options: {
     settings?: Partial<AgentSettings>

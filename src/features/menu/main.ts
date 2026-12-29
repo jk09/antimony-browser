@@ -1,6 +1,6 @@
-import { Menu, type MenuItem } from 'electron'
+import { Menu, type BrowserWindow, type MenuItem, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
-import { getPage } from '../navigation/main'
+import { onPageArea } from '../navigation/main'
 import { channels, MAX_NAME, MAX_PATH, type MenuEntry, type RunResult } from './ipc'
 import { cleanLabel, formatAccelerator, resolve, uniqueNames } from './shared/names'
 
@@ -48,16 +48,16 @@ export function parsePath(value: unknown): string[] {
   return value as string[]
 }
 
-export function register({ window, ipc }: MainContext): void {
+export function register({ everyWindow }: MainContext): void {
   const tree = () => menuTree(Menu.getApplicationMenu(), process.platform)
 
-  ipc.handle(channels.items, () => entries(tree()))
-  ipc.handle(channels.run, (value): RunResult => {
+  everyWindow.handle(channels.items, () => entries(tree()))
+  const run = (value: unknown, window: BrowserWindow, page: WebContents | null): RunResult => {
     const found = resolve(tree(), parsePath(value))
     if ('error' in found) return { ok: false, error: found.error }
     // As if clicked in the menu bar with the page focused: Edit items act on the page, not on the
     // prompt that was just used to run them. Items with their own click ignore the target.
-    const target = getPage()?.contents() ?? window.webContents
+    const target = page ?? window.webContents
     try {
       ;(found.item.item.click as (...args: unknown[]) => void)({}, window, target)
       return { ok: true }
@@ -67,5 +67,8 @@ export function register({ window, ipc }: MainContext): void {
         error: `${found.labels.join(' › ')} failed: ${error instanceof Error ? error.message : String(error)}`,
       }
     }
-  })
+  }
+  onPageArea((area) =>
+    area.ipc.handle(channels.run, (value) => run(value, area.window, area.contents())),
+  )
 }

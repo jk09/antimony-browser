@@ -30,11 +30,15 @@ export interface MainContext {
   window: BrowserWindow
   /** Session for web content, separate from the chrome UI's default session. */
   browsingSession: Session
-  /** Sender-checked IPC with this window's chrome UI. Use this, not ipcMain directly. */
+  /** Sender-checked IPC with the browser window's chrome UI. Use this, not ipcMain directly. */
   ipc: ChromeUiIpc
-  /** The same for the chrome UI of every window: only for what a stack's own window needs too. */
+  /**
+   * The same for the chrome UI of every window, for what is the same in all of them (settings, the
+   * lists the prompt suggests). What is about a window's page is registered per window with
+   * navigation's `onPageArea`.
+   */
   everyWindow: ChromeUiIpc
-  /** Opens another window with the reduced chrome UI (src/app/renderer/StackWindow.tsx). */
+  /** Opens another window with the chrome UI of one stack (src/app/renderer/StackWindow.tsx). */
   openWindow: () => ExtraWindow
   /**
    * Items for the application menu's File menu. The app builds the menu once every feature is

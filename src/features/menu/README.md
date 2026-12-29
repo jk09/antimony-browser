@@ -4,7 +4,7 @@ Lets you run any application menu item from the prompt with `/menu`, picking the
 
 ## Entry points
 - IPC: `menu:items` (UI → main, the menu as a tree of `MenuEntry`), `menu:run` (UI → main, a path of names) – `ipc.ts`
-- Main: `register` in `main.ts` – reads `Menu.getApplicationMenu()` on every call (visible items only, no separators) and runs an item with `MenuItem.click`, targeting the page's `WebContents` (or the chrome UI before the first page), as if clicked with the page focused
+- Main: `register` in `main.ts` – reads `Menu.getApplicationMenu()` on every call (visible items only, no separators) and runs an item with `MenuItem.click`, targeting the window the item was typed in and its page's `WebContents` (or the chrome UI before the first page), as if clicked with the page focused
 - Shared: `shared/names.ts` – label → name (`Open Location…` → `open-location`, repeats get `-2`), accelerator display per platform, path resolution with the choices at each level
 - UI: none of its own; prompt's `/menu` command (`prompt/ui/commands.ts`) and nested suggestions (`prompt/shared/suggest.ts`) use the bridge
 - App: the window is created with `autoHideMenuBar` (`src/app/main/index.ts`)
@@ -16,7 +16,7 @@ Lets you run any application menu item from the prompt with `/menu`, picking the
 - Items run against the page when there is one – `main.test.ts › runs an item as if clicked…`
 
 ## Dependencies
-- Features: navigation (`getPage().contents()` from its `main.ts`, the active tab); prompt calls this feature's bridge
+- Features: navigation (`onPageArea` from its `main.ts`); prompt calls this feature's bridge
 - Electron: `Menu`, `MenuItem.click`; the menu itself is built by the app shell (`src/app/main/menu.ts`, ADR 0003)
 - Stored data: –
 
@@ -28,4 +28,4 @@ Lets you run any application menu item from the prompt with `/menu`, picking the
 |---|---|---|---|
 | – | | | |
 
-Spec: slate-compass-m5t2rw · ADRs: 0003, 0007
+Spec: slate-compass-m5t2rw, paired-beacon-w8n3qk · ADRs: 0003, 0007, 0036

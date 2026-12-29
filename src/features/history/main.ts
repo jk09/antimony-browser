@@ -11,7 +11,7 @@ import {
   type HistoryHit,
   type HistoryRecall,
 } from '../agent/main'
-import { getTabs, onPageEvent } from '../navigation/main'
+import { focusedPageArea, getTabs, onPageArea, onPageEvent } from '../navigation/main'
 import { filledPassword } from '../passwords/main'
 import {
   channels,
@@ -329,7 +329,7 @@ export function importVisits(visits: ImportedVisit[]): ImportedVisits {
   return visitImporter(visits)
 }
 
-export function register({ window, ipc, fileMenu }: MainContext): void {
+export function register({ window, ipc, everyWindow, fileMenu }: MainContext): void {
   const userData = app.getPath('userData')
   const db = openDb(join(userData, 'history.sqlite'))
   const settings = createJsonStore(join(userData, 'history-settings.json'), {
@@ -848,7 +848,9 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     }
   }
 
-  ipc.handle(channels.suggest, (text) => {
+  // The prompt of every window suggests pages, writes notes and runs the /history commands; the
+  // pages those open show in the browser window.
+  everyWindow.handle(channels.suggest, (text) => {
     if (typeof text !== 'string' || text.length > MAX_QUERY) {
       throw new TypeError(`${channels.suggest} expects a short string`)
     }
@@ -861,11 +863,11 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     const pageId = parseId(id)
     return dataUrl(db.screenshot(pageId) ?? db.thumbnail(pageId))
   })
-  ipc.handle(channels.current, () => {
+  everyWindow.handle(channels.current, () => {
     const visit = recorder.visit()
     return visit ? db.page(visit.pageId) : null
   })
-  ipc.handle(channels.setNote, (id, note) => {
+  everyWindow.handle(channels.setNote, (id, note) => {
     if (!db.setNote(parseId(id), parseNote(note), Date.now())) {
       throw new TypeError('That page is no longer in history.')
     }
@@ -878,7 +880,7 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     if (url !== undefined) for (const listener of deletedListeners) listener(url)
     changed()
   })
-  ipc.handle(channels.clear, (all) => {
+  everyWindow.handle(channels.clear, (all) => {
     if (typeof all !== 'boolean') throw new TypeError(`${channels.clear} expects a boolean`)
     recorder.dispose()
     db.clear(all)
@@ -886,14 +888,21 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     changed()
     for (const listener of clearedListeners) listener(all)
   })
-  ipc.handle(channels.settings, () => settings.get())
-  ipc.handle(channels.updateSettings, (value) => {
+  everyWindow.handle(channels.settings, () => settings.get())
+  everyWindow.handle(channels.updateSettings, (value) => {
     settings.set({ ...settings.get(), ...parseSettingsUpdate(value) })
     if (!settings.get().topics) db.clearTopicQueue()
     ipc.send(channels.settingsChanged, settings.get())
     return settings.get()
   })
-  ipc.handle(channels.requestOpen, (value) => ipc.send(channels.open, parseOpen(value)))
+  onPageArea((area) =>
+    area.ipc.handle(channels.requestOpen, (value) => {
+      const request = parseOpen(value)
+      // A note is written beside its page.
+      const target = request.note ? area.ipc : ipc
+      target.send(channels.open, request)
+    }),
+  )
   ipc.handle(channels.recall, (value) => recall(parseRecallRequest(value)))
   ipc.handle(channels.map, (value): MapResult => {
     const { range, text } = parseMapRequest(value)
@@ -901,11 +910,11 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     const { rows, total } = db.mapPages(since, text, MAP_LIMIT)
     return buildMap(rows, db.follows(rows.map((row) => row.id)), total)
   })
-  ipc.handle(channels.requestMap, () => ipc.send(channels.openMap, null))
+  everyWindow.handle(channels.requestMap, () => ipc.send(channels.openMap, null))
   ipc.handle(channels.cancelRecall, () => {
     recalling.get('ui')?.abort()
   })
-  ipc.handle(channels.requestRecall, (query) => {
+  everyWindow.handle(channels.requestRecall, (query) => {
     if (typeof query !== 'string' || query.length > MAX_QUERY) {
       throw new TypeError(`${channels.requestRecall} expects a short string`)
     }
@@ -917,8 +926,9 @@ export function register({ window, ipc, fileMenu }: MainContext): void {
     label: 'Note This Page…',
     accelerator: 'CmdOrCtrl+D',
     click: () => {
-      window.webContents.focus()
-      ipc.send(channels.open, { note: true } satisfies OpenRequest)
+      const area = focusedPageArea()
+      area?.window.webContents.focus()
+      area?.ipc.send(channels.open, { note: true } satisfies OpenRequest)
     },
   })
   fileMenu.push({

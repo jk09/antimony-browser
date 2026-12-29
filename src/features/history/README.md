@@ -40,6 +40,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`)
 
 ## Security surface
+- The prompt of every window may suggest pages, write notes, clear history, change its settings and open its pages (they show in the browser window; a note is written in the window of its page). Searching, the map and Recall are answered for the browser window only.
 - IPC: the chrome UI reads history (no visible text; screenshots and thumbnails as `data:image/jpeg` URLs), edits notes, deletes pages, clears history and toggles summaries; every argument is validated.
 - Web content: a fixed isolated-world script reads metadata and visible text; nothing is injected into the page's own world. With topics on, the title, description and first 2,000 characters of the text of every visited page without password or card fields go to the selected model (ADR 0032). With summaries on, text and a screenshot of high-dwell pages go to the selected model; pressing Enter in the history search sends candidate titles, URLs, summaries and notes (ADR 0023); the assistant can run the same search and sees up to 20 results (ADR 0012); Recall sends the same, plus with a sketch the sketch and up to 16 small screenshots of candidate pages (ADR 0010); the assistant's `recall_history` does the same with an image the user attached (ADR 0014). The map reads titles, addresses and keywords for the UI (`history:map`, validated range and text) and sends nothing to a model.
 
@@ -48,4 +49,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036

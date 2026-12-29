@@ -9,6 +9,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - Shared: `shared/tool-specs.ts` – every tool declared once (`ToolSpec` in `shared/tool-spec.ts`), from which come the model's definition (`toModelTool`), the argument validation and the help; `shared/help.ts` – the text of `/help` and the `help` tool; `shared/page-scripts.ts` – the fixed scripts run in the page's isolated world
 
 ## Invariants
+- Every window has an assistant with its own conversation and run, on the page its window shows; the settings are shared; closing the window stops its run – `main.test.ts › gives each window an assistant…`, `e2e/stacks.spec.ts › every window has a prompt…`
 - Everything is answered in the browser's language (`src/app/main/language.ts`: the locale's if the UI is translated into it, else English) – `main/agent.test.ts › systemPrompt`, `src/shared/language.test.ts`
 - The `/help` overview never shows a name that can't be typed; `/help all` is the reference, where each tool says what to ask instead (`ask`) – `shared/help.test.ts`
 - Help marks each command, skill and macro Script or AI, with the words of `src/shared/result-kind.ts` – `shared/help.test.ts`
@@ -39,7 +40,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - A run ends after 25 model steps (`--max-turns`) – `main/agent.test.ts › ends with an error after the step limit`
 
 ## Dependencies
-- Features: navigation (`getPage` from `main.ts`, the active tab, `NavigationState` from `ipc.ts`), passwords (`filledPassword`, `provideAssistantRunning`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them); stacks listens to `onRunStart`
+- Features: navigation (`onPageArea`, `pageAreaOf`, `focusedPageArea` from `main.ts`, `NavigationState` from `ipc.ts`), passwords (`filledPassword`, `provideAssistantRunning`); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, skills also `provideHelpTopics` (the agent imports none of them); stacks listens to `onRunStart`
 - App: `createJsonStore` (`src/app/main/json-store.ts`)
 - Electron: `webContents.executeJavaScriptInIsolatedWorld`, `sendInputEvent`, `insertText`, `capturePage`
 - Network: none of its own; the CLI talks to Anthropic
@@ -47,7 +48,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - Stored data: `userData/agent-settings.json` (model, page access, history access); debug log in memory only (last 20 runs); CLI conversations are saved by the CLI in its own sessions folder (for `--resume`); the MCP config (URL + token) is a 0600 temp file deleted after each run
 
 ## Security surface
-- IPC: the chrome UI can start runs, answer approvals, change model, page access and history access, show help (a name of at most 100 characters), read the tool names, and run `checkCli` (step results and messages only; it can't change the CLI path or any CLI argument).
+- IPC: a window's chrome UI reaches only its own window's assistant: runs, approvals, conversation and debug log. It can start runs, answer approvals, change model, page access and history access, show help (a name of at most 100 characters), read the tool names, and run `checkCli` (step results and messages only; it can't change the CLI path or any CLI argument).
 - Main: `complete` lets other features' main code send text and JPEGs to the selected model; they decide what may be sent (history: ADR 0006, 0010).
 - Import: `import_browsing_data` (kind `import`, replayable) reads a `.csv` path the user gave (or none: a file dialog) into history and stacks, grouped by site and topic; it needs no page access, the model-called form is approved every time ("Allow for this run" doesn't cover it) and the typed `/import-edge` skill isn't, and the model sees only a result line (ADR 0017).
 - Macros: the model can save, list and delete macros (ADR 0013); their signatures go to the model with every request.
@@ -60,4 +61,4 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018, 0029
+Spec: violet-harbinger-p7w3kd, copper-lantern-o7l4ma, still-meridian-r4v8nc, ember-ledger-h3x8vq, quartz-relay-c8m2vt, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, quiet-ledger-t9m4rx, spoken-macro-m4q7zt, amber-orbit-q7t3vn, first-light-w5k8rd, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-roster-v5n9qk, steady-helm-q2w7xd, brief-pruner-z8k3mf, settled-row-h4n6tp, fresh-label-n5j8ve, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk · ADRs: 0004, 0006, 0009, 0010, 0012, 0013, 0014, 0015, 0017, 0018, 0029, 0036

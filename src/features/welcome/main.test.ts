@@ -14,6 +14,7 @@ function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const ctx = {
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    everyWindow: { handle: (channel: string, fn: never) => handlers.set(channel, fn) },
     fileMenu: [] as MenuItemConstructorOptions[],
   }
   register(ctx as unknown as MainContext)

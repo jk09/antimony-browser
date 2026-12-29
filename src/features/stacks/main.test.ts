@@ -113,17 +113,20 @@ vi.mock('../navigation/main', () => ({
     resolver = value
   },
 }))
+let portOf: ((window: unknown) => StackPort) | null = null
+/** The browser window's. */
 let stackPort: StackPort | null = null
+let runStarted: ((window: unknown) => void) | null = null
 let startRun: (() => void) | null = null
 const complete = vi.fn<(request: { system: string; text: string }) => Promise<{ text: string }>>()
 vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'English' }))
 vi.mock('../agent/main', () => ({
   complete: (request: { system: string; text: string }) => complete(request),
-  onRunStart: (listener: () => void) => {
-    startRun = listener
+  onRunStart: (listener: (window: unknown) => void) => {
+    runStarted = listener
   },
-  provideStacks: (port: StackPort) => {
-    stackPort = port
+  provideStacks: (value: (window: unknown) => StackPort) => {
+    portOf = value
   },
 }))
 
@@ -146,7 +149,7 @@ const { register, importStacks, focusSystemPage } = await import('./main')
 const { channels } = await import('./ipc')
 
 /** A stack's own window, as `openWindow` gives it. */
-function fakeWindow() {
+function fakeWindow(shared: Map<string, (...args: unknown[]) => unknown>) {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const listeners = new Map<string, () => void>()
   const window = {
@@ -163,7 +166,8 @@ function fakeWindow() {
     window,
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
     load: vi.fn(),
-    call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args),
+    call: (channel: string, ...args: unknown[]) =>
+      (handlers.get(channel) ?? shared.get(channel))!(...args),
     channels: () => [...handlers.keys()],
   }
 }
@@ -191,23 +195,28 @@ function setup(dir?: string, home: string | null = null) {
   let onInput: ((event: { preventDefault(): void }, input: object) => void) | null = null
   const focusUi = vi.fn()
   setHidden.mockClear()
-  const extra = fakeWindow()
+  const shared = new Map<string, (...args: unknown[]) => unknown>()
+  const extra = fakeWindow(shared)
+  const main = {
+    on: () => {},
+    isMinimized: () => false,
+    show: () => {},
+    focus: vi.fn(),
+    webContents: {
+      focus: focusUi,
+      on: (_: string, listener: typeof onInput) => (onInput = listener),
+    },
+  }
   register({
     openWindow: () => extra,
-    window: {
-      on: () => {},
-      isMinimized: () => false,
-      show: () => {},
-      focus: () => {},
-      webContents: {
-        focus: focusUi,
-        on: (_: string, listener: typeof onInput) => (onInput = listener),
-      },
-    },
+    window: main,
     browsingSession: {},
     fileMenu,
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send },
+    everyWindow: { handle: (channel: string, fn: never) => shared.set(channel, fn), send },
   } as unknown as MainContext)
+  stackPort = portOf!(main)
+  startRun = () => runStarted!(main)
   /** Presses Ctrl/Cmd+`key` in the chrome UI; returns whether the key was taken. */
   const press = (key: string, input: object = {}) => {
     const preventDefault = vi.fn()
@@ -226,7 +235,8 @@ function setup(dir?: string, home: string | null = null) {
     )
     return preventDefault.mock.calls.length > 0
   }
-  const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
+  const call = (channel: string, ...args: unknown[]) =>
+    (handlers.get(channel) ?? shared.get(channel))!(...args)
   const state = () => call(channels.state) as StacksState
   const nav = (tabId: number, url: string, entry: 'new' | 'back' | 'replaced' = 'new') =>
     fire({ tabId, type: 'navigated', url, status: 200, transition: 'link', entry })
@@ -258,6 +268,7 @@ function setup(dir?: string, home: string | null = null) {
     press,
     focusUi,
     extra,
+    main,
   }
 }
 
@@ -306,12 +317,15 @@ describe('stacks main', () => {
       expect(tabs.calls.slice(-2)).toEqual(['create 2 https://site.example/a2', 'window 2'])
     })
 
-    it('answers the window about its own stack only', () => {
+    it('names the other stacks to the window, but changes only its own there', () => {
       const { call, id, extra, own } = two()
       const other = id('a')
       call(channels.openWindow, id('b'))
-      expect(extra.channels()).not.toContain(channels.switch)
-      expect(extra.channels()).not.toContain(channels.pages)
+      expect(own().stacks.map((s) => s.name)).toEqual(['b', 'a'])
+      expect(own().current!.name).toBe('b')
+      for (const refused of [channels.close, channels.create, channels.rename, channels.move]) {
+        expect(extra.channels()).not.toContain(refused)
+      }
       expect(() => extra.call(channels.setMuted, { stackId: other, muted: true })).toThrow(
         TypeError,
       )
@@ -341,6 +355,78 @@ describe('stacks main', () => {
         expect(state().current!.name).toBe('b')
         expect(tabs.activeId).toBe(2)
       }
+    })
+
+    /** `a` in the browser window, `b` in its own, `c` in none. */
+    const three = () => {
+      const app = two()
+      tabs.open.add(3)
+      tabs.next = 4
+      tabs.activate(3)
+      app.visit(3, 'c')
+      app.call(channels.switch, app.id('a'))
+      app.call(channels.openWindow, app.id('b'))
+      return { ...app, port: portOf!(app.extra.window) }
+    }
+
+    it('gives the window’s assistant the stack shown there as the current one', () => {
+      const { port, state, own, extra } = three()
+      const current = (of: StackPort) => of.list().find((stack) => stack.current)!.name
+      expect([current(stackPort!), current(port)]).toEqual(['a', 'b'])
+
+      port.switch('c')
+      expect(own().current!.name).toBe('c')
+      expect(tabs.calls.at(-1)).toBe('window 3')
+      expect([current(stackPort!), current(port)]).toEqual(['a', 'c'])
+      expect(
+        state()
+          .stacks.filter((s) => s.ownWindow)
+          .map((s) => s.name),
+      ).toEqual(['c'])
+
+      // From the browser window too, which goes on to another stack.
+      port.switch('a')
+      expect(own().current!.name).toBe('a')
+      expect(state().current!.name).toBe('b')
+
+      port.open()
+      expect(own().current).toMatchObject({ name: '', rows: [] })
+      expect(state().current!.name).toBe('b')
+      expect(extra.window.close).not.toHaveBeenCalled()
+    })
+
+    it('goes to a stack typed in the window’s prompt there, or where it is shown', () => {
+      const { id, state, own, extra, main } = three()
+      extra.call(channels.switch, id('a'))
+      expect(main.focus).toHaveBeenCalledOnce()
+      expect(own().current!.name).toBe('b')
+      extra.call(channels.switch, id('c'))
+      expect(own().current!.name).toBe('c')
+      expect(state().current!.name).toBe('a')
+      const pages = extra.call(channels.pages) as StackPages[]
+      const page = pages.find((s) => s.name === 'b')!.rows[0]!.id
+      extra.call(channels.openPage, { stackId: id('b'), nodeId: page })
+      expect(own().current!.name).toBe('b')
+      expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
+      expect(() => extra.call(channels.switch, 'nope')).toThrow(TypeError)
+    })
+
+    it('leaves the System stack shown when another window’s assistant starts to work', () => {
+      const { call, state, extra } = three()
+      call(channels.openSystemPage, 'history')
+      runStarted!(extra.window)
+      expect(state().current!.id).toBe('system')
+      startRun!()
+      expect(state().current!.name).toBe('a')
+    })
+
+    it('raises the browser window for one of its own pages asked for in another window', () => {
+      const { call, extra, main } = three()
+      call(channels.openSystemPage, 'history')
+      expect(main.focus).not.toHaveBeenCalled()
+      extra.window.isFocused.mockReturnValue(true)
+      call(channels.openSystemPage, 'skills')
+      expect(main.focus).toHaveBeenCalledOnce()
     })
 
     it('brings the window to the front when the stack is chosen', () => {

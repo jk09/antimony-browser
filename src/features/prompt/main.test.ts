@@ -26,8 +26,19 @@ const image = {
 const page = { focus: vi.fn(), capturePage: vi.fn(async () => image) }
 let pageContents: typeof page | null = page
 const setHidden = vi.fn()
+interface Area {
+  window: { webContents: unknown }
+  contents: () => unknown
+}
+let onArea: (area: Area) => void = () => {}
+let areas: Area[] = []
+let focused = 0
 vi.mock('../navigation/main', () => ({
-  getPage: () => ({ contents: () => pageContents, setHidden }),
+  onPageArea: (listener: typeof onArea) => (onArea = listener),
+  pageAreaOf: (contents: unknown) =>
+    areas.find((area) => area.window.webContents === contents || area.contents() === contents) ??
+    null,
+  focusedPageArea: () => areas[focused],
 }))
 
 const { isFieldOfViewKey, isSidebarPromptKey, isToggleKey, register } = await import('./main')
@@ -61,17 +72,61 @@ const { channels } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
   const ctx = {
     window: { webContents: fakeContents() },
     browsingSession: { name: 'browsing' },
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    ipc,
+    everyWindow: ipc,
     fileMenu: [] as MenuItemConstructorOptions[],
   }
   register(ctx as unknown as MainContext)
-  return { ctx, call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args) }
+  areas = []
+  focused = 0
+  const open = (area: object) => {
+    areas.push(area as Area)
+    onArea(area as Area)
+  }
+  open({
+    ...ctx,
+    main: true,
+    contents: () => pageContents,
+    page: { setHidden },
+  })
+  return {
+    ctx,
+    call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args),
+    open,
+  }
 }
 
 describe('prompt main', () => {
+  it('acts on the window with the focus from the menu, and on the window the key is pressed in', () => {
+    const { ctx, open } = setup()
+    const own = fakeContents()
+    const page = fakeContents(ctx.browsingSession)
+    const ipc = { handle: vi.fn(), send: vi.fn() }
+    open({ window: { webContents: own }, ipc, contents: () => page, page: { setHidden } })
+    const item = (id: string) =>
+      (ctx.fileMenu.find((entry) => entry.id === id)!.click as () => void)()
+    focused = 1
+    item('prompt-toggle')
+    item('prompt')
+    expect(ipc.send.mock.calls).toEqual([
+      [channels.toggle, null],
+      [channels.open, null],
+    ])
+    expect(own.focus).toHaveBeenCalledTimes(2)
+    focused = 0
+    const input = key({
+      alt: true,
+      ...(process.platform === 'darwin' && { control: false, meta: true }),
+    })
+    own.input!({ preventDefault: vi.fn() }, input)
+    expect(ipc.send).toHaveBeenCalledTimes(3)
+    expect(ctx.ipc.send).not.toHaveBeenCalled()
+  })
+
   it('records history, keeps it across restarts and clears it', () => {
     const first = setup()
     first.call(channels.record, { kind: 'url', text: 'https://a.com/' })
