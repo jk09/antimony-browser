@@ -1,33 +1,34 @@
 # passwords
 
-Fills and saves logins, kept encrypted on this computer (behind Windows Hello on Windows) or in your Bitwarden vault, and lets sites use passkeys through the system's own dialog.
+Saves logins that worked, encrypted by the operating system on this computer, fills them by itself (after Windows Hello once per start on Windows), and lets sites use passkeys through the system's own dialog.
 
 ## Entry points
-- UI: `ui/KeyButton.tsx` – the key beside the address bar on https and localhost pages, opens the native menu (File → Fill Login…, Ctrl/Cmd+Shift+L does too): logins matching the page, lock or unlock Bitwarden, generate, save, manage
-- UI: `ui/PasswordsView.tsx` – the Passwords page, in the System stack (stacks), over the page area; leaving or closing it drops a revealed password (`/passwords`, File → Passwords…): unlock, search, show, copy, add, edit, delete (this computer only); `ui/SaveBar.tsx` – at the top of the assistant panel after a login was submitted
-- IPC: `passwords:menu`, `status`, `list`, `save`, `delete`, `reveal`, `copy`, `generate`, `unlock`, `lock`, `answer-offer`, `request-open` (UI → main); `open`, `list-changed`, `offer-changed` (main → UI) – `ipc.ts`
-- Main: `register` in `main.ts`; `main/local-store.ts` (`passwords.json`), `main/bitwarden.ts` (the user's `bw`: `BW_PATH`, PATH, install folders), `main/hello.ts` (Windows Hello through a fixed PowerShell script), `main/page.ts` (isolated world 1004); `select-webauthn-account` asks which account of a security key to use
-- Main, for other features: `filledPassword(contents)` – whether the page still holds a filled password and shows it as text
+- UI: `ui/KeyButton.tsx` – the key beside the address bar on https and localhost pages, opens the native menu (File → Fill Login…, Ctrl/Cmd+Shift+L does too): logins matching the page, generate, save, manage
+- UI: `ui/PasswordsView.tsx` – the Passwords page, in the System stack (stacks), over the page area; leaving or closing it drops a revealed password (`/passwords`, File → Passwords…): search, show, copy, add, edit, delete; `ui/SaveBar.tsx` – at the top of the assistant panel after a sign-in that worked
+- IPC: `passwords:menu`, `status`, `list`, `save`, `delete`, `reveal`, `copy`, `generate`, `answer-offer`, `request-open` (UI → main); `open`, `list-changed`, `offer-changed` (main → UI) – `ipc.ts`
+- Main: `register` in `main.ts`; `main/local-store.ts` (`passwords.json`), `main/hello.ts` (Windows Hello through a fixed PowerShell script), `main/page.ts` (isolated world 1004, scripts in `shared/page-scripts.ts`); `select-webauthn-account` asks which account of a security key to use
+- Main, for other features: `filledPassword(contents)` – whether the page still holds a filled password and shows it as text; `provideAssistantRunning` – agent says when it works
 
 ## Invariants
-- A login is offered only on its host or a subdomain, and filled only on https or localhost, in the main frame, on a menu choice, if the tab and origin are still the same – `shared/match.test.ts`, `main.test.ts › filling`, `shared/page-scripts.test.ts › fillLogin`
+- Filled by itself: only on exactly the saved origin, https or localhost, main frame, empty visible fields, no sign-up form, not while the assistant works; the login used last, or the one of the username on the page – `main.test.ts › a sign-in without a click`, `shared/page-scripts.test.ts › signInForm`
+- The key menu also offers logins of the parent domain; nothing is filled if the tab or origin changed meanwhile – `shared/match.test.ts`, `main.test.ts › filling`
+- Windows Hello: once per browser start before filling, not again by itself after a refusal; before showing or copying again after 5 minutes without use – `main.test.ts › a sign-in without a click`, `› Windows Hello`
+- A login is offered only once its sign-in worked, and stored only on an answer; until then it waits in main – `main.test.ts › the offer to save a login that worked`
 - Passwords on disk are encrypted; nothing is saved without real encryption (Linux `basic_text`) – `main/local-store.test.ts`
-- Windows Hello guards logins on this computer, again after 5 minutes without use – `main.test.ts › Windows Hello`
-- Secrets never appear in `bw` arguments, errors or logs; an unlocked vault is listed without passwords and locks after 15 minutes without use – `main/bitwarden.test.ts`
-- The UI gets a password only on Show; a submitted one waits in main and is stored only on an answer – `main.test.ts › the chrome UI`, `› the offer to save a submitted login`
+- The UI gets a password only on Show – `main.test.ts › the chrome UI`
 
 ## Dependencies
-- Features: stacks (`openSystemPage`, through its bridge), navigation (`getPage`, `onPageEvent`); used by agent (screenshots), history (sensitive pages), prompt (`/passwords`)
-- Electron: `safeStorage`, `Menu`, `dialog`, `clipboard`; Node `child_process` (`bw`, Windows PowerShell)
-- Stored data: `userData/passwords.json` (site, username and encrypted password; sites never to ask about)
+- Features: stacks (`openSystemPage`, through its bridge), navigation (`getPage`, `onPageEvent`); used by agent (screenshots, `provideAssistantRunning`), history (sensitive pages), prompt (`/passwords`)
+- Electron: `safeStorage`, `Menu`, `dialog`, `clipboard`; Node `child_process` (Windows PowerShell)
+- Stored data: `userData/passwords.json` (site, username, encrypted password, last use; sites never to ask about)
 
 ## Security surface
-- The page can read what is filled into it, and other programs of the same user can decrypt `passwords.json` (ADR 0025). Windows' clipboard history can keep a copied password.
-- Main reads the login of a form the user submits, in every https page (ADR 0027). Web content gets no preload, IPC or permission.
+- The page can read what is filled into it, without a click too (ADR 0034); other programs of the same user can decrypt `passwords.json` (ADR 0025). Windows' clipboard history can keep a copied password.
+- Main reads the login the user sends in every https page (ADRs 0027, 0034). Web content gets no preload, IPC or permission.
 
 ## Feature flags
 | Flag | Default | Owner | Remove by |
 |---|---|---|---|
 | – | | | |
 
-Spec: guarded-cedar-k7p3xw, tidy-annex-v5k8rd · ADRs: 0025, 0026, 0027, 0031
+Spec: plain-keyring-h4w8tz, tidy-annex-v5k8rd · ADRs: 0025, 0027, 0031, 0033, 0034

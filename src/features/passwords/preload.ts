@@ -7,11 +7,9 @@ export const passwordsBridge: PasswordsApi = {
   list: () => ipcRenderer.invoke(channels.list),
   save: (login) => ipcRenderer.invoke(channels.save, login),
   delete: (id) => ipcRenderer.invoke(channels.delete, id),
-  reveal: (ref) => ipcRenderer.invoke(channels.reveal, ref),
-  copy: (ref) => ipcRenderer.invoke(channels.copy, ref),
+  reveal: (id) => ipcRenderer.invoke(channels.reveal, id),
+  copy: (id) => ipcRenderer.invoke(channels.copy, id),
   generate: () => ipcRenderer.invoke(channels.generate),
-  unlock: (masterPassword) => ipcRenderer.invoke(channels.unlock, masterPassword),
-  lock: () => ipcRenderer.invoke(channels.lock),
   answerOffer: (id, answer) => ipcRenderer.invoke(channels.answerOffer, id, answer),
   onOfferChanged: (listener) => {
     const wrapped = (_: unknown, offer: SaveOffer | null) => listener(offer)

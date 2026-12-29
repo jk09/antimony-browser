@@ -23,7 +23,6 @@ import type { NavigationState } from '../../features/navigation/ipc'
 import type {
   Login,
   LoginInput,
-  LoginRef,
   OpenRequest as PasswordsOpen,
   PasswordsStatus,
   OfferAnswer,
@@ -214,19 +213,14 @@ export function fakeApi(
       menu: vi.fn(async () => {}),
       status: vi.fn(
         async (): Promise<PasswordsStatus> =>
-          options.passwordsStatus ?? {
-            local: { available: true, reason: '' },
-            bitwarden: { state: 'missing', email: '' },
-          },
+          options.passwordsStatus ?? { available: true, reason: '' },
       ),
       list: vi.fn(async () => options.logins ?? []),
       save: vi.fn(async (_login: LoginInput): Promise<Result> => ({ ok: true })),
       delete: vi.fn(async (_id: string): Promise<Result> => ({ ok: true })),
-      reveal: vi.fn(async (_ref: LoginRef): Promise<Secret> => ({ ok: true, password: 'hunter2' })),
-      copy: vi.fn(async (_ref: LoginRef): Promise<Result> => ({ ok: true })),
+      reveal: vi.fn(async (_id: string): Promise<Secret> => ({ ok: true, password: 'hunter2' })),
+      copy: vi.fn(async (_id: string): Promise<Result> => ({ ok: true })),
       generate: vi.fn(async () => 'Generated-1'),
-      unlock: vi.fn(async (_master: string): Promise<Result> => ({ ok: true })),
-      lock: vi.fn(async () => {}),
       requestOpen: vi.fn(async () => passwordsOpen.emit({})),
       onOpen: passwordsOpen.subscribe,
       onListChanged: passwordsChanged.subscribe,

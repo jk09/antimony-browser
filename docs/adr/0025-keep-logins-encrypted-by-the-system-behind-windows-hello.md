@@ -1,6 +1,6 @@
 # 0025. Keep logins encrypted by the operating system, behind Windows Hello
 
-- Status: Accepted
+- Status: Accepted (when Windows Hello is asked superseded by 0034)
 - Date: 2026-12-27
 - Features: passwords, agent, history
 - Spec: guarded-cedar-k7p3xw

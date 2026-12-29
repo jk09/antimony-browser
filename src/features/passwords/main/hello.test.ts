@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
-import type { SpawnFn } from './bitwarden'
-import { askWindowsHello, HELLO_SCRIPT, parseHello } from './hello'
+import { askWindowsHello, HELLO_SCRIPT, parseHello, type SpawnFn } from './hello'
 
 function fakeSpawn(output: string | null, code = 0) {
   const spawn = vi.fn(() => {

@@ -89,7 +89,7 @@ export const promptCommands: CommandInfo[] = [
   {
     name: 'passwords',
     usage: '',
-    description: 'Show, add and change saved logins, and unlock Bitwarden',
+    description: 'Show, add, change and delete saved logins',
   },
   {
     name: 'feedback',

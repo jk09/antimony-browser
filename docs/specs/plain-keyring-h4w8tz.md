@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | Save a login after a successful sign-in and fill it automatically next time; Bitwarden support removed |
 | **Spec ID** | plain-keyring-h4w8tz |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-29 18:40 +01:00 |
-| **Last updated** | 2026-12-29 18:40 +01:00 |
+| **Last updated** | 2026-12-29 19:10 +01:00 |
 | **Affected features** | passwords, agent, prompt |
 | **Target release** | – |
-| **Related links** | Spec guarded-cedar-k7p3xw; ADRs 0025, 0026, 0027; PR #123 |
+| **Related links** | Spec guarded-cedar-k7p3xw; ADRs 0025, 0026, 0027, 0033, 0034; PRs #123, #141 |
 
 ## 2. Summary
 
@@ -32,7 +32,7 @@ How Edge does it, and where Antimony stands (checked 2026-12-29):
 | --- | --- | --- | --- |
 | Storage | Passwords encrypted with AES; the key is protected by DPAPI on Windows ([Microsoft](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-security-password-manager-security)) | The same: Electron `safeStorage` (Chromium's OSCrypt), key protected by DPAPI | Unchanged |
 | Saving | Asks after sign-in ([Microsoft](https://support.microsoft.com/en-us/article/54fba061-1385-86ad-a62e-42350a9d77db)) | Asks on submit, right or wrong | Asks once the sign-in seems to have worked |
-| Filling | By itself; a device sign-in first is optional ([Microsoft](https://learn.microsoft.com/en-us/deployEdge/microsoft-edge-browser-policies/primarypasswordsetting)) | On a menu choice, after Windows Hello | By itself, without Windows Hello |
+| Filling | By itself; a device sign-in first is optional ([Microsoft](https://learn.microsoft.com/en-us/deployEdge/microsoft-edge-browser-policies/primarypasswordsetting)) | On a menu choice, after Windows Hello | By itself, after Windows Hello once per browser start |
 | Showing a password | May ask for the device PIN or password | Windows Hello | Unchanged |
 
 What Windows offers for the storage:
@@ -72,7 +72,7 @@ What Windows offers for the storage:
 6. **Several accounts.** The one used last is filled; the key menu switches to another.
 7. **Saving.** A submitted login waits in main until the sign-in seems to have worked: the page moved on and shows no password field, or the field is gone. Then the bar asks Save / Not now / Never for this site. If the password field is back, the login is dropped.
 8. **Changed password.** The same bar offers Update when the username is known with another password.
-9. **Windows Hello** is asked before a password is shown or copied, not before filling.
+9. **Windows Hello** is asked before the first fill after each browser start, as Jozef chose on 2026-12-29 (Edge fills without asking unless told otherwise). If it is declined, Antimony doesn't ask again by itself; picking a login in the key menu does. Showing or copying a password asks again after 5 minutes without use.
 
 ## 8. Non-Functional Requirements
 
@@ -85,7 +85,7 @@ What Windows offers for the storage:
 
 ## 9. UX / UI Notes
 
-- User flow: sign in once → Save → next time the fields are already filled → press Sign in.
+- User flow: sign in once → Save → next time, Windows Hello if it is the first fill since the start → the fields are filled → press Sign in.
 - Visual considerations: the save bar has one Save button; the Passwords page loses the Bitwarden section and the source tags.
 - Edge cases: wrong password, sign-in by script, signing out and back in, two accounts, a tab switched while loading.
 
@@ -94,20 +94,21 @@ What Windows offers for the storage:
 - Proposed approach: a fixed isolated-world script resolves when a fillable form is visible (mutation observer), like the submit watch; main then fills it with the existing `fillLogin`. `passwords.json` gets an optional last-used time.
 - Process split: as today; IPC loses `status` for Bitwarden, `unlock`, `lock` and the source.
 - Dependencies: navigation, and agent for "is a run in progress". No npm packages.
-- ADRs: one that drops Bitwarden (supersedes 0026) and one for filling without a click or Windows Hello and for saving after success (supersedes parts of 0025 and 0027).
+- ADRs: one that drops Bitwarden (supersedes 0026) and one for filling without a click and for saving after success (supersedes parts of 0025 and 0027).
 - Risks / unknowns: "worked" is a guess, as in every browser; a sign-in page that keeps a password field after success isn't offered, and Save This Login… covers it. Google may refuse to sign in at all in an embedded browser; untested.
 - Open questions: –
 
 ## 11. Acceptance Criteria
 
-- [ ] No Bitwarden code, text, setting or test is left outside the old spec and ADRs.
-- [ ] After a successful sign-in and Save, the next visit has both fields filled without a click, also after a restart.
-- [ ] A wrong password is not offered; a changed one is offered as an update.
-- [ ] Nothing is filled in the cases of requirement 5.
-- [ ] A two-page sign-in is filled on both pages.
-- [ ] `passwords.json` contains no plain-text password, and logins saved before the change still work.
-- [ ] No password reaches a model request, history or a thumbnail.
-- [ ] On Windows, showing or copying a password asks Windows Hello.
+- [x] No Bitwarden code, text, setting or test is left outside the old spec and ADRs.
+- [x] After a successful sign-in and Save, the next visit has both fields filled without a click, also after a restart.
+- [x] A wrong password is not offered; a changed one is offered as an update.
+- [x] Nothing is filled in the cases of requirement 5.
+- [x] A two-page sign-in is filled on both pages.
+- [x] `passwords.json` contains no plain-text password, and logins saved before the change still work.
+- [x] No password reaches a model request, history or a thumbnail.
+- [x] Windows Hello is asked once before the first fill of a browser run; declining it fills nothing and it isn't asked again by itself.
+- [ ] On Windows, the Windows Hello prompt appears for filling, showing and copying (manual check).
 
 ## 12. Testing / Verification
 
@@ -118,8 +119,10 @@ What Windows offers for the storage:
 ## 13. Rollout / Follow-up
 
 - Rollout plan: one pull request.
-- Follow-up work: an optional Windows Hello prompt before filling, as Edge offers.
+- Follow-up work: –
 
 ## 14. Changes during implementation
 
-–
+- Sign-ins that submit no form (drawn by script, as on many large sites) are recognised too: Enter in a password field or a pressed button counts. This was not planned, but such sites would never have been offered.
+- The username typed on the first page of a two-page sign-in is remembered for the second, so the saved login has one.
+- The offer waits up to a minute for a sign-in to finish, then is dropped.

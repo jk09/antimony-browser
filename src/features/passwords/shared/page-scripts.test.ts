@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
-import { filledState, fillLogin, fillNewPassword, readLogin, scriptSource } from './page-scripts'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  filledState,
+  fillLogin,
+  fillNewPassword,
+  readLogin,
+  scriptSource,
+  signInForm,
+  signInState,
+  watchSubmit,
+} from './page-scripts'
 
 const origin = location.origin
 const login = { origin, username: 'ann', password: 'pw-1' }
 const value = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!.value
 
 beforeEach(() => {
-  delete (globalThis as { antimonyFilled?: unknown }).antimonyFilled
+  for (const key of Object.keys(globalThis)) {
+    if (key.startsWith('antimony')) delete (globalThis as Record<string, unknown>)[key]
+  }
 })
 
 describe('fillLogin', () => {
@@ -45,6 +56,72 @@ describe('fillLogin', () => {
     expect(fillLogin(login)).toBe('filled')
     expect([value('n'), value('c')]).toEqual(['', 'pw-1'])
   })
+})
+
+describe('signInForm', () => {
+  const fill = { username: 'ann', password: 'pw-1' }
+  const wait = () => signInForm({ origin, fill: null }) as Promise<unknown>
+
+  it('fills an empty sign-in form once, also when the user empties it again', async () => {
+    document.body.innerHTML = '<form><input id="u"><input id="p" type="password"></form>'
+    await expect(wait()).resolves.toEqual({ asks: 'password', username: '' })
+    expect(signInForm({ origin: 'https://x.test', fill })).toBe('wrong-page')
+    expect(signInForm({ origin, fill: { ...fill, password: '' } })).toBe('no-field')
+    expect(value('u')).toBe('')
+    expect(signInForm({ origin, fill })).toBe('filled')
+    expect([value('u'), value('p')]).toEqual(['ann', 'pw-1'])
+    expect(filledState(null)).toEqual({ held: true, shown: false })
+    document.querySelector<HTMLInputElement>('#p')!.value = ''
+    expect(signInForm({ origin, fill })).toBe('no-field')
+  })
+
+  it.each([
+    ['typed already', '<input id="u"><input type="password" value="x">'],
+    ['sign-up', '<input id="u"><input type="password"><input type="password">'],
+    ['new password', '<input id="u"><input type="password" autocomplete="new-password">'],
+    ['a code', '<input type="password" autocomplete="one-time-code">'],
+    ['a decoy', '<div aria-hidden="true"><input type="password"></div>'],
+    ['read-only', '<input type="password" readonly>'],
+    ['another user', '<input id="u" value="bob"><input type="password">'],
+    ['a newsletter', '<input type="email" autocomplete="email">'],
+  ])('leaves alone: %s', (_name, html) => {
+    document.body.innerHTML = `<form>${html}</form>`
+    expect(signInForm({ origin, fill })).toBe('no-field')
+  })
+
+  it('waits for a form drawn later, and fills a sign-in of two steps', async () => {
+    document.body.innerHTML = '<input id="n" autocomplete="username webauthn">'
+    await expect(wait()).resolves.toEqual({ asks: 'username', username: '' })
+    expect(signInForm({ origin, fill: { ...fill, password: '' } })).toBe('username')
+    expect(value('n')).toBe('ann')
+    const next = wait()
+    await expect(wait()).resolves.toBeNull()
+    document.body.innerHTML =
+      '<input type="email" value="ann" readonly hidden><input id="p" type="password">'
+    await expect(next).resolves.toEqual({ asks: 'password', username: 'ann' })
+    expect(signInForm({ origin, fill })).toBe('filled')
+    expect(value('p')).toBe('pw-1')
+  })
+})
+
+it('signInState tells whether a password is asked for and whether another page loaded', () => {
+  document.body.innerHTML = '<input type="password">'
+  expect(signInState(null)).toMatchObject({ left: true, asks: true })
+  Object.assign(globalThis, { antimonyAttempt: true })
+  document.body.innerHTML = '<div aria-hidden="true"><input type="password"></div>'
+  expect(signInState(null)).toMatchObject({ left: false, asks: false })
+})
+
+it('watchSubmit ignores what a script of the page does', async () => {
+  document.body.innerHTML =
+    '<form><input id="u" value="ann"><input type="password" value="pw"><button type="button" id="b">Go</button></form>'
+  const answered = vi.fn()
+  void watchSubmit({ origin }).then(answered)
+  document.querySelector<HTMLButtonElement>('#b')!.click()
+  document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true }))
+  await Promise.resolve()
+  expect(answered).not.toHaveBeenCalled()
+  await expect(watchSubmit({ origin })).resolves.toBeNull()
 })
 
 describe('new passwords', () => {
@@ -86,4 +163,7 @@ it('scriptSource works without anything outside the scripts', () => {
   expect(run(scriptSource(readLogin, { origin }))).toEqual({ username: 'ann', password: 'pw-1' })
   expect(run(scriptSource(filledState, null))).toEqual({ held: true, shown: false })
   expect(run(scriptSource(fillNewPassword, { origin, password: 'x' }))).toBe('no-field')
+  expect(run(scriptSource(signInForm, { origin, fill: login }))).toBe('no-field')
+  expect(run(scriptSource(signInState, null))).toMatchObject({ asks: true })
+  expect(run(scriptSource(watchSubmit, { origin }))).toBeInstanceOf(Promise)
 })

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createLocalStore, type Encryption } from './local-store'
 
 const encryption = (backend = 'gnome_libsecret', available = true): Encryption => ({
@@ -22,7 +22,6 @@ it('keeps logins across restarts and never writes a password in plain text', () 
   const store = createLocalStore(file, encryption(), 'linux')
   const [saved] = store.list()
   expect(saved).toEqual({
-    source: 'local',
     id: saved!.id,
     name: 'example.com',
     username: 'ann',
@@ -52,4 +51,20 @@ it('saves nothing without real encryption', () => {
   const none = createLocalStore(newFile(), encryption('', false), 'win32')
   expect(() => none.save(login)).toThrow('no way to encrypt')
   expect(plain.list()).toEqual([])
+})
+
+it('lists the logins of exactly one origin, the one used last first', () => {
+  const file = newFile()
+  const store = createLocalStore(file, encryption(), 'linux')
+  store.save(login)
+  store.save({ ...login, username: 'bob' })
+  store.save({ ...login, url: 'https://www.example.com' })
+  const ids = store.list().map(({ id }) => id)
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+  store.touch(ids[0]!)
+  expect(store.forOrigin(login.url).map(({ username }) => username)).toEqual(['ann', 'bob'])
+  store.flush()
+  const again = createLocalStore(file, encryption(), 'linux')
+  expect(again.forOrigin(login.url).map(({ id }) => id)).toEqual([ids[0], ids[1]])
+  vi.restoreAllMocks()
 })

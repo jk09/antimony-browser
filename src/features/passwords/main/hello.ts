@@ -1,6 +1,7 @@
-import { spawn as nodeSpawn } from 'node:child_process'
+import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { join } from 'node:path'
-import type { SpawnFn } from './bitwarden'
+
+export type SpawnFn = (command: string, args: string[], options: SpawnOptions) => ChildProcess
 
 export type HelloResult = 'verified' | 'denied' | 'unavailable'
 

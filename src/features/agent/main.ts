@@ -4,6 +4,7 @@ import type { MainContext } from '../../app/main/features'
 import { browserLanguage } from '../../app/main/language'
 import { createJsonStore } from '../../app/main/json-store'
 import { getPage } from '../navigation/main'
+import { provideAssistantRunning } from '../passwords/main'
 import { channels } from './ipc'
 import { Agent, type Step } from './main/agent'
 import { pageBrowser } from './main/browser'
@@ -198,6 +199,7 @@ export function register({ ipc, fileMenu }: MainContext): void {
     onDebug: (event, label) => ipc.send(channels.debugLogChanged, { event, label }),
   })
   agent = current
+  provideAssistantRunning(() => working)
 
   ipc.handle(channels.run, (value) => {
     const input = parseRunInput(value)

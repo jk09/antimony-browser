@@ -7,8 +7,6 @@ export const channels = {
   reveal: 'passwords:reveal',
   copy: 'passwords:copy',
   generate: 'passwords:generate',
-  unlock: 'passwords:unlock',
-  lock: 'passwords:lock',
   // /passwords: the UI asks main to open the Passwords page (main relays it, as for skills).
   requestOpen: 'passwords:request-open',
   answerOffer: 'passwords:answer-offer',
@@ -21,52 +19,41 @@ export const channels = {
 export const MAX_FIELD = 1000
 export const MAX_URL = 2048
 
-/** Where a login is kept: encrypted on this computer, or in the user's Bitwarden vault. */
-export type LoginSource = 'local' | 'bitwarden'
-
-/** Names one login across both sources. */
-export interface LoginRef {
-  source: LoginSource
+/** A saved login as the chrome UI sees it: never with its password. */
+export interface Login {
   id: string
-}
-
-/** A login as the chrome UI sees it: never with its password. */
-export interface Login extends LoginRef {
-  /** Bitwarden's item name, or the site's host. */
+  /** The site's host. */
   name: string
   username: string
-  /** The first address it is for; '' if it has none. */
+  /** The site's origin. */
   url: string
 }
 
-export type BitwardenState = 'missing' | 'logged-out' | 'locked' | 'unlocked'
-
+/** Whether logins can be kept on this computer; `reason` says why not. */
 export interface PasswordsStatus {
-  /** Whether logins can be kept on this computer; `reason` says why not. */
-  local: { available: boolean; reason: string }
-  bitwarden: { state: BitwardenState; email: string }
+  available: boolean
+  reason: string
 }
 
 /** A login to add, or with `id` to change; an empty password keeps the stored one. */
 export interface LoginInput {
-  source: LoginSource
   id?: string
   url: string
   username: string
   password: string
 }
 
-/** A login submitted in a page that could be saved. Its password stays in the main process. */
+/** A login that worked in a page and could be saved. Its password stays in the main process. */
 export interface SaveOffer {
   id: number
   host: string
   username: string
-  /** Where it can be kept; `update` replaces the password of a login already there. */
-  places: { source: LoginSource; update: boolean }[]
+  /** Whether it replaces the password of a login already saved. */
+  update: boolean
 }
 
-/** Where to save the offered login, not at all, or never for its site. */
-export type OfferAnswer = LoginSource | 'dismiss' | 'never'
+/** Save the offered login, leave it, or never ask for its site. */
+export type OfferAnswer = 'save' | 'dismiss' | 'never'
 
 /** Expected failures come back as text to show; it never contains a password. */
 export type Result = { ok: true } | { ok: false; error: string }
@@ -80,19 +67,15 @@ export interface OpenRequest {
 export interface PasswordsApi {
   /** Shows the native menu with the logins for the current page. */
   menu(): Promise<void>
-  /** Asks Bitwarden's CLI for its state unless the vault is unlocked. */
   status(): Promise<PasswordsStatus>
-  /** Logins kept here and, while unlocked, in Bitwarden, sorted by site. */
+  /** The saved logins, sorted by site. */
   list(): Promise<Login[]>
   save(login: LoginInput): Promise<Result>
-  /** Deletes a login kept on this computer. */
   delete(id: string): Promise<Result>
-  reveal(ref: LoginRef): Promise<Secret>
+  reveal(id: string): Promise<Secret>
   /** Copies the password; main clears the clipboard after 30 s. */
-  copy(ref: LoginRef): Promise<Result>
+  copy(id: string): Promise<Result>
   generate(): Promise<string>
-  unlock(masterPassword: string): Promise<Result>
-  lock(): Promise<void>
   requestOpen(): Promise<void>
   onOpen(listener: (request: OpenRequest) => void): () => void
   onListChanged(listener: () => void): () => void
