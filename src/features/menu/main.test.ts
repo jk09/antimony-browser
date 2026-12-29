@@ -44,9 +44,10 @@ const menu = {
 }
 
 let pageContents: object | null = null
+let onArea: (area: unknown) => void = () => {}
 vi.mock('electron', () => ({ Menu: { getApplicationMenu: () => menu } }))
 vi.mock('../navigation/main', () => ({
-  getPage: () => (pageContents ? { contents: () => pageContents } : null),
+  onPageArea: (listener: typeof onArea) => (onArea = listener),
 }))
 
 const { register } = await import('./main')
@@ -54,12 +55,14 @@ const { channels } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
   const ctx = {
     window: { webContents: { id: 'chrome-ui' } },
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
-    fileMenu: [],
+    everyWindow: ipc,
   }
   register(ctx as unknown as MainContext)
+  // The window whose prompt runs the item.
+  onArea({ window: ctx.window, ipc, contents: () => pageContents })
   return { ctx, call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args) }
 }
 

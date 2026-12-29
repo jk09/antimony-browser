@@ -48,9 +48,9 @@ export function register({ ipc, everyWindow, window, fileMenu }: MainContext): v
   // The running model request; a new one or Cancel stops it.
   let generating: AbortController | null = null
 
-  // A stack's own window has the same theme.
+  // Every window has the same theme, and its prompt can change it.
   everyWindow.handle(channels.get, () => store.get().theme)
-  ipc.handle(channels.set, (value) => {
+  everyWindow.handle(channels.set, (value) => {
     const theme = parseThemeUpdate(value)
     store.set({ theme })
     everyWindow.send(channels.changed, theme)
@@ -83,7 +83,7 @@ export function register({ ipc, everyWindow, window, fileMenu }: MainContext): v
     const scaled = width > CAPTURE_WIDTH ? image.resize({ width: CAPTURE_WIDTH }) : image
     return `data:image/jpeg;base64,${scaled.toJPEG(80).toString('base64')}`
   })
-  ipc.handle(channels.requestOpen, (value) => open(parseOpenRequest(value)))
+  everyWindow.handle(channels.requestOpen, (value) => open(parseOpenRequest(value)))
 
   fileMenu.push({ id: 'appearance', label: 'Appearance…', click: () => open({ description: '' }) })
 }

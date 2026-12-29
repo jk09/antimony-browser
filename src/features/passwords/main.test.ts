@@ -5,6 +5,14 @@ import type { MenuItemConstructorOptions } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
 
+/** The page area of a window. */
+interface FakeArea {
+  window: unknown
+  ipc: unknown
+  main: boolean
+  tabId: () => number
+  contents: () => unknown
+}
 const mocks = vi.hoisted(() => ({
   userData: '',
   clipboard: '',
@@ -13,7 +21,9 @@ const mocks = vi.hoisted(() => ({
   hello: vi.fn(async () => 'verified'),
   page: null as unknown,
   appListeners: new Map<string, () => void>(),
-  pageEvent: (_event: { type: string }) => {},
+  pageEvent: (_event: { type: string; tabId?: number }) => {},
+  areas: [] as FakeArea[],
+  onArea: (_area: FakeArea) => {},
 }))
 vi.mock('electron', () => ({
   app: {
@@ -44,9 +54,14 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../navigation/main', () => ({
-  getPage: () => ({ contents: () => mocks.page }),
-  onPageEvent: (listener: (event: { type: string }) => void) => {
-    mocks.pageEvent = listener
+  focusedPageArea: () => mocks.areas.at(-1) ?? null,
+  onPageArea: (listener: (area: FakeArea) => void) => {
+    mocks.onArea = listener
+  },
+  pageAreaOf: (contents: unknown) =>
+    mocks.areas.find((area) => area.contents() === contents) ?? null,
+  onPageEvent: (listener: (event: { type: string; tabId: number }) => void) => {
+    mocks.pageEvent = (event) => listener({ tabId: 1, ...event })
   },
 }))
 vi.mock('./main/hello', () => ({ askWindowsHello: mocks.hello }))
@@ -108,14 +123,23 @@ function setup() {
   const send = vi.fn()
   const sessionListeners = new Map<string, (...args: never[]) => void>()
   const fileMenu: MenuItemConstructorOptions[] = []
+  const window = { webContents: { focus: vi.fn() }, once: () => {} }
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send }
   register({
-    window: { webContents: { focus: vi.fn() } },
+    window,
     browsingSession: {
       on: (event: string, listener: () => void) => sessionListeners.set(event, listener),
     },
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send },
+    ipc,
+    everyWindow: ipc,
     fileMenu,
   } as unknown as MainContext)
+  const open = (area: FakeArea) => {
+    mocks.areas.push(area)
+    mocks.onArea(area)
+  }
+  mocks.areas = []
+  open({ window, ipc, main: true, tabId: () => 1, contents: () => mocks.page })
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   const save = (overrides = {}) =>
     call(channels.save, {
@@ -135,7 +159,7 @@ function setup() {
     ;(item.click as () => void)()
     await vi.advanceTimersByTimeAsync(1)
   }
-  return { call, click, menu, save, send, sessionListeners }
+  return { call, click, menu, open, save, send, sessionListeners }
 }
 const platform = (value: NodeJS.Platform) =>
   vi.spyOn(process, 'platform', 'get').mockReturnValue(value)
@@ -386,6 +410,30 @@ describe('the offer to save a login that worked', () => {
     expect(call(channels.answerOffer, offer.id, 'save')).toEqual({ ok: true })
     expect(call(channels.list)).toMatchObject([{ username: 'ann' }])
     expect(last(send)).toBeNull()
+  })
+
+  it('fills and offers in the window of the page, not in the browser window', async () => {
+    const { call, open, save, send } = setup()
+    await save()
+    const page = fakePage('https://example.com/login')
+    const own = vi.fn()
+    open({
+      window: { once: () => {} },
+      ipc: { send: own },
+      main: false,
+      tabId: () => 2,
+      contents: () => page,
+    })
+    page.form = { asks: 'password', username: '' }
+    page.sent = { username: 'bob', password: 'typed-pw' }
+    mocks.pageEvent({ type: 'loaded', tabId: 2 })
+    await vi.advanceTimersByTimeAsync(3 * ATTEMPT_POLL_MS)
+    expect(page.scripts.some((script) => script.includes('"password":"local-pw"'))).toBe(true)
+    const offer = last(own)!
+    expect(offer).toMatchObject({ username: 'bob', update: false })
+    expect(last(send)).toBeUndefined()
+    expect(call(channels.answerOffer, offer.id, 'save')).toEqual({ ok: true })
+    expect(last(own)).toBeNull()
   })
 
   it('stays quiet about a known login and offers to update a changed password', async () => {

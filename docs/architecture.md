@@ -21,7 +21,7 @@ Antimony is a minimal Chromium-based browser built on [Electron](https://www.ele
 
 - **Main process = backend.** Everything with privileges lives here: creating and positioning `WebContentsView`s for pages, navigation, the browsing `session` (cookies, cache, downloads via `will-download`, permission prompts via `setPermissionRequestHandler`, request filtering via `webRequest`), and persistence under `app.getPath('userData')`. Use the built-in `node:sqlite` for history and bookmarks (no native module to rebuild) and JSON files for small settings.
 - **Chrome UI = frontend.** The `BrowserWindow`'s own webContents renders the browser's own UI (stacks panel, assistant panel with the prompt, debugger) in React. It has no Node access; it calls `window.antimony.<feature>.*`, which the preload maps to `ipcRenderer.invoke`, and subscribes to events the main process sends.
-- **A stack's own window** ([ADR 0033](./adr/0033-give-a-stack-a-light-window-of-its-own.md)) is a second `BrowserWindow` (`ctx.openWindow`) whose chrome UI is `src/app/renderer/StackWindow.tsx` (same document, `?view=stack`). An IPC handler answers only the window it was registered for; `ctx.everyWindow` reaches all. "The active page" always means the browser window's.
+- **A stack's own window** ([ADR 0033](./adr/0033-give-a-stack-a-light-window-of-its-own.md)) is a second `BrowserWindow` (`ctx.openWindow`) whose chrome UI is `src/app/renderer/StackWindow.tsx` (same document, `?view=stack`). It has an assistant of its own ([ADR 0036](./adr/0036-give-every-window-an-assistant-of-its-own.md)): features register what is about a window's page with navigation's `onPageArea`. An IPC handler answers only the window it was registered for; `ctx.everyWindow` reaches all. "The active page" (`getPage`) means the browser window's.
 - **Web pages** are separate `WebContentsView`s added to `window.contentView` and laid out by the main process in the page area, between the stacks panel (left) and the assistant panel (right). They run on their own session partition, get no preload and can reach the app only through normal browser behaviour (navigation, `window.open`, permission requests), which the main process intercepts.
 
 ## UI notes
@@ -67,7 +67,7 @@ export const navigationBridge: NavigationApi = {
   },
 }
 
-// src/features/navigation/ui/AddressBar.tsx – React, calls window.antimony.navigation
+// src/features/navigation/ui/PageArea.tsx – React, calls window.antimony.navigation
 ```
 
 Then one line each in `src/app/main/features.ts`, `src/shared/api.ts`, `src/app/preload/index.ts` and `src/app/renderer/App.tsx`.

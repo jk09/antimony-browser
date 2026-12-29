@@ -2,8 +2,6 @@ import { session, type Session } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { browserLanguage } from '../../app/main/language'
 import { complete, provideLinkSummaries } from '../agent/main'
-import type { LinkSummary } from '../agent/ipc'
-import { getPage } from '../navigation/main'
 import { mapLimit, prefetchHtml, type Fetcher } from './main/prefetch'
 import {
   linkSummarySystem,
@@ -53,46 +51,43 @@ export function register(_ctx: MainContext): void {
   }
 
   // Only the /link-summaries skill runs this (summarize_links is never offered to the model).
-  provideLinkSummaries({
-    async summarize(signal = new AbortController().signal): Promise<LinkSummary[]> {
-      const contents = getPage()?.contents()
-      if (!contents || contents.isDestroyed()) throw new Error('No page is loaded.')
-      const links = parseLinks(
-        await contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
-          { code: scriptSource(collectLinks, { maxLinks: MAX_LINKS, maxText: MAX_LINK_TEXT }) },
-        ]),
-      )
-      if (links === null) throw new Error('This page’s links couldn’t be read.')
-      if (links.length === 0) throw new Error('No links to summarise in this page’s text.')
-      const pages = await mapLimit(links, PARALLEL_FETCHES, async ({ url }) => {
-        const html = await prefetchHtml(fetcher, url, {
-          timeoutMs: FETCH_TIMEOUT_MS,
-          maxBytes: MAX_BYTES,
-          signal,
-        })
-        return html === null ? null : { url, ...extractPage(html, MAX_PAGE_TEXT) }
+  provideLinkSummaries(async (contents, signal = new AbortController().signal) => {
+    if (!contents || contents.isDestroyed()) throw new Error('No page is loaded.')
+    const links = parseLinks(
+      await contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
+        { code: scriptSource(collectLinks, { maxLinks: MAX_LINKS, maxText: MAX_LINK_TEXT }) },
+      ]),
+    )
+    if (links === null) throw new Error('This page’s links couldn’t be read.')
+    if (links.length === 0) throw new Error('No links to summarise in this page’s text.')
+    const pages = await mapLimit(links, PARALLEL_FETCHES, async ({ url }) => {
+      const html = await prefetchHtml(fetcher, url, {
+        timeoutMs: FETCH_TIMEOUT_MS,
+        maxBytes: MAX_BYTES,
+        signal,
       })
-      signal.throwIfAborted()
-      const sources = pages.filter(
-        (page): page is SummarySource => page !== null && Boolean(page.text || page.description),
-      )
-      if (sources.length === 0) throw new Error('None of the linked pages could be read.')
-      const answer = await complete({
-        system: linkSummarySystem(browserLanguage()),
-        text: linkSummaryPrompt(sources),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]),
-      })
-      const summaries = parseLinkSummaries(answer.text, sources.length)
-      return links.map(({ url, text }, index) => {
-        const page = pages[index]
-        const source = page ? sources.indexOf(page as SummarySource) : -1
-        return {
-          url,
-          label: text || page?.title || url,
-          host: new URL(url).host,
-          summary: source === -1 ? null : (summaries.get(source + 1) ?? null),
-        }
-      })
-    },
+      return html === null ? null : { url, ...extractPage(html, MAX_PAGE_TEXT) }
+    })
+    signal.throwIfAborted()
+    const sources = pages.filter(
+      (page): page is SummarySource => page !== null && Boolean(page.text || page.description),
+    )
+    if (sources.length === 0) throw new Error('None of the linked pages could be read.')
+    const answer = await complete({
+      system: linkSummarySystem(browserLanguage()),
+      text: linkSummaryPrompt(sources),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]),
+    })
+    const summaries = parseLinkSummaries(answer.text, sources.length)
+    return links.map(({ url, text }, index) => {
+      const page = pages[index]
+      const source = page ? sources.indexOf(page as SummarySource) : -1
+      return {
+        url,
+        label: text || page?.title || url,
+        host: new URL(url).host,
+        summary: source === -1 ? null : (summaries.get(source + 1) ?? null),
+      }
+    })
   })
 }

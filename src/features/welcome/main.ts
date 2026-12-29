@@ -9,7 +9,7 @@ export function parseState(raw: unknown): WelcomeState {
   return { done: (raw as Record<string, unknown>)['done'] === true }
 }
 
-export function register({ ipc, fileMenu }: MainContext): void {
+export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
   const store = createJsonStore(join(app.getPath('userData'), 'welcome.json'), {
     parse: parseState,
     fallback: () => ({ done: false }),
@@ -23,7 +23,7 @@ export function register({ ipc, fileMenu }: MainContext): void {
     store.set({ done })
     return store.get()
   })
-  ipc.handle(channels.requestOpen, open)
+  everyWindow.handle(channels.requestOpen, open)
 
   fileMenu.push({ id: 'welcome', label: 'Welcome', click: open })
 }

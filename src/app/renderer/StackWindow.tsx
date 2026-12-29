@@ -1,16 +1,18 @@
 import { useEffect } from 'react'
+import { ActingFrame } from '../../features/agent/ui/ActingFrame'
+import { DebugPanel } from '../../features/agent/ui/DebugPanel'
 import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
 import { FindBar } from '../../features/find/ui/FindBar'
-import { AddressBar } from '../../features/navigation/ui/AddressBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { useLive } from '../../features/stacks/ui/parts'
 import type { StacksState } from '../../features/stacks/ipc'
+import { Assistant } from './Assistant'
 
 /**
- * The chrome UI of a stack in a window of its own: its pages, the address bar, the page and find in
- * page. Main
- * answers only what these need there, so nothing else of the chrome UI can be mounted here (ADR 0033).
+ * The chrome UI of a stack in a window of its own: its pages, the page with find in page, and the
+ * window's own assistant panel. The overview and the browser's own pages are the browser window's:
+ * main doesn't answer them here, so they can't be mounted (ADR 0036).
  */
 export function StackWindow() {
   const { state, onChanged } = window.antimony.stacks
@@ -25,14 +27,15 @@ export function StackWindow() {
       <ThemeApplier />
       <StacksPanel ownWindow />
       <div className="workspace">
-        <div className="page-column">
-          <div className="address-row">
-            <AddressBar />
+        <ActingFrame>
+          <div className="page-column">
+            <PageArea />
+            <FindBar />
           </div>
-          <PageArea />
-          <FindBar />
-        </div>
+        </ActingFrame>
+        <DebugPanel />
       </div>
+      <Assistant />
     </div>
   )
 }

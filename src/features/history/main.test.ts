@@ -59,7 +59,11 @@ const filledPassword = vi.fn(async (_contents: unknown) => ({ held: false, shown
 vi.mock('../passwords/main', () => ({
   filledPassword: (contents: unknown) => filledPassword(contents),
 }))
+let onArea: (area: unknown) => void = () => {}
+let focusedArea: unknown = null
 vi.mock('../navigation/main', () => ({
+  onPageArea: (listener: typeof onArea) => (onArea = listener),
+  focusedPageArea: () => focusedArea,
   getTabs: () => ({
     attended: () => ({ tabId: attendedTab, contents: pageContents, window: ctxWindow }),
   }),
@@ -103,6 +107,7 @@ const meta = (overrides: Partial<PageMeta> = {}): PageMeta => ({
 function setup() {
   userData = mkdtempSync(join(tmpdir(), 'antimony-history-'))
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
   const ctx = {
     window: {
       on: vi.fn(),
@@ -112,12 +117,15 @@ function setup() {
       isFocused: () => true,
       webContents: { focus: vi.fn() },
     },
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    ipc,
+    everyWindow: ipc,
     fileMenu: [] as MenuItemConstructorOptions[],
   }
   attendedTab = 1
   ctxWindow = ctx.window
   register(ctx as unknown as MainContext)
+  focusedArea = ctx
+  onArea(ctx)
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   /** An event of the active tab (1); navigations add a session history entry. */
   type Raw<T> = T extends unknown ? Omit<T, 'tabId' | 'entry'> & { tabId?: number } : never

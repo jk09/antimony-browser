@@ -1,18 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import { ActingFrame } from './ActingFrame'
 import { Conversation } from './Conversation'
 
 afterEach(cleanup)
-
-beforeAll(() => {
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver
-})
 
 describe('Conversation', () => {
   it('renders nothing for an empty conversation', async () => {

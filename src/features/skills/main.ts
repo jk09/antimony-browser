@@ -1,8 +1,9 @@
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { checkStep, provideHelpTopics, provideMacros, replay } from '../agent/main'
+import { onPageArea } from '../navigation/main'
 import { promptCommands } from '../prompt/ipc'
 import { channels, type Skill, type SkillParam, type SkillStep } from './ipc'
 import { builtinSkills } from './shared/builtins'
@@ -125,7 +126,7 @@ function parseStore(raw: unknown): StoredSkills {
   return { skills: freeNames(raw['skills'].map(parseDefinition)) }
 }
 
-export function register({ ipc }: MainContext): void {
+export function register({ ipc, everyWindow }: MainContext): void {
   const store = createJsonStore(join(app.getPath('userData'), 'skills.json'), {
     parse: parseStore,
     fallback: (): StoredSkills => ({ skills: [] }),
@@ -140,7 +141,7 @@ export function register({ ipc }: MainContext): void {
         steps,
       })),
     })
-    ipc.send(channels.listChanged, list())
+    everyWindow.send(channels.listChanged, list())
   }
   app.on('will-quit', () => store.flush())
 
@@ -167,10 +168,12 @@ export function register({ ipc }: MainContext): void {
   // /help and the help tool list the commands, built-in skills and macros next to the tools.
   provideHelpTopics(() => ({ commands: promptCommands, skills: list() }))
 
-  ipc.handle(channels.list, () => list())
-  ipc.handle(channels.delete, (name) => remove(name))
-  ipc.handle(channels.requestOpen, () => ipc.send(channels.open, null))
-  ipc.handle(channels.run, async (name, args) => {
+  everyWindow.handle(channels.list, () => list())
+  everyWindow.handle(channels.delete, (name) => remove(name))
+  // The skills page opens in the browser window.
+  everyWindow.handle(channels.requestOpen, () => ipc.send(channels.open, null))
+  // A skill runs on the page of the window it was typed in.
+  const run = async (window: BrowserWindow, name: unknown, args: unknown) => {
     const skill = find(name)
     if (!skill) throw new TypeError(`Unknown skill /${String(name)}`)
     if (typeof args !== 'string' || args.length > 10_000)
@@ -178,8 +181,12 @@ export function register({ ipc }: MainContext): void {
     const bound = bindArgs(skill.params, args)
     if ('error' in bound) return { ok: false, error: bound.error }
     return replay(
+      window,
       `/${skill.name}${args.trim() ? ` ${args.trim()}` : ''}`,
       fillParams(skill.steps, bound.values),
     )
-  })
+  }
+  onPageArea(({ window, ipc: own }) =>
+    own.handle(channels.run, (name, args) => run(window, name, args)),
+  )
 }

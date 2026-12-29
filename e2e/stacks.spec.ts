@@ -553,7 +553,7 @@ test('a stack opens in a window of its own with its page, and comes back when it
     await expect.poll(() => titles(own)).toEqual(['Page A', 'Page B'])
     expect(await pageIn(false)).toBe(`${origin}/other`)
 
-    // The page fills the window beside the pages and below the address.
+    // The page fills the window between the pages and the window's own assistant.
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) => {
@@ -562,25 +562,25 @@ test('a stack opens in a window of its own with its page, and comes back when it
           )!
           const [width = 0, height = 0] = window.getContentSize()
           const box = window.contentView.children[0]!.getBounds()
-          return [box.x > 200, box.y, box.x + box.width === width, box.y + box.height === height]
+          return [box.x > 200, box.y, width - box.x - box.width, box.y + box.height === height]
         }),
       )
-      .toEqual([true, 26, true, true])
+      .toEqual([true, 0, 400, true])
 
     // Going back in its tree and typing an address act there, not in the browser window.
     await own.getByRole('treeitem').filter({ hasText: 'Page A' }).click()
     await expect.poll(() => pageIn(true)).toBe(`${origin}/a`)
-    await own.getByRole('button', { name: /^Page address/ }).click()
-    await own.getByRole('textbox', { name: 'Page address' }).fill(`${origin}/c2`)
+    await own.getByRole('textbox', { name: 'Prompt' }).fill(`${origin}/c2`)
     await own.keyboard.press('Enter')
     await expect.poll(() => pageIn(true)).toBe(`${origin}/c2`)
     expect(await pageIn(false)).toBe(`${origin}/other`)
 
-    // The window may ask only for what it shows.
+    // What is the browser window's is refused.
     const refused = await own.evaluate(() => {
-      const { stacks, passwords, agent } = (globalThis as unknown as { antimony: AntimonyApi })
+      const { stacks, passwords, history } = (globalThis as unknown as { antimony: AntimonyApi })
         .antimony
-      const asked: Promise<unknown>[] = [stacks.pages(), passwords.status(), agent.state()]
+      const search = { query: '', related: false, bookmarked: false }
+      const asked: Promise<unknown>[] = [stacks.create(), passwords.list(), history.search(search)]
       return Promise.all(asked.map((answer) => answer.then(() => 'answered', String)))
     })
     for (const answer of refused) expect(answer).toContain('Rejected')
@@ -604,6 +604,115 @@ test('a stack opens in a window of its own with its page, and comes back when it
     await ownWindow()!.getByRole('button', { name: 'Move to the main window' }).click()
     await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
     await expect.poll(() => ownWindow()).toBeUndefined()
+  } finally {
+    await app.close()
+  }
+})
+
+test('every window has a prompt and a conversation of its own, and the shortcuts act there', async () => {
+  const app = await electron.launch({
+    args: [...args, `--user-data-dir=${newProfile()}`],
+    env: { ...env, CLAUDE_CLI_PATH: resolve(import.meta.dirname, 'fixtures/fake-claude.mjs') },
+  })
+  /** What a window shows: the browser window, or the stack's own. */
+  const shown = (own: boolean) =>
+    app.evaluate(({ BrowserWindow }, own) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => candidate.webContents.getURL().includes('view=stack') === own,
+      )!
+      const view = window.contentView.children[0] as Electron.WebContentsView
+      return view.webContents.getURL()
+    }, own)
+  /** Ctrl+Alt+B pressed in a window's page. */
+  const toggle = (own: boolean) =>
+    app.evaluate(({ BrowserWindow }, own) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => candidate.webContents.getURL().includes('view=stack') === own,
+      )!
+      const { webContents } = window.contentView.children[0] as Electron.WebContentsView
+      const modifiers: ('control' | 'alt')[] = ['control', 'alt']
+      webContents.sendInputEvent({ type: 'keyDown', keyCode: 'B', modifiers })
+      webContents.sendInputEvent({ type: 'keyUp', keyCode: 'B', modifiers })
+    }, own)
+  const parts = (window: Page) => ({
+    panel: window.getByRole('complementary', { name: 'Assistant' }),
+    prompt: window.getByRole('textbox', { name: 'Prompt' }),
+    conversation: window.getByRole('region', { name: 'Conversation' }),
+  })
+  try {
+    const window = await app.firstWindow()
+    const main = parts(window)
+    await main.prompt.fill(`${origin}/a`)
+    await main.prompt.press('Enter')
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await expect(window.getByRole('treeitem')).toHaveCount(2)
+    await window.getByRole('button', { name: 'Open in a new window' }).click()
+    const ownWindow = () =>
+      app.windows().find((candidate) => candidate.url().includes('view=stack'))
+    await expect.poll(ownWindow).toBeTruthy()
+    const own = parts(ownWindow()!)
+    await main.prompt.fill(`${origin}/other`)
+    await main.prompt.press('Enter')
+    await expect.poll(() => shown(false)).toBe(`${origin}/other`)
+
+    // The panel of one window, not of the other.
+    await toggle(true)
+    await expect(own.panel).toBeHidden()
+    await expect(main.panel).toBeVisible()
+    await toggle(true)
+    await expect(own.prompt).toBeFocused()
+    await toggle(false)
+    await expect(main.panel).toBeHidden()
+    await expect(own.panel).toBeVisible()
+    await toggle(false)
+    await expect(main.panel).toBeVisible()
+
+    // Each assistant works on its window's page, in its own conversation.
+    await own.prompt.fill(`open ${origin}/c`)
+    await own.prompt.press('Enter')
+    await expect.poll(() => shown(true)).toBe(`${origin}/c`)
+    expect(await shown(false)).toBe(`${origin}/other`)
+    await expect(own.conversation).toContainText(`open ${origin}/c`)
+    await main.prompt.fill('what is this?')
+    await main.prompt.press('Enter')
+    await expect(main.conversation).toContainText('CLI echo: what is this?')
+    await expect(main.conversation).not.toContainText('open ')
+    await expect(own.conversation).not.toContainText('what is this?')
+
+    // Skills too; and one of the browser's own pages opens in the browser window.
+    await own.prompt.fill('/back')
+    await own.prompt.press('Enter')
+    await expect.poll(() => shown(true)).toBe(`${origin}/b`)
+    expect(await shown(false)).toBe(`${origin}/other`)
+    await own.prompt.fill('/history')
+    await own.prompt.press('Enter')
+    await expect(window.getByRole('region', { name: 'History' })).toBeVisible()
+
+    // Nothing of the prompt is cut off in a window a quarter of a screen wide.
+    await app.evaluate(({ BrowserWindow }) => {
+      for (const each of BrowserWindow.getAllWindows()) each.setContentSize(640, 540)
+    })
+    for (const each of [window, ownWindow()!]) {
+      await expect.poll(() => each.evaluate(() => document.documentElement.clientWidth)).toBe(640)
+      const fits = () =>
+        each.evaluate(() => {
+          const card = document.querySelector('.prompt-card')!
+          const input = document.querySelector<HTMLElement>('.prompt-input')!
+          const { right, bottom } = document.querySelector('.prompt-send')!.getBoundingClientRect()
+          return {
+            sideways: card.scrollWidth > card.clientWidth,
+            hintCut: input.scrollHeight > input.clientHeight,
+            scrollBar: input.clientWidth < input.offsetWidth,
+            sendShown: right <= innerWidth && bottom <= innerHeight,
+          }
+        })
+      await expect.poll(fits).toEqual({
+        sideways: false,
+        hintCut: false,
+        scrollBar: false,
+        sendShown: true,
+      })
+    }
   } finally {
     await app.close()
   }

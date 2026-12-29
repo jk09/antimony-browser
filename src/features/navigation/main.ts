@@ -8,7 +8,7 @@ import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
 
-/** Controls for the browser window's active tab's page, for other features' main code (the agent, history). */
+/** Controls for the page a window shows, for other features' main code (the agent, prompt). */
 export interface PageControls {
   /** Loads typed text or a URL if `toUrl` accepts it; returns the URL, or null (nothing loaded). */
   load(input: string): string | null
@@ -17,7 +17,6 @@ export interface PageControls {
   reload(): void
   stop(): void
   state(): NavigationState
-  /** Resolves when the page stops loading, or after `timeoutMs`. */
   /** Resolves when the page stops loading (or after `timeoutMs`): why the load failed, or null. */
   waitForLoad(timeoutMs: number): Promise<string | null>
   /**
@@ -43,6 +42,12 @@ export interface PageAreaView {
   window: BrowserWindow
   /** The IPC of the window's chrome UI. */
   ipc: ChromeUiIpc
+  /** The browser window's; the others are windows of single stacks. */
+  main: boolean
+  /** What the assistant and the prompt of this window act on. */
+  page: PageControls
+  /** The id of the tab shown here, or null without one. */
+  tabId(): number | null
   /** The page shown here, or null without one. */
   contents(): WebContents | null
   /** False while the page is hidden (`setHidden`) or something else has the page area's place. */
@@ -188,7 +193,7 @@ function emit(event: PageEvent) {
   }
 }
 
-/** The active tab's page controls; null until navigation is registered. */
+/** The page controls of the browser window's active tab; null until navigation is registered. */
 export function getPage(): PageControls | null {
   return controls
 }
@@ -205,6 +210,21 @@ export function getTabs(): TabControls | null {
 export function onPageArea(listener: (area: PageAreaView) => void): void {
   areaListeners.add(listener)
   pageAreas.forEach(listener)
+}
+
+/** The page area whose page or chrome UI this is, or null (a tab no window shows). */
+export function pageAreaOf(contents: WebContents): PageAreaView | null {
+  const areas = [...pageAreas]
+  return (
+    areas.find((area) => area.contents() === contents || area.window.webContents === contents) ??
+    null
+  )
+}
+
+/** The page area of the window with the focus, else the browser window's: where shortcuts act. */
+export function focusedPageArea(): PageAreaView | null {
+  const areas = [...pageAreas]
+  return areas.find((area) => area.window.isFocused()) ?? areas.find((area) => area.main) ?? null
 }
 
 /**
@@ -583,6 +603,44 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       state: () => state(area),
     }
   }
+  /** The same and more, for the other features' main code. */
+  const pageControlsOf = (area: Area): PageControls => ({
+    ...controlsOf(area),
+    load: (input) => open(ensureActive(area), input, 'assistant'),
+    waitForLoad(timeoutMs) {
+      const tab = area.active
+      if (!live(tab) || !tab.contents.isLoading()) return Promise.resolve(null)
+      const contents = tab.contents
+      return new Promise((resolve) => {
+        let failure: string | null = null
+        const failed = (
+          _event: unknown,
+          code: number,
+          description: string,
+          _url: string,
+          isMainFrame: boolean,
+        ) => {
+          // -3 is a load another navigation replaced or the user stopped, not an error.
+          if (isMainFrame && code !== -3) failure = description || `error ${code}`
+        }
+        const done = () => {
+          clearTimeout(timer)
+          contents.off('did-stop-loading', done)
+          contents.off('did-fail-load', failed)
+          resolve(failure)
+        }
+        const timer = setTimeout(done, timeoutMs)
+        contents.on('did-stop-loading', done)
+        contents.on('did-fail-load', failed)
+      })
+    },
+    setHidden(hidden, by) {
+      if (hidden) area.hiddenBy.add(by)
+      else area.hiddenBy.delete(by)
+      area.attached?.view.setVisible(area.hiddenBy.size === 0)
+    },
+    contents: () => (live(area.active) ? area.active.contents : null),
+  })
   /** Connects an area with its window and its chrome UI. */
   const serve = (area: Area) => {
     const page = controlsOf(area)
@@ -616,7 +674,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const view: PageAreaView = {
       window: area.window,
       ipc: area.ipc,
-      contents: () => (live(area.active) ? area.active.contents : null),
+      main: area === main,
+      page: pageControlsOf(area),
+      tabId: () => area.active?.id ?? null,
+      contents: () => view.page.contents(),
       inView() {
         const { width, height } = bounds(area)
         return area.hiddenBy.size === 0 && width > 0 && height > 0
@@ -628,46 +689,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     areaListeners.forEach((listener) => listener(view))
   }
 
-  const pageControls: PageControls = {
-    ...controlsOf(main),
-    load: (input) => open(ensureActive(main), input, 'assistant'),
-    waitForLoad(timeoutMs) {
-      const tab = main.active
-      if (!live(tab) || !tab.contents.isLoading()) return Promise.resolve(null)
-      const contents = tab.contents
-      return new Promise((resolve) => {
-        let failure: string | null = null
-        const failed = (
-          _event: unknown,
-          code: number,
-          description: string,
-          _url: string,
-          isMainFrame: boolean,
-        ) => {
-          // -3 is a load another navigation replaced or the user stopped, not an error.
-          if (isMainFrame && code !== -3) failure = description || `error ${code}`
-        }
-        const done = () => {
-          clearTimeout(timer)
-          contents.off('did-stop-loading', done)
-          contents.off('did-fail-load', failed)
-          resolve(failure)
-        }
-        const timer = setTimeout(done, timeoutMs)
-        contents.on('did-stop-loading', done)
-        contents.on('did-fail-load', failed)
-      })
-    },
-    setHidden(hidden, by) {
-      if (hidden) main.hiddenBy.add(by)
-      else main.hiddenBy.delete(by)
-      main.attached?.view.setVisible(main.hiddenBy.size === 0)
-    },
-    contents: () => (live(main.active) ? main.active.contents : null),
-  }
-  controls = pageControls
-
   serve(main)
+  controls = main.view!.page
 
   tabControls = {
     active: () => main.active?.id ?? null,

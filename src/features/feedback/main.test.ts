@@ -56,6 +56,7 @@ function setup({
   register({
     window,
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    everyWindow: { handle: (channel: string, fn: never) => handlers.set(channel, fn) },
   } as unknown as MainContext)
   return {
     window,

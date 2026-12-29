@@ -10,6 +10,7 @@ Saves logins that worked, encrypted by the operating system on this computer, fi
 - Main, for other features: `filledPassword(contents)` – whether the page still holds a filled password and shows it as text; `provideAssistantRunning` – agent says when it works
 
 ## Invariants
+- Logins are filled, and offered to be saved, in the window of their page; the Passwords page and the menu's questions belong to the browser window and the window in use – `main.test.ts › fills and offers in the window of the page…`
 - Filled by itself: only on exactly the saved origin, https or localhost, main frame, empty visible fields, no sign-up form, not while the assistant works; the login used last, or the one of the username on the page – `main.test.ts › a sign-in without a click`, `shared/page-scripts.test.ts › signInForm`
 - The Fill Login menu also offers logins of the parent domain; nothing is filled if the tab or origin changed meanwhile – `shared/match.test.ts`, `main.test.ts › filling`
 - Windows Hello: once per browser start before filling, not again by itself after a refusal; before showing or copying again after 5 minutes without use – `main.test.ts › a sign-in without a click`, `› Windows Hello`
@@ -18,7 +19,7 @@ Saves logins that worked, encrypted by the operating system on this computer, fi
 - The UI gets a password only on Show – `main.test.ts › the chrome UI`
 
 ## Dependencies
-- Features: stacks (`openSystemPage`, through its bridge), navigation (`getPage`, `onPageEvent`); used by agent (screenshots, `provideAssistantRunning`), history (sensitive pages), prompt (`/passwords`)
+- Features: stacks (`openSystemPage`, through its bridge), navigation (`onPageArea`, `pageAreaOf`, `focusedPageArea`, `onPageEvent`); used by agent (screenshots, `provideAssistantRunning`), history (sensitive pages), prompt (`/passwords`)
 - Electron: `safeStorage`, `Menu`, `dialog`, `clipboard`; Node `child_process` (Windows PowerShell)
 - Stored data: `userData/passwords.json` (site, username, encrypted password, last use; sites never to ask about)
 
@@ -31,4 +32,4 @@ Saves logins that worked, encrypted by the operating system on this computer, fi
 |---|---|---|---|
 | – | | | |
 
-Spec: plain-keyring-h4w8tz, tidy-annex-v5k8rd · ADRs: 0025, 0027, 0031, 0033, 0034
+Spec: plain-keyring-h4w8tz, tidy-annex-v5k8rd, paired-beacon-w8n3qk · ADRs: 0025, 0027, 0031, 0033, 0034, 0036

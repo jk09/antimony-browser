@@ -146,6 +146,7 @@ export function register({
   window,
   browsingSession,
   ipc,
+  everyWindow,
   fileMenu,
   openWindow,
 }: MainContext): void {
@@ -202,7 +203,15 @@ export function register({
   const byRecentUse = () => [...stacks.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt)
   // Stacks in windows of their own (ADR 0033), by stack id. They are never the current one, which
   // is what the browser window shows.
-  const windows = new Map<string, ExtraWindow & { area: WindowArea }>()
+  type OwnWindow = ExtraWindow & {
+    area: WindowArea
+    /** What it shows: its assistant and its prompt can change that. Null once it is closing. */
+    stack: LookedStack | null
+  }
+  const windows = new Map<string, OwnWindow>()
+  /** The own window of a stack that this is, if it isn't the browser window. */
+  const windowIn = (shown: BrowserWindow) =>
+    [...windows.values()].find((own) => own.window === shown)
   const inOwnWindow = (stack: Stack) => windows.has(stack.id)
   /** Where the browser window goes when its stack leaves it. */
   const nextStack = () => byRecentUse().find((s) => s.id !== currentId && !inOwnWindow(s))
@@ -290,10 +299,10 @@ export function register({
     if (!closed || own !== stack) return null
     return { closed: { id: closed.id, title: closed.title, children: closed.children } }
   }
-  /** What a stack's own window shows. */
+  /** What a stack's own window shows; its prompt names the other stacks. */
   const windowState = (stack: LookedStack): StacksState => ({
     current: currentOf(stack),
-    stacks: [summaryOf(stack)],
+    stacks: inOrder().map(summaryOf),
     recent: [stack.id],
     ...closedIn(stack),
   })
@@ -376,6 +385,11 @@ export function register({
     window.webContents.focus()
     publish()
   }
+  /** The same when another window's prompt or assistant may have asked for it. */
+  const raiseSystemPage = (page: SystemPageId | null) => {
+    if (focusedWindow()) raise(window)
+    showSystemPage(page)
+  }
   const closeSystemPage = (page: SystemPageId) => {
     const emptied = system.close(page)
     if (emptied) {
@@ -392,13 +406,16 @@ export function register({
     return true
   }
   // What the assistant or a skill does to the page must be seen (and captured at its real size).
-  onRunStart(leaveSystem)
+  onRunStart((shown) => {
+    if (shown === window) leaveSystem()
+  })
 
   /** Takes a stack out of its own window, which is closing; its tab stays as it is. */
   const leaveWindow = (stack: Stack) => {
     const own = windows.get(stack.id)
     if (!own) return null
     windows.delete(stack.id)
+    own.stack = null
     own.area.release()
     publish()
     return own.window
@@ -671,7 +688,7 @@ export function register({
     const page = parseSystemPage(channels.openSystemPage, value)
     // Asked for from the menu, say: it must be seen.
     showOverview(false)
-    showSystemPage(page)
+    raiseSystemPage(page)
   })
   ipc.handle(channels.closeSystemPage, (value) =>
     closeSystemPage(parseSystemPage(channels.closeSystemPage, value)),
@@ -826,13 +843,17 @@ export function register({
   // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
   // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
   // close_page act like the overview's cards and × and the tree's ×.
-  provideStacks({
-    open: openNewStack,
+  provideStacks((from) => ({
+    open: () => {
+      const own = windowIn(from)
+      if (own) openNewStackIn(own)
+      else openNewStack()
+    },
     list: (): StackInfo[] =>
       inOrder().map((stack) => ({
         name: stack.name ?? '',
         rootTitle: rootTitle(stack),
-        current: stack.id === currentId,
+        current: stack === (windowIn(from)?.stack ?? current()),
         imported: stack.imported !== undefined,
         pages: pageRefs(rows(stack)).map((row) => ({
           title: row.title,
@@ -855,10 +876,15 @@ export function register({
     },
     switch: (name) => {
       const stack = byName(name)
-      // The assistant acts on the browser window's page, so the stack comes back there.
-      if (stack) closeWindow(stack)
-      if (stack) switchTo(stack)
-      return stack !== undefined
+      if (!stack) return false
+      // The assistant acts on the page its window shows, so the stack comes there.
+      const own = windowIn(from)
+      if (own) showIn(own, stack)
+      else {
+        closeWindow(stack)
+        switchTo(stack)
+      }
+      return true
     },
     close: (name) => {
       const stack = byName(name)
@@ -879,7 +905,7 @@ export function register({
       changed()
       return true
     },
-  })
+  }))
   /** Shows the next stack in the browser window after `leave` took the current one out of it. */
   const moveOn = (leave: () => void) => {
     // Closing a stack from the list leaves the browser's own page that is shown in place.
@@ -898,44 +924,101 @@ export function register({
     changed()
   }
 
-  /** Moves a stack to a window of its own: its pages, the address and the page, without the rest. */
-  const showInWindow = (stack: LookedStack) => {
-    if (inOwnWindow(stack)) return switchTo(stack)
-    if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
-    const own = openWindow()
-    const area = tabs.addWindow(own.window, own.ipc)
+  /** The stack's tab, made and loading its page if it has none yet. */
+  const tabFor = (stack: Stack): number => {
+    if (!tabOfStack.has(stack.id)) {
+      if (stack.activeId !== null) goToNode(stack, stack.activeId)
+      else bind(stack, tabs.create({ activate: false }))
+    }
+    return tabOfStack.get(stack.id)!
+  }
+  /** Shows a stack in a stack's own window, wherever it was; the one shown there goes back to the others. */
+  const showIn = (own: OwnWindow, stack: LookedStack) => {
+    if (own.stack === stack) return
+    closeWindow(stack)
     const leave = () => {
-      windows.set(stack.id, { ...own, area })
+      if (own.stack) windows.delete(own.stack.id)
+      own.stack = stack
+      windows.set(stack.id, own)
       if (stack.id === currentId) currentId = null
     }
     if (stack.id === currentId) moveOn(leave)
     else leave()
-    if (!tabOfStack.has(stack.id)) goToNode(stack, stack.activeId)
-    const tabId = tabOfStack.get(stack.id)!
-    area.show(tabId)
+    const tabId = tabFor(stack)
+    own.area.show(tabId)
     stack.lastUsedAt = Date.now()
+    tabs.focus(tabId)
+    changed()
+  }
+  /** `openNewStack` for a stack's own window. */
+  const openNewStackIn = (own: OwnWindow) => {
+    const stack = addStack()
+    if (home !== null) stack.startRoot = true
+    bind(
+      stack,
+      tabs.create({ activate: false, ...(home !== null && { url: home, transition: 'typed' }) }),
+    )
+    showIn(own, stack)
+  }
 
-    own.ipc.handle(channels.state, () => windowState(stack))
-    own.ipc.handle(channels.goToNode, (value) => goToNodeOf(stack, value))
-    own.ipc.handle(channels.closeNode, (value) => closeNodeOf(stack, value))
-    own.ipc.handle(channels.undoClose, undoClose)
-    own.ipc.handle(channels.home, () => home)
-    own.ipc.handle(channels.setMuted, (value) => setMuted(value, stack))
+  /** Moves a stack to a window of its own: its pages, its page and an assistant (ADR 0036). */
+  const showInWindow = (stack: LookedStack) => {
+    if (inOwnWindow(stack)) return switchTo(stack)
+    if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
+    const opened = openWindow()
+    const own: OwnWindow = {
+      ...opened,
+      area: tabs.addWindow(opened.window, opened.ipc),
+      stack: null,
+    }
+    showIn(own, stack)
+
+    own.ipc.handle(channels.state, () => windowState(own.stack!))
+    own.ipc.handle(channels.goToNode, (value) => goToNodeOf(own.stack, value))
+    own.ipc.handle(channels.closeNode, (value) => closeNodeOf(own.stack, value))
+    own.ipc.handle(channels.setMuted, (value) => setMuted(value, own.stack!))
+    // `@name` in the window's prompt: a stack shown in another window stays there.
+    own.ipc.handle(channels.switch, (value) => {
+      if (value === SYSTEM_STACK && system.size > 0) return raiseSystemPage(system.active)
+      const wanted = parseStackId(channels.switch, value)
+      if (isShown(wanted)) goToWindow(wanted)
+      else showIn(own, wanted)
+    })
+    own.ipc.handle(channels.openPage, (value) => {
+      const target = parsePage(channels.openPage, value)
+      if ('system' in target) return raiseSystemPage(target.system)
+      if (isShown(target.stack)) goToWindow(target.stack)
+      else {
+        // Without a tab yet, only the page asked for is loaded.
+        if (!tabOfStack.has(target.stack.id)) target.stack.activeId = target.nodeId
+        showIn(own, target.stack)
+      }
+      openPage(target.stack, target.nodeId)
+    })
     own.ipc.handle(channels.toMainWindow, () => {
-      closeWindow(stack)
-      switchTo(stack)
+      const shown = own.stack!
+      closeWindow(shown)
+      switchTo(shown)
       raise(window)
     })
-    own.ipc.handle(promptChannels.focusPage, () => tabs.focus(tabId))
     catchKeys(own.window.webContents)
     // Closed by the user: the stack goes back to the others, its page as it is. Before the window
     // is gone, or it would take the page view with it.
     own.window.on('close', () => {
-      leaveWindow(stack)
+      if (own.stack) leaveWindow(own.stack)
     })
-    own.window.once('show', () => tabs.focus(tabId))
+    own.window.once('show', () => {
+      const tabId = own.stack && tabOfStack.get(own.stack.id)
+      if (typeof tabId === 'number') tabs.focus(tabId)
+    })
     own.load()
-    changed()
+  }
+  /** Whether a window shows the stack; the browser window's may be behind one of its own pages. */
+  const isShown = (stack: Stack) => inOwnWindow(stack) || stack.id === currentId
+  /** Brings the window that shows the stack to the front. */
+  const goToWindow = (stack: Stack) => {
+    if (!inOwnWindow(stack)) raise(window)
+    switchTo(stack)
   }
   ipc.handle(channels.openWindow, (value) => showInWindow(parseStackId(channels.openWindow, value)))
   ipc.handle(channels.close, (value) => {
@@ -1007,7 +1090,7 @@ export function register({
       changed()
     }
   }
-  ipc.handle(channels.undoClose, undoClose)
+  everyWindow.handle(channels.undoClose, undoClose)
   /** `only`: the stack a window may mute, when it isn't the browser window. */
   const setMuted = (value: unknown, only?: Stack) => {
     const { stackId, muted } = (typeof value === 'object' && value !== null ? value : {}) as {
@@ -1023,8 +1106,8 @@ export function register({
     if (tabId !== undefined) tabs.setMuted(tabId, muted)
   }
   ipc.handle(channels.setMuted, (value) => setMuted(value))
-  ipc.handle(channels.home, () => home)
-  ipc.handle(channels.setHome, (value) => {
+  everyWindow.handle(channels.home, () => home)
+  everyWindow.handle(channels.setHome, (value) => {
     const url = value === null ? null : parseHome(value)
     if (value !== null && url === null) {
       throw new TypeError(`${channels.setHome} expects an http(s) URL or null`)
@@ -1156,7 +1239,7 @@ export function register({
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === browsingSession) catchKeys(contents)
   })
-  ipc.handle(channels.outline, (value) => {
+  everyWindow.handle(channels.outline, (value) => {
     if (typeof value !== 'string') throw new TypeError(`${channels.outline} expects a name`)
     const [name, ref] = value.replace(/^@/, '').split('/', 2)
     const stack = [...stacks.values()].find((s) => s.name === name)
@@ -1167,7 +1250,7 @@ export function register({
     if (!stack) return null
     return ref === undefined ? outline(stack) : pageOutline(stack, ref)
   })
-  ipc.handle(channels.pages, (): StackPages[] => [
+  everyWindow.handle(channels.pages, (): StackPages[] => [
     ...(system.size === 0
       ? []
       : [{ ...systemPages(), rootTitle: SYSTEM_TITLE, rows: pageRefs(system.rows()) }]),
@@ -1214,16 +1297,22 @@ export function register({
     tabs.focus(tabOfStack.get(stack.id)!)
     changed()
   }
-  ipc.handle(channels.openPage, (value) => {
+  const parsePage = (
+    channel: string,
+    value: unknown,
+  ): { system: SystemPageId } | { stack: LookedStack; nodeId: number } => {
     const { stackId, nodeId } = (value ?? {}) as { stackId?: unknown; nodeId?: unknown }
-    if (stackId === SYSTEM_STACK) return showSystemPage(parseSystemNode(channels.openPage, nodeId))
+    if (stackId === SYSTEM_STACK) return { system: parseSystemNode(channel, nodeId) }
     const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
     if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
-      throw new TypeError(
-        `${channels.openPage} expects { stackId, nodeId } of an open stack's page`,
-      )
+      throw new TypeError(`${channel} expects { stackId, nodeId } of an open stack's page`)
     }
-    openPage(stack, nodeId)
+    return { stack, nodeId }
+  }
+  ipc.handle(channels.openPage, (value) => {
+    const target = parsePage(channels.openPage, value)
+    if ('system' in target) showSystemPage(target.system)
+    else openPage(target.stack, target.nodeId)
   })
 
   /** Reopens a closed stack from its record, on top of the list, at `pageId` or where it was. */
@@ -1342,7 +1431,7 @@ export function register({
     }
     publish()
   })
-  ipc.handle(channels.requestHistory, (value) =>
+  everyWindow.handle(channels.requestHistory, (value) =>
     ipc.send(channels.openHistory, parseQuery(channels.requestHistory, value)),
   )
 

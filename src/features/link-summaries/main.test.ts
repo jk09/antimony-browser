@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
-import type { LinkSummaryPort } from '../agent/main'
+import type { SummarizeLinks } from '../agent/main'
 
 const prefetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 const fromPartition = vi.fn((_partition: string, _options?: object) => ({ fetch: prefetch }))
@@ -12,11 +12,11 @@ vi.mock('electron', () => ({
 }))
 
 const complete = vi.fn()
-let port: LinkSummaryPort | null = null
+let summarize: SummarizeLinks | null = null
 vi.mock('../agent/main', () => ({
   complete: (...args: unknown[]) => complete(...args),
-  provideLinkSummaries: (value: LinkSummaryPort) => {
-    port = value
+  provideLinkSummaries: (value: SummarizeLinks) => {
+    summarize = value
   },
 }))
 
@@ -30,7 +30,6 @@ const pageContents = {
   }),
 }
 let contents: typeof pageContents | null = pageContents
-vi.mock('../navigation/main', () => ({ getPage: () => ({ contents: () => contents }) }))
 
 const { register, parseLinks, PREFETCH_PARTITION } = await import('./main')
 
@@ -62,12 +61,12 @@ beforeEach(() => {
   register({} as MainContext)
 })
 afterEach(() => {
-  port = null
+  summarize = null
 })
 
 describe('link-summaries main', () => {
   it('fetches the linked pages cookieless, asks the model once and lists them in page order', async () => {
-    expect(await port!.summarize()).toEqual([
+    expect(await summarize!(contents as never)).toEqual([
       { url: 'https://a.example/', label: 'First', host: 'a.example', summary: 'A in short.' },
       { url: 'https://b.example/', label: 'Page B', host: 'b.example', summary: 'B in short.' },
       { url: 'https://pdf.example/', label: 'Gone', host: 'pdf.example', summary: null },
@@ -88,24 +87,26 @@ describe('link-summaries main', () => {
 
   it('maps "-" and missing answer lines to no summary', async () => {
     complete.mockResolvedValue({ text: '1: -', model: 'm' })
-    const links = await port!.summarize()
+    const links = await summarize!(contents as never)
     expect(links.map((link) => link.summary)).toEqual([null, null, null])
   })
 
   it('says why when there is no page, no link, a bad scan, nothing readable or no model', async () => {
     contents = null
-    await expect(port!.summarize()).rejects.toThrow('No page is loaded.')
+    await expect(summarize!(contents as never)).rejects.toThrow('No page is loaded.')
     contents = pageContents
     scanned = { url: 'https://notes.example/', links: [] }
-    await expect(port!.summarize()).rejects.toThrow('No links to summarise')
+    await expect(summarize!(contents as never)).rejects.toThrow('No links to summarise')
     scanned = { url: 'javascript:alert(1)', links: [] }
-    await expect(port!.summarize()).rejects.toThrow('couldn’t be read')
+    await expect(summarize!(contents as never)).rejects.toThrow('couldn’t be read')
     scanned = { url: 'https://notes.example/', links: [{ url: 'https://a.example/', text: 'A' }] }
     prefetch.mockRejectedValue(new Error('net::ERR_FAILED'))
-    await expect(port!.summarize()).rejects.toThrow('None of the linked pages could be read.')
+    await expect(summarize!(contents as never)).rejects.toThrow(
+      'None of the linked pages could be read.',
+    )
     prefetch.mockResolvedValue(html('A', 'About A'))
     complete.mockRejectedValue(new Error('The assistant is not available.'))
-    await expect(port!.summarize()).rejects.toThrow('The assistant is not available.')
+    await expect(summarize!(contents as never)).rejects.toThrow('The assistant is not available.')
   })
 
   it('stops with the run: aborted fetches ask no model', async () => {
@@ -116,7 +117,7 @@ describe('link-summaries main', () => {
           init.signal!.addEventListener('abort', () => reject(new Error('aborted'))),
         ),
     )
-    const running = port!.summarize(controller.signal)
+    const running = summarize!(contents as never, controller.signal)
     await vi.waitFor(() => expect(prefetch).toHaveBeenCalled())
     controller.abort()
     await expect(running).rejects.toThrow()

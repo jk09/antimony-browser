@@ -5,7 +5,7 @@ Lets you learn what a page's links are about without opening them: `/link-summar
 ## Entry points
 - UI: – (the list is agent's `links` conversation item; the skill is the built-in `/link-summaries` in skills)
 - IPC: – (runs through `skills:run`; the list arrives in `agent:state-changed`)
-- Main: `register` in `main.ts` – `provideLinkSummaries` with agent; `summarize` reads the active page (`getPage`), runs `collectLinks` in isolated world 1003, prefetches the targets (`main/prefetch.ts`: GET, `credentials: 'omit'`, ≤ 4 at once, 10 s, 1 MB, HTML only) on the in-memory session `link-summaries`, extracts their gist (`shared/extract.ts`, 1,500 characters), asks agent's `complete` once (`main/summarize.ts`) and returns the links in page order with their summary or null
+- Main: `register` in `main.ts` – `provideLinkSummaries` with agent; it is given the page of the window whose assistant runs, runs `collectLinks` in isolated world 1003, prefetches the targets (`main/prefetch.ts`: GET, `credentials: 'omit'`, ≤ 4 at once, 10 s, 1 MB, HTML only) on the in-memory session `link-summaries`, extracts their gist (`shared/extract.ts`, 1,500 characters), asks agent's `complete` once (`main/summarize.ts`) and returns the links in page order with their summary or null
 - Shared: `shared/page-scripts.ts` – `collectLinks` (main content: `article`/`main`/`[role=main]`/body without nav, header, footer and asides; distinct http(s) targets without fragment, not the page itself, no downloads or file extensions, ≤ 20, with link text)
 
 ## Invariants
@@ -16,7 +16,7 @@ Lets you learn what a page's links are about without opening them: `/link-summar
 - No page, no links, nothing readable or a failed model request end the run with the reason; Stop aborts the fetches before any model request – `main.test.ts › says why…`, `› stops with the run…`
 
 ## Dependencies
-- Features: navigation (`getPage` from `main.ts`), agent (`complete`, `provideLinkSummaries` from `main.ts`, `LinkSummary` from `ipc.ts`); skills ships the `/link-summaries` built-in
+- Features: agent (`complete`, `provideLinkSummaries` from `main.ts`, `LinkSummary` from `ipc.ts`); skills ships the `/link-summaries` built-in
 - Electron: `session.fromPartition('link-summaries', { cache: false })`, `Session.fetch`, `executeJavaScriptInIsolatedWorld` (world 1003)
 - Stored data: – (summaries only in the conversation)
 
@@ -29,4 +29,4 @@ Lets you learn what a page's links are about without opening them: `/link-summar
 |---|---|---|---|
 | – | | | |
 
-Spec: linked-digest-r5m2kw, plain-compass-b7k2qd · ADRs: 0004, 0015, 0021 (superseded), 0022, 0029
+Spec: linked-digest-r5m2kw, plain-compass-b7k2qd, paired-beacon-w8n3qk · ADRs: 0004, 0015, 0021 (superseded), 0022, 0029, 0036

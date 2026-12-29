@@ -25,7 +25,7 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 - Stored data: `userData/appearance.json` (`{ theme }`: name, rationale, scheme, colours)
 
 ## Security surface
-- IPC: the chrome UI can read and set the theme (validated hex colours), ask for candidates for a description (≤ 300 characters, sent to the selected model) and capture its own window (page views are hidden while the picker shows; the image stays in the chrome UI's memory).
+- IPC: every window's chrome UI can read and set the theme (validated hex colours) and open the page; the browser window's can ask for candidates for a description (≤ 300 characters, sent to the selected model) and capture its own window (page views are hidden while the picker shows; the image stays in the chrome UI's memory).
 - Web content: – (pages are not restyled)
 
 ## Feature flags
@@ -34,4 +34,4 @@ Lets you describe the theme you need in your own words ("a light theme suitable 
 | – | | | |
 
 
-Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, second-lantern-p5t9wd · ADRs: 0016, 0029, 0031, 0033
+Spec: fitting-palette-t7q3mw, legible-hairline-v6k2rn, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, second-lantern-p5t9wd, paired-beacon-w8n3qk · ADRs: 0016, 0029, 0031, 0033, 0036

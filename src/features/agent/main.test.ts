@@ -9,7 +9,20 @@ const userData = mkdtempSync(join(tmpdir(), 'antimony-agent-'))
 vi.mock('electron', () => ({
   app: { getPath: () => userData, getLocale: () => 'sk', on: vi.fn() },
 }))
-vi.mock('../navigation/main', () => ({ getPage: () => null }))
+/** What each window's page area is given to; the windows by the page they show. */
+let onArea: (area: unknown) => void = () => {}
+const areas: { window: unknown; page: { contents: () => unknown }; ipc: unknown }[] = []
+vi.mock('../navigation/main', () => ({
+  onPageArea: (listener: typeof onArea) => (onArea = listener),
+  pageAreaOf: (contents: unknown) =>
+    areas.find((area) => area.page.contents() === contents) ?? null,
+  focusedPageArea: () => areas.at(-1),
+}))
+let assistantWorksOn: (contents: unknown) => boolean = () => false
+vi.mock('../passwords/main', async (original) => ({
+  ...(await original<object>()),
+  provideAssistantRunning: (running: typeof assistantWorksOn) => (assistantWorksOn = running),
+}))
 
 // A fake Claude Code CLI (logged in unless FAKE_CLAUDE_LOGGED_IN=0); runs are logged here.
 const cliLog = join(userData, 'fake-claude.log')
@@ -31,13 +44,34 @@ const { channels } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
   const ctx = {
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
+    ipc,
+    everyWindow: ipc,
     fileMenu: [] as MenuItemConstructorOptions[],
   }
+  areas.length = 0
+  const state = () => ({
+    url: '',
+    title: '',
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+  })
   register(ctx as unknown as MainContext)
+  /** Opens a window; the first one's handlers are what `call` calls. */
+  const open = (own = { handle: ipc.handle, send: ipc.send }) => {
+    const listeners = new Map<string, () => void>()
+    const window = { once: (event: string, fn: () => void) => listeners.set(event, fn) }
+    const contents = { url: `page ${areas.length}` }
+    const area = { window, ipc: own, page: { contents: () => contents, load: () => null, state } }
+    areas.push(area)
+    onArea(area)
+    return { window, contents, close: () => listeners.get('closed')!() }
+  }
+  open()
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
-  return { ctx, call }
+  return { ctx, call, open }
 }
 
 describe('agent main', () => {
@@ -54,6 +88,35 @@ describe('agent main', () => {
     )
     expect(call(channels.settings)).toMatchObject({ model: 'claude-opus-5-5' })
     expect(Object.values(channels)).not.toContain('agent:set-key')
+  })
+
+  it('gives each window an assistant with a conversation of its own, and the same settings', () => {
+    const { ctx, call, open } = setup()
+    const handlers = new Map<string, (...args: unknown[]) => unknown>()
+    const send = vi.fn()
+    const other = open({ handle: (channel, fn) => handlers.set(channel, fn), send })
+    ctx.ipc.send.mockClear()
+    handlers.get(channels.help)!('')
+    expect(handlers.get(channels.state)!()).toMatchObject({ items: [{ kind: 'help' }] })
+    expect(call(channels.state)).toMatchObject({ items: [] })
+    expect(send).toHaveBeenCalledWith(channels.stateChanged, expect.anything())
+    expect(ctx.ipc.send).not.toHaveBeenCalled()
+    expect(handlers.has(channels.settings)).toBe(false)
+
+    // One works while the other is free, and is stopped when its window closes.
+    handlers.get(channels.run)!({ text: 'hello', attachments: [] })
+    expect(assistantWorksOn(other.contents)).toBe(true)
+    expect(assistantWorksOn(areas[0]!.page.contents())).toBe(false)
+    expect(() => handlers.get(channels.run)!({ text: 'again', attachments: [] })).toThrow('Stop')
+    expect(call(channels.state)).toMatchObject({ status: 'idle' })
+    other.close()
+    expect(assistantWorksOn(other.contents)).toBe(false)
+    return vi.waitFor(() =>
+      expect(handlers.get(channels.state)!()).toMatchObject({
+        status: 'idle',
+        items: [{ kind: 'help' }, { kind: 'user' }, { kind: 'notice', text: 'Stopped.' }],
+      }),
+    )
   })
 
   it('rejects malformed arguments', () => {
@@ -110,11 +173,11 @@ describe('agent main', () => {
       call(channels.updateSettings, { model: 'claude-haiku-4-5' })
       const items = () => JSON.stringify(call(channels.state))
       call(channels.run, { text: 'open example.com', attachments: [] })
-      // No page in this test: the tool call reaches the agent over MCP and comes back as an error.
+      // This test's page loads nothing: the tool call reaches the agent over MCP and comes back as an error.
       await vi.waitFor(
         () =>
           expect(items()).toContain(
-            'Could not open example.com (The browser page is not available.)',
+            'Could not open example.com (example.com is not a web address.)',
           ),
         { timeout: 10_000 },
       )

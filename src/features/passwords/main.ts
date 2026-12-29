@@ -10,7 +10,13 @@ import {
   type WebContents,
 } from 'electron'
 import type { MainContext } from '../../app/main/features'
-import { getPage, onPageEvent } from '../navigation/main'
+import {
+  focusedPageArea,
+  onPageArea,
+  onPageEvent,
+  pageAreaOf,
+  type PageAreaView,
+} from '../navigation/main'
 import {
   channels,
   MAX_FIELD,
@@ -50,10 +56,13 @@ export const ATTEMPT_MS = 60_000
 export const ATTEMPT_POLL_MS = 500
 const MAX_LOGINS_IN_MENU = 20
 
-let assistantRuns = () => false
+let assistantRuns: (contents: WebContents) => boolean = () => false
 
-/** Whether the assistant is working: nothing is filled by itself then. Called by the agent feature. */
-export function provideAssistantRunning(running: () => boolean): void {
+/**
+ * Whether an assistant is working on a page: nothing is filled there by itself then. Called by the
+ * agent feature.
+ */
+export function provideAssistantRunning(running: (contents: WebContents) => boolean): void {
   assistantRuns = running
 }
 
@@ -89,7 +98,20 @@ const failure = (error: unknown): { ok: false; error: string } => ({
   error: error instanceof Error ? error.message : 'Something went wrong.',
 })
 
-export function register({ window, browsingSession, ipc, fileMenu }: MainContext): void {
+export function register({
+  window,
+  browsingSession,
+  ipc,
+  everyWindow,
+  fileMenu,
+}: MainContext): void {
+  /** The window that is used, which questions belong to. */
+  const asking = () => focusedPageArea()?.window ?? window
+  const areas = new Set<PageAreaView>()
+  onPageArea((area) => {
+    areas.add(area)
+    area.window.once('closed', () => areas.delete(area))
+  })
   const local = createLocalStore(join(app.getPath('userData'), 'passwords.json'), safeStorage)
   const changed = () => ipc.send(channels.listChanged, null)
 
@@ -107,7 +129,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       const answer = await askWindowsHello()
       if (answer === 'denied') return false
       if (answer === 'unavailable') {
-        const { response } = await dialog.showMessageBox(window, {
+        const { response } = await dialog.showMessageBox(asking(), {
           type: 'warning',
           message: 'Windows Hello isn’t set up. Use the saved passwords without it?',
           detail:
@@ -126,40 +148,54 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
 
   /** Filling: Windows Hello once per start of the browser. Declined, only the user's choice asks. */
   let filling: 'not asked' | 'allowed' | 'declined' = 'not asked'
-  let asking: Promise<boolean> | null = null
+  let answering: Promise<boolean> | null = null
   const mayFill = async (byItself: boolean): Promise<boolean> => {
     if (filling === 'allowed') return true
     if (filling === 'declined' && byItself) return false
-    asking ??= verify().finally(() => (asking = null))
-    const allowed = await asking
+    answering ??= verify().finally(() => (answering = null))
+    const allowed = await answering
     filling = allowed ? 'allowed' : 'declined'
     return allowed
   }
 
   const tell = (message: string, detail = '') =>
-    dialog.showMessageBox(window, { type: 'info', message, detail, buttons: ['OK'], noLink: true })
+    dialog.showMessageBox(asking(), {
+      type: 'info',
+      message,
+      detail,
+      buttons: ['OK'],
+      noLink: true,
+    })
 
   /** Runs a menu action; failures are shown, never logged with what caused them. */
   const act = (action: () => Promise<unknown>) => () => {
     action().catch((error: unknown) => void tell(failure(error).error))
   }
 
-  /** The active page if passwords may be used on it. */
-  const fillablePage = (): { contents: WebContents; url: string; origin: string } | null => {
-    const contents = getPage()?.contents()
+  /** The page a window shows (the one with the focus) if passwords may be used on it. */
+  const fillablePage = (
+    area: PageAreaView | null = focusedPageArea(),
+  ): { contents: WebContents; url: string; origin: string } | null => {
+    const contents = area?.contents()
     const url = contents?.getURL() ?? ''
     const origin = siteOf(url)
     return contents && origin && isFillable(url) ? { contents, url, origin } : null
   }
+
+  type FillablePage = NonNullable<ReturnType<typeof fillablePage>>
+  /**
+   * Whether a window still shows the page: asking takes a while, and the user may have switched tabs
+   * or the page may have moved on.
+   */
+  const stillShown = ({ contents, origin }: FillablePage) =>
+    !contents.isDestroyed() && fillablePage(pageAreaOf(contents))?.origin === origin
 
   const fill = async (login: Login) => {
     const page = fillablePage()
     if (!page) return
     if (!(await mayFill(false))) return
     const password = local.password(login.id)
-    // Asking took a while: the user may have switched tabs or the page may have moved on.
-    const now = fillablePage()
-    if (now?.contents !== page.contents || now.origin !== page.origin) return
+    if (!stillShown(page)) return
     markFilled(page.contents)
     const result = await runInPage(page.contents, fillLogin, {
       origin: page.origin,
@@ -175,7 +211,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     page.contents.focus()
   }
 
-  type FillablePage = NonNullable<ReturnType<typeof fillablePage>>
   /** The username last given to a page's site, for sign-ins that ask for the password later. */
   const names = new WeakMap<WebContents, { origin: string; username: string }>()
   const nameGiven = ({ contents, origin }: FillablePage) => {
@@ -194,16 +229,15 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       origin: page.origin,
       fill: null,
     })
-    if (!isRecord(form) || assistantRuns()) return
+    if (!isRecord(form) || assistantRuns(page.contents)) return
     const typed = field(form['username'], 'username') || nameGiven(page)
     const same = (login: Login) => login.username.toLowerCase() === typed.toLowerCase()
     // Read again: the form may have shown up long after the page.
     const found = local.forOrigin(page.origin)
     const login = typed ? found.find(same) : found[0]
     if (!login || (form['asks'] === 'username' && !login.username)) return
-    if (!(await mayFill(true)) || assistantRuns()) return
-    const now = fillablePage()
-    if (now?.contents !== page.contents || now.origin !== page.origin) return
+    if (!(await mayFill(true)) || assistantRuns(page.contents)) return
+    if (!stillShown(page)) return
     const password = form['asks'] === 'username' ? '' : local.password(login.id)
     if (password) markFilled(page.contents)
     const result = await runInPage(page.contents, signInForm, {
@@ -233,7 +267,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       await tell('This login can’t be saved.', reason)
       return
     }
-    const { response } = await dialog.showMessageBox(window, {
+    const { response } = await dialog.showMessageBox(asking(), {
       type: 'question',
       message: `Save the login for ${hostOf(url)}?`,
       detail: username ? `Username: ${username}` : 'No username was found on the page.',
@@ -246,12 +280,15 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
   }
 
   // A login that worked waits here, in this process only, until the save bar is answered.
-  let pending: (SaveOffer & { origin: string; password: string }) | null = null
+  let pending:
+    (SaveOffer & { origin: string; password: string; area: PageAreaView | null }) | null = null
   let offers = 0
   let offerTimer: ReturnType<typeof setTimeout> | undefined
   const setPending = (next: typeof pending) => {
     clearTimeout(offerTimer)
     if (pending === null && next === null) return
+    // One offer at a time, in the window of its page.
+    if (pending && pending.area !== next?.area) pending.area?.ipc.send(channels.offerChanged, null)
     pending = next
     if (next) offerTimer = setTimeout(() => setPending(null), OFFER_MS)
     const shown: SaveOffer | null = next && {
@@ -260,11 +297,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       username: next.username,
       update: next.update,
     }
-    ipc.send(channels.offerChanged, shown)
+    if (shown) next?.area?.ipc.send(channels.offerChanged, shown)
   }
 
   /** Offers a login that worked, unless it is saved already. */
-  const worked = (origin: string, username: string, password: string) => {
+  const worked = ({ contents, origin }: FillablePage, username: string, password: string) => {
     if (local.neverAsk(origin) || local.unavailable()) return
     const saved = known(origin, username)
     if (saved) {
@@ -279,7 +316,9 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       }
     }
     const update = saved !== undefined
-    setPending({ id: ++offers, host: hostOf(origin), username, update, origin, password })
+    // A page no window shows any more is offered in the browser window.
+    const area = pageAreaOf(contents) ?? [...areas].find(({ main }) => main) ?? null
+    setPending({ id: ++offers, host: hostOf(origin), username, update, origin, password, area })
   }
 
   // The sign-in last sent, in this process only, until it is known whether it worked.
@@ -288,10 +327,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
    * A sign-in worked if the page, or the one after it, no longer asks for a password. Seen twice in
    * a row, because a form is often hidden while the site checks the password.
    */
-  const follow = async (
-    { contents, origin }: FillablePage,
-    sent: { username: string; password: string },
-  ) => {
+  const follow = async (page: FillablePage, sent: { username: string; password: string }) => {
+    const { contents } = page
     attempt = sent
     const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))
     let gone = 0
@@ -314,14 +351,16 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       gone = state.asks ? 0 : gone + 1
       if (gone < 2) continue
       attempt = null
-      worked(origin, sent.username, sent.password)
+      worked(page, sent.username, sent.password)
       return
     }
     if (attempt === sent) attempt = null
   }
 
   /** Waits for a login sent in the active page; asked again after every load. */
+  const watched = new WeakSet<WebContents>()
   const watch = (page: FillablePage) => {
+    watched.add(page.contents)
     runInPage(page.contents, watchSubmit, { origin: page.origin })
       .then((typed: unknown) => {
         if (!isRecord(typed)) return
@@ -338,10 +377,11 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       // The page went away before anything was sent.
       .catch(() => {})
   }
-  onPageEvent(({ type }) => {
-    if (type === 'navigated' || type === 'loaded' || type === 'activated') {
-      const page = fillablePage()
-      if (!page) return
+  onPageEvent(({ type, tabId }) => {
+    if (['navigated', 'loaded', 'activated', 'attended'].includes(type)) {
+      const area = [...areas].find((candidate) => candidate.tabId() === tabId)
+      const page = area ? fillablePage(area) : null
+      if (!page || (type === 'attended' && watched.has(page.contents))) return
       watch(page)
       // The page went away, or a password can't be decrypted: nothing is filled.
       fillByItself(page).catch(() => {})
@@ -412,7 +452,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       { label: 'Save This Login…', enabled: page !== null, click: act(saveTyped) },
       { type: 'separator' },
       { label: 'Manage Passwords…', click: () => open() },
-    ]).popup({ window })
+    ]).popup({ window: asking() })
   }
 
   // The security key holds several accounts for the site; without an answer Electron cancels.
@@ -421,7 +461,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     event.preventDefault()
     const accounts = details.accounts.slice(0, MAX_LOGINS_IN_MENU)
     dialog
-      .showMessageBox(window, {
+      .showMessageBox(asking(), {
         type: 'question',
         message: `Choose a passkey for ${details.relyingPartyId}`,
         buttons: [
@@ -494,7 +534,7 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     return { ok: true }
   })
   ipc.handle(channels.generate, newPassword)
-  ipc.handle(channels.answerOffer, (id, answer): Result => {
+  everyWindow.handle(channels.answerOffer, (id, answer): Result => {
     if (typeof answer !== 'string' || !['save', 'dismiss', 'never'].includes(answer)) {
       throw new TypeError('answer must be save, dismiss or never')
     }
@@ -509,7 +549,8 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
       return failure(error)
     }
   })
-  ipc.handle(channels.requestOpen, () => open())
+  // The passwords page opens in the browser window.
+  everyWindow.handle(channels.requestOpen, () => open())
 
   fileMenu.push(
     {

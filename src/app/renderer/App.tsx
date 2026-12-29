@@ -1,5 +1,4 @@
 import { ActingFrame } from '../../features/agent/ui/ActingFrame'
-import { Conversation } from '../../features/agent/ui/Conversation'
 import { DebugPanel } from '../../features/agent/ui/DebugPanel'
 import { AppearanceView } from '../../features/appearance/ui/AppearanceView'
 import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
@@ -7,18 +6,16 @@ import { ThemePicker } from '../../features/appearance/ui/ThemePicker'
 import { FindBar } from '../../features/find/ui/FindBar'
 import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
-import { NoteView } from '../../features/history/ui/NoteView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
-import { SaveBar } from '../../features/passwords/ui/SaveBar'
-import { AssistantPanel } from '../../features/prompt/ui/AssistantPanel'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
 import { StackOverview } from '../../features/stacks/ui/StackOverview'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
+import { Assistant } from './Assistant'
 
 /**
  * The chrome UI: the current stack's pages on the left, the page area (the page view is
@@ -53,15 +50,7 @@ export function App() {
         <AppearanceView />
         <DebugPanel />
       </div>
-      <AssistantPanel
-        notice={
-          <>
-            <SaveBar />
-            <NoteView />
-          </>
-        }
-        conversation={(fillPrompt) => <Conversation onCommand={fillPrompt} />}
-      />
+      <Assistant />
     </div>
   )
 }
