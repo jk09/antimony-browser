@@ -447,7 +447,6 @@ export function register({ window, browsingSession, ipc, fileMenu }: MainContext
     if (password !== null && (await clipboard.readText()) === password) clipboard.clear()
   }
 
-  ipc.handle(channels.menu, showMenu)
   ipc.handle(channels.status, (): PasswordsStatus => {
     const reason = local.unavailable()
     return { available: !reason, reason }

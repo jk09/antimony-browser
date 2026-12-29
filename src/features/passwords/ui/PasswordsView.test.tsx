@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
 import type { Login } from '../ipc'
-import { KeyButton } from './KeyButton'
 import { PasswordsView } from './PasswordsView'
 import { SaveBar } from './SaveBar'
 
@@ -76,15 +75,4 @@ it('the save bar passes the choice on and goes away with the offer', async () =>
   expect(api.passwords.answerOffer).toHaveBeenCalledWith(3, 'save')
   act(() => emit.passwordsOffer(null))
   expect(screen.queryByRole('status')).toBeNull()
-})
-
-it('the key shows on pages passwords can be used on and opens the menu', async () => {
-  const { api, emit } = fakeApi()
-  render(<KeyButton />)
-  const state = { title: '', loading: false, canGoBack: false, canGoForward: false }
-  act(() => emit.navigation({ ...state, url: 'http://example.com/' }))
-  expect(screen.queryByRole('button')).toBeNull()
-  act(() => emit.navigation({ ...state, url: 'https://example.com/' }))
-  fireEvent.click(button('Passwords for this page'))
-  expect(api.passwords.menu).toHaveBeenCalled()
 })

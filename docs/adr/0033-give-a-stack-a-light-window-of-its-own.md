@@ -1,6 +1,6 @@
 # 0033. Give a stack a light window of its own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-29
 - Features: stacks, navigation, history, appearance
 - Spec: second-lantern-p5t9wd

@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-27 18:35 +00:00 |
-| **Last updated** | 2026-12-27 18:42 +00:00 |
+| **Last updated** | 2026-12-29 18:15 +00:00 |
 | **Affected features** | navigation, stacks, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [paired-column-j6w3rk](./paired-column-j6w3rk.md) (stack list and pages) |
@@ -84,3 +84,4 @@
 
 - Written and implemented in one go from the request; review happens on the pull request.
 - 2026-12-27, after release: the Copy button, which only showed while editing, became the always visible copy icon on request ("always visible and instantly clickable copy icon instead of the button with Copy text").
+- 2026-12-29, after release: the bar, with its copy icon and the passwords key beside it, was removed from the main window on request ("remove the URL bar"). Requirements 2 to 6 no longer hold there: the assistant panel shows the address, the prompt loads one. The component stays for a stack in a window of its own (second-lantern-p5t9wd), which has no assistant panel.
