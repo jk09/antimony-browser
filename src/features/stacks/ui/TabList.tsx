@@ -678,7 +678,7 @@ export function TabList({
             className="stack-search"
             type="text"
             role="combobox"
-            aria-label="Search pages in this stack"
+            aria-label="Search page history in this stack"
             aria-autocomplete="list"
             aria-expanded={searching && hits.length > 0}
             aria-controls={searching && hits.length > 0 ? resultsId : undefined}
@@ -687,7 +687,7 @@ export function TabList({
                 ? `${resultsId}-${rows[hits[selectedHit]]!.id}`
                 : undefined
             }
-            placeholder="Search pages"
+            placeholder="Search page history"
             title="Search this stack's pages by title or URL (or start typing in the tree)"
             spellCheck={false}
             autoComplete="off"
