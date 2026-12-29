@@ -1,16 +1,40 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
 import { SYSTEM_STACK, type StackRow, type StacksState, type StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
+import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { searchPages, urlPrefixLength } from '../shared/search'
 import { ariaShortcut, AudioButton, counted, Highlight, hint, labelOf, useLive } from './parts'
 import { StackBadge } from './StackBadge'
+import { UndoClose } from './UndoClose'
 
 const LANE_PX = 12
 /** Deeper branches share the last lane, so titles keep their room. */
 const MAX_LANE = 8
+
+const reducedMotion = () =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Closed pages still drawn while they disappear one after another; main has closed them already. */
+interface Leaving {
+  current: NonNullable<StacksState['current']>
+  summary: StackSummary | undefined
+  /** When each closed page starts to go, by row id. */
+  starts: Map<number, number>
+  /** The root was closed: the whole stack goes, and main shows another one. */
+  whole: boolean
+}
 
 /** Moves focus between the tree's rows with ↑ ↓ Home End. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
@@ -53,6 +77,7 @@ function Row({
   active,
   loading,
   stack,
+  leavesAt,
   onPick,
   onClose,
 }: {
@@ -62,11 +87,28 @@ function Row({
   loading: boolean
   /** The stack in the list: its tab shows the active page, so only that row can have sound. */
   stack: StackSummary | undefined
+  /** Set on a page that is closed already: when it starts to disappear, in milliseconds. */
+  leavesAt: number | undefined
   onPick: (row: StackRow) => void
   /** Undefined while closing is blocked (the assistant runs). */
   onClose: ((row: StackRow) => void) | undefined
 }) {
   const label = row.title || row.url
+  if (leavesAt !== undefined) {
+    // Only a picture of the page: it can't be used, and assistive technology no longer has it.
+    return (
+      <li
+        aria-hidden="true"
+        className={`stack-row leaving${active ? ' active' : ''}`}
+        style={{ '--leaves-at': `${leavesAt}ms` } as CSSProperties}
+      >
+        <GuideLines guide={guide} />
+        <span className="stack-row-text">
+          <span className="stack-row-title">{label}</span>
+        </span>
+      </li>
+    )
+  }
   return (
     <li
       role="treeitem"
@@ -152,6 +194,7 @@ function Tree({
   activeId,
   loading,
   stack,
+  leaving,
   onPick,
   onClose,
   onLeave,
@@ -162,6 +205,7 @@ function Tree({
   activeId: number | null
   loading: boolean
   stack: StackSummary | undefined
+  leaving: Leaving | null
   onPick: (row: StackRow) => void
   onClose: ((row: StackRow) => void) | undefined
   /** Escape in the tree. */
@@ -186,6 +230,7 @@ function Tree({
           active={row.id === activeId}
           loading={loading}
           stack={stack}
+          leavesAt={leaving?.starts.get(row.id)}
           onPick={onPick}
           onClose={onClose}
         />
@@ -282,6 +327,7 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
   const [selected, setSelected] = useState(0)
   // Set when the search closes: the active row takes focus once the tree is back.
   const refocusTree = useRef(false)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
 
   const running = agent !== null && agent.status !== 'idle'
@@ -315,13 +361,15 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
     refocusTree.current = false
     focusActiveRow()
   })
-  // The active page stays in view.
   const currentStackId = current?.id
+  const allStacks = stacks?.stacks ?? []
+  const summary = allStacks.find((stack) => stack.id === currentStackId)
+  // The active page stays in view.
   useEffect(() => {
     tree.current
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView?.({ block: 'nearest' })
-  }, [currentStackId, activeId, searching])
+  }, [currentStackId, activeId, searching, leaving])
   const pick = (row: StackRow) => {
     if (row.id !== activeId) api.stacks.goToNode(row.id).catch(report)
   }
@@ -343,13 +391,34 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
       .then((home) => (home === null ? undefined : api.navigation.go(home)))
       .catch(report)
   }
-  const closeRow = running
-    ? undefined
-    : (row: StackRow) => {
-        api.stacks.closeNode(row.id).catch(report)
-      }
+  // Main closes the pages at once; the tree shows them go one after another.
+  const close = (nodeId: number) => {
+    const starts = leavingOrder(rows, nodeId)
+    setLeaving(
+      current && starts.size > 1 && !searching && !reducedMotion()
+        ? { current, summary, starts, whole: starts.has(rows[0]!.id) }
+        : null,
+    )
+    api.stacks.closeNode(nodeId).catch((reason: unknown) => {
+      setLeaving(null)
+      report(reason)
+    })
+  }
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(
+      () => setLeaving(null),
+      Math.max(...leaving.starts.values()) + LEAVE_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [leaving])
+  const undoClose = (closedId: number) => {
+    setLeaving(null)
+    api.stacks.undoClose(closedId).catch(report)
+  }
+  const closeRow = running ? undefined : (row: StackRow) => close(row.id)
   const closeActive = () => {
-    if (!running && activeId !== null) api.stacks.closeNode(activeId).catch(report)
+    if (!running && activeId !== null) close(activeId)
   }
 
   // Ctrl/Cmd+E: into the tree on the active page (the search box while searching), or back to the
@@ -401,9 +470,15 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
       }),
     [api],
   )
-  const allStacks = stacks?.stacks ?? []
-  const summary = allStacks.find((stack) => stack.id === currentStackId)
   /** Stacks out of sight that play sound (or are muted): their button is here, to silence them. */
+  // Another stack than expected: the live tree at once.
+  const departing =
+    leaving && (leaving.whole || leaving.current.id === currentStackId) && !searching
+      ? leaving
+      : null
+  /** What the tree and the button over it show; a closed stack until its last page is gone. */
+  const shown = departing?.current ?? current
+  const shownSummary = departing?.whole ? departing.summary : summary
   const sounding = allStacks.filter((stack) => stack.audio !== null && stack !== summary)
 
   return (
@@ -422,10 +497,14 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
           disabled={running}
           onClick={() => api.stacks.requestOverview().catch(report)}
         >
-          {summary && (
-            <StackBadge color={summary.color} icon={summary.icon} system={summary.system} />
+          {shownSummary && (
+            <StackBadge
+              color={shownSummary.color}
+              icon={shownSummary.icon}
+              system={shownSummary.system}
+            />
           )}
-          <span className="stack-switcher-name">{current ? labelOf(current) : 'New tab'}</span>
+          <span className="stack-switcher-name">{shown ? labelOf(shown) : 'New tab'}</span>
           <span className="stack-switcher-count">{counted(allStacks.length, 'stack')}</span>
         </button>
         {sounding.map((stack) => (
@@ -485,7 +564,7 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
           ↻
         </button>
       </div>
-      {rows.length === 0 && <p className="stack-note">No pages yet</p>}
+      {rows.length === 0 && !departing && <p className="stack-note">No pages yet</p>}
       {rows.length > 0 && searching && (
         <Results
           id={resultsId}
@@ -501,14 +580,15 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
           onSelect={setSelected}
         />
       )}
-      {rows.length > 0 && !searching && (
+      {shown && shown.rows.length > 0 && !searching && (
         <div ref={tree} className="stack-scroll">
           <Tree
             label="Navigation stack"
-            rows={rows}
-            activeId={activeId}
+            rows={shown.rows}
+            activeId={departing?.whole ? shown.activeId : activeId}
             loading={loading}
-            stack={summary}
+            stack={shownSummary}
+            leaving={departing}
             onPick={pick}
             onClose={closeRow}
             onLeave={() => void api.prompt.focusPage()}
@@ -516,6 +596,7 @@ export function TabList({ onReveal }: { onReveal?: () => void }) {
           />
         </div>
       )}
+      <UndoClose closed={stacks?.closed} disabled={running} onUndo={undoClose} />
     </section>
   )
 }

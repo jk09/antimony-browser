@@ -8,7 +8,9 @@ import {
   newStack,
   outline,
   prune,
+  branchOf,
   removeBranch,
+  restoreBranch,
   rows,
   setTitle,
   pageRefs,
@@ -46,6 +48,21 @@ describe('stack tree', () => {
     expect(stack.activeId).toBe(stack.rootId)
     expect(Object.keys(stack.nodes)).toHaveLength(1)
     expect(() => removeBranch(stack, stack.rootId!)).toThrow(RangeError)
+  })
+
+  it('puts a removed branch back where it was', () => {
+    const stack = newStack('s', 0)
+    for (const url of [A, B, C]) go(stack, url)
+    goTo(stack, idOf(stack, A), A)
+    go(stack, C2)
+    const before = shape(stack)
+    const branch = branchOf(stack, idOf(stack, B))
+    expect(branch.map((node) => node.url)).toEqual([B, C])
+    removeBranch(stack, branch[0]!.id)
+    expect(shape(stack)).toEqual([A, `.${C2}`])
+    restoreBranch(stack, branch)
+    expect(shape(stack)).toEqual(before)
+    expect(() => restoreBranch(newStack('t', 0), branch)).toThrow(RangeError)
   })
 
   it('builds A → B → C from links, C active', () => {

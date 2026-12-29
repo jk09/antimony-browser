@@ -676,6 +676,111 @@ describe('stacks main', () => {
     expect(state().stacks).toHaveLength(0)
   })
 
+  describe('undoing a close', () => {
+    /** A → (B → C, D), C active. */
+    const withBranch = () => {
+      const app = setup()
+      tabs.open.add(1)
+      tabs.activeId = 1
+      tabs.next = 2
+      for (const name of ['A', 'B', 'C']) app.visit(1, name)
+      app.call(channels.goToNode, app.idOf('A'))
+      app.nav(1, 'https://site.example/A')
+      app.visit(1, 'D')
+      app.call(channels.goToNode, app.idOf('C'))
+      app.nav(1, 'https://site.example/C')
+      return app
+    }
+
+    it('brings back a page with its branch, at the page shown before', () => {
+      const { call, rowsOf, idOf, state, nav, activeTitle } = withBranch()
+      call(channels.closeNode, idOf('B'))
+      nav(1, 'https://site.example/A')
+      expect(rowsOf()).toEqual(['A', '.D'])
+      const { closed } = state()
+      expect(closed).toEqual({ id: closed!.id, title: 'B', children: 1 })
+      expect(() => call(channels.undoClose, closed!.id + 1)).toThrow(TypeError)
+
+      call(channels.undoClose, closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
+      expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/C')
+      nav(1, 'https://site.example/C')
+      expect(activeTitle()).toBe('C')
+      expect(state().closed).toBeUndefined()
+      expect(() => call(channels.undoClose, closed!.id)).toThrow(TypeError)
+    })
+
+    it('stays on the page the user has gone to since', () => {
+      const { call, rowsOf, idOf, state, nav, visit, activeTitle } = withBranch()
+      call(channels.closeNode, idOf('B'))
+      nav(1, 'https://site.example/A')
+      visit(1, 'E')
+      const calls = tabs.calls.length
+      call(channels.undoClose, state().closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C', '.D', '.E'])
+      expect(activeTitle()).toBe('E')
+      expect(tabs.calls).toHaveLength(calls)
+    })
+
+    it('brings back a stack closed with its root, in its place', () => {
+      const { call, rowsOf, idOf, state, visit } = withBranch()
+      const { id, name } = state().current!
+      call(channels.create)
+      visit(tabs.activeId!, 'Other')
+      call(channels.switch, id)
+      call(channels.closeNode, idOf('A'))
+      expect(rowsOf()).toEqual(['Other'])
+      expect(state().closed).toMatchObject({ title: 'A', children: 3 })
+
+      call(channels.undoClose, state().closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
+      expect(state().stacks.map((stack) => stack.name)).toEqual(['other', name])
+      expect(tabs.calls.at(-1)).toMatch(/^create \d+ https:\/\/site\.example\/C active$/)
+      expect(state().closed).toBeUndefined()
+    })
+
+    it('replaces the stack that opened because the last one was closed', () => {
+      const { call, rowsOf, idOf, state } = withBranch()
+      call(channels.setHome, 'https://home.example/')
+      call(channels.closeNode, idOf('A'))
+      expect(state().stacks).toHaveLength(1)
+      call(channels.undoClose, state().closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C', '.D'])
+      expect(state().stacks).toHaveLength(1)
+    })
+
+    it('is offered only for the last close, of a page with children, while it is possible', () => {
+      const { call, idOf, state } = withBranch()
+      call(channels.closeNode, idOf('B'))
+      expect(state().closed).toBeDefined()
+      call(channels.closeNode, idOf('D'))
+      expect(state().closed).toBeUndefined()
+    })
+
+    it('never brings back what was deleted from history', () => {
+      for (const clear of [() => deletedListener!('any'), () => clearedListener!(false)]) {
+        const { call, idOf, state } = withBranch()
+        call(channels.closeNode, idOf('B'))
+        expect(state().closed).toBeDefined()
+        clear()
+        expect(state().closed).toBeUndefined()
+      }
+    })
+
+    it('is not offered once the closed stack was restored or the parent page closed', () => {
+      const { call, idOf, state } = withBranch()
+      const { id } = state().current!
+      call(channels.closeNode, idOf('A'))
+      call(channels.restore, id)
+      expect(state().closed).toBeUndefined()
+
+      call(channels.closeNode, idOf('B'))
+      expect(state().closed).toBeDefined()
+      call(channels.close, id)
+      expect(state().closed).toBeUndefined()
+    })
+  })
+
   it('opens new stacks at the home page, which persists', () => {
     const first = setup()
     expect(first.call(channels.home)).toBeNull()

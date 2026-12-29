@@ -23,6 +23,7 @@ export const stacksBridge: StacksApi = {
   rename: (stackId, name) => ipcRenderer.invoke(channels.rename, { stackId, name }),
   setLook: (stackId, look) => ipcRenderer.invoke(channels.setLook, { stackId, ...look }),
   closeNode: (nodeId) => ipcRenderer.invoke(channels.closeNode, nodeId),
+  undoClose: (closedId) => ipcRenderer.invoke(channels.undoClose, closedId),
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
   setMuted: (stackId, muted) => ipcRenderer.invoke(channels.setMuted, { stackId, muted }),

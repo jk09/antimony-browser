@@ -306,6 +306,18 @@ export function trimToActive(stack: Stack): void {
   delete stack.startRoot
 }
 
+/** The node and every node under it, parents before their children. */
+export function branchOf(stack: Stack, nodeId: number): StackNode[] {
+  const branch: StackNode[] = []
+  const queue = [nodeId]
+  while (queue.length > 0) {
+    const node = stack.nodes[queue.pop()!]!
+    branch.push(node)
+    queue.push(...node.children)
+  }
+  return branch
+}
+
 /**
  * Removes a node below the root and every node under it. If the active node was among them its
  * parent becomes active; returns whether that happened (the caller loads the parent).
@@ -314,16 +326,22 @@ export function removeBranch(stack: Stack, nodeId: number): boolean {
   const node = stack.nodes[nodeId]
   if (!node || node.parentId === null) throw new RangeError('removeBranch expects a non-root node')
   const parent = stack.nodes[node.parentId]!
+  const branch = branchOf(stack, nodeId)
   parent.children = parent.children.filter((id) => id !== nodeId)
-  const removed = new Set<number>()
-  const queue = [nodeId]
-  while (queue.length > 0) {
-    const id = queue.pop()!
-    removed.add(id)
-    queue.push(...stack.nodes[id]!.children)
-    delete stack.nodes[id]
-  }
-  if (stack.activeId === null || !removed.has(stack.activeId)) return false
+  for (const { id } of branch) delete stack.nodes[id]
+  if (stack.activeId === null || !branch.some(({ id }) => id === stack.activeId)) return false
   stack.activeId = parent.id
   return true
+}
+
+/**
+ * Puts back what `removeBranch` took out: `branch` is `branchOf` from before. Children are in
+ * creation order, so it lands where it was. The page it was opened from must still be there.
+ */
+export function restoreBranch(stack: Stack, branch: StackNode[]): void {
+  const top = branch[0]
+  const parent = top && top.parentId !== null ? stack.nodes[top.parentId] : undefined
+  if (!parent) throw new RangeError('restoreBranch expects a branch whose parent is in the stack')
+  for (const node of branch) stack.nodes[node.id] = node
+  parent.children = [...parent.children, top!.id].sort((a, b) => a - b)
 }
