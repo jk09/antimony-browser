@@ -18,6 +18,7 @@ import type {
   RecallShown,
 } from '../../features/history/ipc'
 import type { SendResult } from '../../features/feedback/ipc'
+import type { FindResult, FindStep } from '../../features/find/ipc'
 import type { MenuEntry, RunResult } from '../../features/menu/ipc'
 import type { NavigationState } from '../../features/navigation/ipc'
 import type {
@@ -109,6 +110,9 @@ export function fakeApi(
   const debugEvent = channel<{ event: DebugEvent; label: string }>()
   const debugToggled = channel<void>()
   const navigation = channel<NavigationState>()
+  const findOpen = channel<void>()
+  const findClosed = channel<void>()
+  const findResult = channel<FindResult>()
   const historyOpen = channel<OpenRequest>()
   const historyChanged = channel<void>()
   const historySettings = channel<HistorySettings>()
@@ -155,6 +159,14 @@ export function fakeApi(
         debugEvent.subscribe(({ event, label }) => listener(event, label)),
       toggleDebug: vi.fn(async () => debugToggled.emit()),
       onDebugToggled: debugToggled.subscribe,
+    },
+    find: {
+      search: vi.fn(async (_text: string) => {}),
+      step: vi.fn(async (_direction: FindStep) => {}),
+      close: vi.fn(async () => {}),
+      onOpen: findOpen.subscribe,
+      onClosed: findClosed.subscribe,
+      onResultChanged: findResult.subscribe,
     },
     history: {
       suggest: vi.fn(async (_text: string) => []),
@@ -364,6 +376,9 @@ export function fakeApi(
       debugEvent: (event: DebugEvent, label: string) => debugEvent.emit({ event, label }),
       debugToggled: () => debugToggled.emit(),
       navigation: navigation.emit,
+      findOpen: () => findOpen.emit(),
+      findClosed: () => findClosed.emit(),
+      findResult: findResult.emit,
       historyOpen: historyOpen.emit,
       historyChanged: () => historyChanged.emit(),
       recallOpen: recallOpen.emit,

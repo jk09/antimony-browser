@@ -2,6 +2,7 @@ import type { BrowserWindow, MenuItemConstructorOptions, Session } from 'electro
 import { register as agent } from '../../features/agent/main'
 import { register as appearance } from '../../features/appearance/main'
 import { register as feedback } from '../../features/feedback/main'
+import { register as find } from '../../features/find/main'
 import { register as history } from '../../features/history/main'
 import { register as importFeature } from '../../features/import/main'
 import { register as linkSummaries } from '../../features/link-summaries/main'
@@ -50,6 +51,7 @@ export const features: RegisterFeature[] = [
   agent,
   appearance,
   feedback,
+  find,
   history,
   importFeature,
   linkSummaries,

@@ -38,6 +38,19 @@ export interface WindowArea {
   release(): void
 }
 
+/** The page area of any window, the browser window's too, for what acts on the page shown there (find). */
+export interface PageAreaView {
+  window: BrowserWindow
+  /** The IPC of the window's chrome UI. */
+  ipc: ChromeUiIpc
+  /** The page shown here, or null without one. */
+  contents(): WebContents | null
+  /** False while the page is hidden (`setHidden`) or something else has the page area's place. */
+  inView(): boolean
+  /** Called after the area may have got another page, or none. One listener per subscriber. */
+  onPageChanged(listener: () => void): void
+}
+
 /** What the user looks at: the page of the window that has, or last had, the focus. */
 export interface Attended {
   tabId: number | null
@@ -111,6 +124,8 @@ let controls: PageControls | null = null
 let tabControls: TabControls | null = null
 let resolver: HistoryResolver | null = null
 let layoutPages: (() => void) | null = null
+const pageAreas = new Set<PageAreaView>()
+const areaListeners = new Set<(area: PageAreaView) => void>()
 
 /** How a navigation of a tab started; history stores it with the visit. */
 export type Transition = 'typed' | 'link' | 'back_forward' | 'assistant' | 'reload'
@@ -184,6 +199,15 @@ export function getTabs(): TabControls | null {
 }
 
 /**
+ * Calls `listener` for the page area of every window: those there are and those opened later,
+ * before their chrome UI loads, so it can register IPC for it.
+ */
+export function onPageArea(listener: (area: PageAreaView) => void): void {
+  areaListeners.add(listener)
+  pageAreas.forEach(listener)
+}
+
+/**
  * To be called after the chrome UI's zoom changes: lays the page out again. The chrome UI reports
  * its insets again too, but not when it was zoomed in and back out before it drew.
  */
@@ -227,6 +251,9 @@ interface Area {
    * times its zoom factor, they're window pixels.
    */
   insets: PageInsets
+  /** Who wants to know of another page here (`PageAreaView`). */
+  pageListeners: Set<() => void>
+  view: PageAreaView | null
 }
 
 interface Tab {
@@ -256,6 +283,7 @@ const empty: NavigationState = {
 }
 
 export function register({ window, browsingSession, ipc }: MainContext): void {
+  pageAreas.clear()
   const tabs = new Map<number, Tab>()
   let nextId = 1
   const newArea = (areaWindow: BrowserWindow, areaIpc: ChromeUiIpc): Area => ({
@@ -265,6 +293,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     attached: null,
     hiddenBy: new Set(),
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    pageListeners: new Set(),
+    view: null,
   })
   /** The browser window's area; the others belong to windows of single stacks. */
   const main = newArea(window, ipc)
@@ -326,7 +356,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       canGoForward: resolver ? resolver.canGoForward(tab.id) : history.canGoForward(),
     }
   }
-  const publish = (area: Area) => area.ipc.send(channels.stateChanged, state(area))
+  const publish = (area: Area) => {
+    area.ipc.send(channels.stateChanged, state(area))
+    area.pageListeners.forEach((listener) => listener())
+  }
 
   const load = (tab: Tab, url: string, options?: Electron.LoadURLOptions) => {
     tab.hasPage = true
@@ -580,6 +613,19 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       area.insets = parseInsets(value)
       layout(area)
     })
+    const view: PageAreaView = {
+      window: area.window,
+      ipc: area.ipc,
+      contents: () => (live(area.active) ? area.active.contents : null),
+      inView() {
+        const { width, height } = bounds(area)
+        return area.hiddenBy.size === 0 && width > 0 && height > 0
+      },
+      onPageChanged: (listener) => void area.pageListeners.add(listener),
+    }
+    area.view = view
+    pageAreas.add(view)
+    areaListeners.forEach((listener) => listener(view))
   }
 
   const pageControls: PageControls = {
@@ -645,6 +691,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         release() {
           show(area, null)
           areas.delete(area)
+          if (area.view) pageAreas.delete(area.view)
           if (attended !== area) return
           attended = main
           emitAttended()

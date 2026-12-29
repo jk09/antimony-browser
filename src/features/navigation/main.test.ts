@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
+import type { PageAreaView } from './main'
 
 type Listener = (...args: unknown[]) => void
 
@@ -63,7 +64,8 @@ class FakeView {
 
 vi.mock('electron', () => ({ app: {}, WebContentsView: FakeView }))
 
-const { register, getPage, getTabs, onPageEvent, setHistoryResolver } = await import('./main')
+const { register, getPage, getTabs, onPageArea, onPageEvent, setHistoryResolver } =
+  await import('./main')
 const { channels } = await import('./ipc')
 
 function setup() {
@@ -130,6 +132,32 @@ describe('another window', () => {
       callOwn: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args),
     }
   }
+
+  it('tells other features the page of every window, and when it changes', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const views: PageAreaView[] = []
+    onPageArea((view) => views.push(view))
+    const { area, page, callOwn } = open(app)
+    const [main, own] = views as [PageAreaView, PageAreaView]
+    expect(views).toHaveLength(2)
+    expect(main.contents()).toBe(page.webContents)
+    expect(own.contents()).toBeNull()
+    const [mainChanged, ownChanged] = [vi.fn(), vi.fn()]
+    main.onPageChanged(mainChanged)
+    own.onPageChanged(ownChanged)
+    area.show(getTabs()!.active()!)
+    expect(main.contents()).toBeNull()
+    expect(own.contents()).toBe(page.webContents)
+    expect(mainChanged).toHaveBeenCalled()
+    expect(ownChanged).toHaveBeenCalled()
+    // Hidden, or squeezed out by one of the browser's own pages.
+    expect(own.inView()).toBe(true)
+    callOwn(channels.setInsets, { top: 0, right: 0, bottom: 0, left: 600 })
+    expect(own.inView()).toBe(false)
+    getPage()!.setHidden(true, 'test')
+    expect(main.inView()).toBe(false)
+  })
 
   it('takes the tab’s view from the browser window and gives it a page area of its own', () => {
     const app = setup()
