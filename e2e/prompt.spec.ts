@@ -234,6 +234,68 @@ test('zooming the chrome UI keeps the page view next to the assistant panel', as
   }
 })
 
+test('Ctrl+mouse wheel zooms what is under the pointer, and Actual Size resets both', async () => {
+  test.skip(process.platform === 'darwin', 'Chromium does not zoom with the wheel on macOS')
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    const prompt = await openPrompt(app, window)
+    await prompt.fill(`${origin}/hello`)
+    await prompt.press('Enter')
+    await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
+
+    const turn = (over: 'page' | 'ui', ticks: number, ctrl = true) =>
+      app.evaluate(
+        ({ BrowserWindow }, { over, ticks, ctrl }) => {
+          const window = BrowserWindow.getAllWindows()[0]!
+          const view = window.contentView.children[0] as Electron.WebContentsView
+          const contents = over === 'page' ? view.webContents : window.webContents
+          contents.sendInputEvent({
+            type: 'mouseWheel',
+            x: 20,
+            y: 20,
+            deltaY: ticks * 120,
+            wheelTicksY: ticks,
+            canScroll: true,
+            modifiers: ctrl ? ['control'] : [],
+          })
+        },
+        { over, ticks, ctrl },
+      )
+    const factors = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0]!
+        const view = window.contentView.children[0] as Electron.WebContentsView
+        return { ui: window.webContents.getZoomFactor(), page: view.webContents.getZoomFactor() }
+      })
+
+    // A simulated turn can count as two notches (a real one is one), so only directions are checked;
+    // the steps are in zoom.test.ts.
+    await expect(async () => {
+      await turn('page', 1)
+      await expect.poll(async () => (await factors()).page, { timeout: 500 }).toBeGreaterThan(1)
+    }).toPass()
+    expect((await factors()).ui).toBe(1)
+    await turn('ui', -1)
+    await expect.poll(async () => (await factors()).ui).toBeLessThan(1)
+    await window.waitForTimeout(300)
+    const before = await factors()
+    expect(before.page).toBeGreaterThan(1)
+    // Without Ctrl the wheel only scrolls.
+    await turn('page', 1, false)
+    await window.waitForTimeout(300)
+    expect(await factors()).toEqual(before)
+
+    await app.evaluate(({ Menu }) => {
+      const view = Menu.getApplicationMenu()!.items.find((item) => item.label === 'View')!
+      view.submenu!.items.find((item) => item.label === 'Actual Size')!.click()
+    })
+    await expect.poll(factors).toEqual({ ui: 1, page: 1 })
+  } finally {
+    await app.close()
+  }
+})
+
 test('the menu bar is hidden; its shortcuts work and /menu runs its items', async () => {
   const app = await launch()
   try {

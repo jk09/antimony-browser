@@ -2,6 +2,7 @@ import { WebContentsView, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { ChromeUiIpc } from '../../app/main/ipc'
 import { secureWebPreferences } from '../../app/main/security'
+import { zoomWithWheel } from '../../app/main/zoom'
 import { channels, type NavigationState, type PageInsets } from './ipc'
 import { isWebUrl, toUrl } from './shared/to-url'
 
@@ -419,6 +420,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const guard = (event: Electron.Event<{ url: string }>) => {
       if (!isWebUrl(event.url)) event.preventDefault()
     }
+    zoomWithWheel(contents)
     contents.on('will-navigate', guard)
     contents.on('will-redirect', guard)
     contents.on('input-event', (_event, input) => {

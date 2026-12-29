@@ -9,13 +9,13 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { windowTitle } from '../../shared/build-info'
-import { chromeUiZoomed } from '../../features/navigation/main'
+import { chromeUiZoomed, getTabs } from '../../features/navigation/main'
 import { applyAppIcon } from './app-icon'
 import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
 import { appMenuTemplate } from './menu'
 import { denyAllPermissions, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
-import { nextZoomFactor, type ZoomDirection } from './zoom'
+import { nextZoomFactor, zoomWithWheel, type ZoomDirection } from './zoom'
 
 const BROWSING_PARTITION = 'persist:browsing'
 
@@ -49,6 +49,7 @@ function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): Brow
   applyAppIcon(window)
   window.once('ready-to-show', () => window.show())
   hardenChromeUi(window.webContents, url)
+  zoomWithWheel(window.webContents, chromeUiZoomed)
   return window
 }
 
@@ -96,11 +97,13 @@ async function createWindow(): Promise<void> {
     await register({ window, browsingSession, ipc, everyWindow, openWindow, fileMenu })
   }
   // Ctrl/Cmd + / - / 0 zoom the chrome UI; navigation scales the page area's insets to match.
+  // Ctrl+wheel zooms what is under the pointer (`zoomWithWheel`), so 0 resets the page as well.
   const zoom = (direction: ZoomDirection) => {
     const focused = BrowserWindow.getFocusedWindow()
     const chromeUi = (focused && extraWindows.has(focused) ? focused : window).webContents
     chromeUi.setZoomFactor(nextZoomFactor(chromeUi.getZoomFactor(), direction))
     chromeUiZoomed()
+    if (direction === 0) getTabs()?.attended().contents?.setZoomFactor(1)
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(fileMenu, process.platform, zoom)))
 

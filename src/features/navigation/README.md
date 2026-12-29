@@ -28,11 +28,13 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 
 - The copy icon copies the address without opening the text box, and the box's text while editing, keeping focus where it is – `ui/AddressBar.test.tsx › copies…`
 
+- Ctrl+mouse wheel over the page zooms the page alone, one step per notch (`zoomWithWheel`), unless the page handles the wheel itself; without Ctrl the wheel scrolls – `src/app/main/zoom.test.ts`, `e2e/prompt.spec.ts › Ctrl+mouse wheel…`
+
 ## Dependencies
 - Features: – (stacks registers a history resolver)
-- App: `secureWebPreferences` (`src/app/main/security.ts`)
+- App: `secureWebPreferences` (`src/app/main/security.ts`), `zoomWithWheel` (`src/app/main/zoom.ts`)
 - Electron: `WebContentsView`, `navigationHistory`, `audio-state-changed` / `setAudioMuted`, `input-event` (only clicks, taps and key presses are timed), the `persist:browsing` session
-- Stored data: – (the browsing session keeps cookies and cache as Chromium does)
+- Stored data: – (the browsing session keeps cookies, cache and each site’s zoom as Chromium does)
 
 ## Security surface
 - IPC: `navigation:go` lets the chrome UI load any http(s) URL in the page view; `set-insets` only sizes it.
@@ -44,4 +46,4 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 |---|---|---|---|
 | – | | | |
 
-Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk, slender-ribbon-u5k9wc, lofty-gallery-m7r2xd, second-lantern-p5t9wd · ADRs: 0003, 0004, 0006, 0008, 0011, 0033
+Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk, slender-ribbon-u5k9wc, lofty-gallery-m7r2xd, second-lantern-p5t9wd, turning-dial-c7m4xs · ADRs: 0003, 0004, 0006, 0008, 0011, 0033
