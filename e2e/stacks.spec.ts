@@ -111,6 +111,31 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C2' }).click()
     await expect.poll(rows).toEqual(['1:Page A', '2:Page B', '3:Page C', '3:Page C2*'])
 
+    // The page on screen stays over the tree. Ctrl+E goes to it in the tree, ← → Home End along its
+    // branch, Ctrl+E from another page back to it, and Enter opens the page chosen.
+    const pinned = window.getByRole('group', { name: 'Current page' })
+    await expect(pinned).toContainText('Page C2')
+    const focused = tree.locator('.stack-row:focus .stack-row-title')
+    await pressCtrl(app, 'E', 'page')
+    await expect(focused).toHaveText('Page C2')
+    for (const [key, title] of [
+      ['ArrowLeft', 'Page B'],
+      ['Home', 'Page A'],
+      ['ArrowRight', 'Page B'],
+      ['End', 'Page C2'],
+      ['ArrowUp', 'Page C'],
+      ['ArrowLeft', 'Page B'],
+    ] as const) {
+      await window.keyboard.press(key)
+      await expect(focused).toHaveText(title)
+    }
+    await pressCtrl(app, 'E', 'ui')
+    await expect(focused).toHaveText('Page C2')
+    await window.keyboard.press('ArrowLeft')
+    await window.keyboard.press('Enter')
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await expect(pinned).toContainText('Page B')
+
     // A new-tab link starts a new stack; @name switches back to the first one.
     await tree.getByText('Page C', { exact: true }).click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
