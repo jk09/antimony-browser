@@ -168,7 +168,7 @@ export interface ImportPort {
   run(path: string, signal?: AbortSignal): Promise<string>
 }
 
-/** Summarises the pages the current page links to, provided by link-summaries (provideLinkSummaries). */
+/** Summarises the pages the current page links to, provided by link-summaries (provideLinkSummaries in main.ts). */
 export interface LinkSummaryPort {
   /** Resolves with the linked pages in page order (empty: no links); rejects with a readable error. */
   summarize(signal?: AbortSignal): Promise<LinkSummary[]>

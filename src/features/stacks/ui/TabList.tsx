@@ -408,11 +408,8 @@ export function TabList({
 }) {
   const api = window.antimony
   const stacks = useLive<StacksState>(api.stacks.state, api.stacks.onChanged)
-  // The assistant acts in the browser window only; a stack's own window can't ask about it.
-  const agent = useLive<AgentState | null>(
-    ownWindow ? () => Promise.resolve(null) : api.agent.state,
-    api.agent.onStateChanged,
-  )
+  /** The assistant of this window. */
+  const agent = useLive<AgentState>(api.agent.state, api.agent.onStateChanged)
   const [navigation, setNavigation] = useState<NavigationState | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
@@ -588,7 +585,9 @@ export function TabList({
   const currentRow = (departing?.whole ? departing.current.rows : rows).find(
     (row) => row.id === shownActiveId,
   )
-  const sounding = allStacks.filter((stack) => stack.audio !== null && stack !== summary)
+  const sounding = ownWindow
+    ? []
+    : allStacks.filter((stack) => stack.audio !== null && stack !== summary)
 
   const title = (
     <>
@@ -634,7 +633,12 @@ export function TabList({
             type="button"
             className="stack-action"
             aria-label="Move to the main window"
-            title="Move back to the main window"
+            title={
+              running
+                ? 'Stop the assistant first to move the stack'
+                : 'Move back to the main window'
+            }
+            disabled={running}
             onClick={() => api.stacks.toMainWindow().catch(report)}
           >
             <WindowIcon back />

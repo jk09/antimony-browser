@@ -199,12 +199,28 @@ export function Prompt({
       .catch((reason: unknown) => console.error(reason))
   }, [api])
 
-  // Grow the text area with its content, up to a limit.
+  // Grow the text area with its content, the examples included, up to a limit; again when another
+  // width wraps the lines differently.
   useEffect(() => {
     const area = input.current
     if (!area) return
-    area.style.height = 'auto'
-    area.style.height = `${Math.min(area.scrollHeight, MAX_INPUT_HEIGHT)}px`
+    const fit = () => {
+      // A scroll bar only past the limit: its width would wrap the lines earlier.
+      area.style.overflowY = 'hidden'
+      area.style.height = 'auto'
+      const { scrollHeight } = area
+      area.style.height = `${Math.min(scrollHeight, MAX_INPUT_HEIGHT)}px`
+      if (scrollHeight > MAX_INPUT_HEIGHT) area.style.overflowY = 'auto'
+    }
+    fit()
+    let { offsetWidth } = area
+    const observer = new ResizeObserver(() => {
+      if (area.offsetWidth === offsetWidth) return
+      offsetWidth = area.offsetWidth
+      fit()
+    })
+    observer.observe(area)
+    return () => observer.disconnect()
   }, [text])
 
   const commands = useMemo<SuggestCommand[]>(() => {
@@ -775,33 +791,34 @@ export function Prompt({
         >
           {settings?.pageAccess ? 'Page access on' : 'Page access off'}
         </button>
-        <span className="prompt-spacer" />
-        <ModelPicker
-          value={settings?.model ?? DEFAULT_MODEL}
-          onChange={(model) => void api.agent.updateSettings({ model })}
-        />
-        {running ? (
-          <button
-            type="button"
-            className="prompt-send stop"
-            aria-label="Stop"
-            title="Stop (Esc)"
-            onClick={() => void api.agent.stop()}
-          >
-            ■
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="prompt-send"
-            aria-label="Send"
-            title="Send (Enter)"
-            disabled={!hasInput}
-            onClick={() => void submit()}
-          >
-            ↑
-          </button>
-        )}
+        <span className="prompt-run">
+          <ModelPicker
+            value={settings?.model ?? DEFAULT_MODEL}
+            onChange={(model) => void api.agent.updateSettings({ model })}
+          />
+          {running ? (
+            <button
+              type="button"
+              className="prompt-send stop"
+              aria-label="Stop"
+              title="Stop (Esc)"
+              onClick={() => void api.agent.stop()}
+            >
+              ■
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="prompt-send"
+              aria-label="Send"
+              title="Send (Enter)"
+              disabled={!hasInput}
+              onClick={() => void submit()}
+            >
+              ↑
+            </button>
+          )}
+        </span>
       </div>
     </div>
   )

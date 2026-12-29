@@ -22,7 +22,7 @@ Walks new users through setup on a welcome page over the page area: asks whether
 - Stored data: `userData/welcome.json` (`{ done }`)
 
 ## Security surface
-- IPC: the chrome UI can read and set the done flag (a boolean) and ask main to open the page; the CLI test goes through the agent's `agent:check-cli`, which sends a fixed one-line request and no browsing data.
+- IPC: the browser window's chrome UI can read and set the done flag (a boolean), and every window's can ask main to open the page; the CLI test goes through the agent's `agent:check-cli`, which sends a fixed one-line request and no browsing data.
 - Web content: –
 
 ## Feature flags
@@ -30,4 +30,4 @@ Walks new users through setup on a welcome page over the page area: asks whether
 |---|---|---|---|
 | – | | | |
 
-Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd · ADRs: 0015, 0016, 0018, 0031, 0032
+Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, paired-beacon-w8n3qk · ADRs: 0015, 0016, 0018, 0031, 0032, 0036

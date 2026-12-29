@@ -1,6 +1,6 @@
 # 0033. Give a stack a light window of its own
 
-- Status: Accepted
+- Status: Accepted (the assistant, the prompt and passwords staying in the browser window, and the address bar, superseded by 0036)
 - Date: 2026-12-29
 - Features: stacks, navigation, history, appearance
 - Spec: second-lantern-p5t9wd

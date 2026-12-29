@@ -26,7 +26,7 @@ function errorInfo(value: unknown): NonNullable<CrashReport['error']> {
   return { name: 'Error', message: String(value), stack: '' }
 }
 
-export function register({ window, ipc }: MainContext): void {
+export function register({ window, everyWindow }: MainContext): void {
   const home = homedir()
   const environment = (): Environment => ({
     version: app.getVersion(),
@@ -42,7 +42,7 @@ export function register({ window, ipc }: MainContext): void {
       openExternal: (url) => shell.openExternal(url),
     })
 
-  ipc.handle(channels.send, async (text) => {
+  everyWindow.handle(channels.send, async (text) => {
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_FEEDBACK) {
       throw new TypeError(`feedback must be 1 to ${MAX_FEEDBACK} characters`)
     }

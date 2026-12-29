@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
     on: (_: string, listener: () => void) => quitListeners.push(listener),
   },
 }))
-const replay = vi.fn(async (_label: string, _steps: unknown) => ({ ok: true }))
+const replay = vi.fn(async (_window: unknown, _label: string, _steps: unknown) => ({ ok: true }))
 let macros: MacroPort | null = null
 let helpTopics: (() => HelpTopics) | null = null
 const replayable = [
@@ -26,8 +26,14 @@ const replayable = [
   'stop',
   'new_stack',
 ]
+let onArea: (area: unknown) => void = () => {}
+vi.mock('../navigation/main', () => ({
+  onPageArea: (listener: typeof onArea) => (onArea = listener),
+}))
+/** The window a skill is typed in. */
+const window = { name: 'window' }
 vi.mock('../agent/main', () => ({
-  replay: (label: string, steps: unknown) => replay(label, steps),
+  replay: (window: unknown, label: string, steps: unknown) => replay(window, label, steps),
   provideMacros: (port: MacroPort) => {
     macros = port
   },
@@ -47,10 +53,10 @@ const { channels } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
-  const ctx = {
-    ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
-  }
+  const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
+  const ctx = { ipc, everyWindow: ipc }
   register(ctx as unknown as MainContext)
+  onArea({ window, ipc })
   return {
     ctx,
     macros: macros!,
@@ -167,7 +173,7 @@ describe('skills main', () => {
     const { call, macros: port } = setup()
     port.save(macro)
     expect(await call(channels.run, 'dash', ' alpha ')).toEqual({ ok: true })
-    expect(replay).toHaveBeenCalledWith('/dash alpha', [
+    expect(replay).toHaveBeenCalledWith(window, '/dash alpha', [
       { tool: 'navigate', input: { url: 'https://dash.example/alpha' } },
     ])
     expect(await call(channels.run, 'dash', '')).toEqual({ ok: false, error: 'Missing <team>' })
@@ -177,13 +183,15 @@ describe('skills main', () => {
   it('runs /link-summaries as the one summarize_links step', async () => {
     const { call } = setup()
     await call(channels.run, 'link-summaries', '')
-    expect(replay).toHaveBeenCalledWith('/link-summaries', [{ tool: 'summarize_links', input: {} }])
+    expect(replay).toHaveBeenCalledWith(window, '/link-summaries', [
+      { tool: 'summarize_links', input: {} },
+    ])
   })
 
   it('runs /import-edge with the typed path, spaces included', async () => {
     const { call } = setup()
     await call(channels.run, 'import-edge', ' ~/Downloads/Edge browsing data.csv ')
-    expect(replay).toHaveBeenCalledWith('/import-edge ~/Downloads/Edge browsing data.csv', [
+    expect(replay).toHaveBeenCalledWith(window, '/import-edge ~/Downloads/Edge browsing data.csv', [
       { tool: 'import_browsing_data', input: { path: '~/Downloads/Edge browsing data.csv' } },
     ])
   })
@@ -191,7 +199,7 @@ describe('skills main', () => {
   it('runs /import-edge without a path, which lets the import open its file dialog', async () => {
     const { call } = setup()
     expect(await call(channels.run, 'import-edge', '')).toEqual({ ok: true })
-    expect(replay).toHaveBeenCalledWith('/import-edge', [
+    expect(replay).toHaveBeenCalledWith(window, '/import-edge', [
       { tool: 'import_browsing_data', input: { path: '' } },
     ])
     const skill = (call(channels.list) as { name: string; params: unknown[] }[]).find(
@@ -211,7 +219,7 @@ describe('skills main', () => {
   it('runs built-ins, deletes macros (UI or assistant) but not built-ins', async () => {
     const { call, macros: port } = setup()
     await call(channels.run, 'reload', '')
-    expect(replay).toHaveBeenCalledWith('/reload', [{ tool: 'reload', input: {} }])
+    expect(replay).toHaveBeenCalledWith(window, '/reload', [{ tool: 'reload', input: {} }])
     port.save(macro)
     call(channels.delete, 'dash')
     expect((call(channels.list) as { name: string }[]).some((s) => s.name === 'dash')).toBe(false)

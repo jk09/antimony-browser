@@ -1,11 +1,11 @@
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { browserLanguage } from '../../app/main/language'
 import { createJsonStore } from '../../app/main/json-store'
-import { getPage } from '../navigation/main'
+import { focusedPageArea, onPageArea, pageAreaOf, type PageAreaView } from '../navigation/main'
 import { provideAssistantRunning } from '../passwords/main'
-import { channels } from './ipc'
+import { channels, type LinkSummary } from './ipc'
 import { Agent, type Step } from './main/agent'
 import { pageBrowser } from './main/browser'
 import {
@@ -22,7 +22,6 @@ import {
   validateInput,
   type HistoryPort,
   type ImportPort,
-  type LinkSummaryPort,
   type MacroPort,
   type StackPort,
 } from './main/tools'
@@ -40,7 +39,6 @@ export type {
   HistoryRecall,
   HistoryRecallRequest,
   ImportPort,
-  LinkSummaryPort,
   MacroInfo,
   MacroPort,
   StackInfo,
@@ -48,14 +46,21 @@ export type {
   StackPort,
 } from './main/tools'
 
-let agent: Agent | null = null
+/** An assistant per window, each with its own conversation, on the page its window shows. */
+const agents = new Map<BrowserWindow, Agent>()
 let historySearch: HistoryPort | null = null
 let macroStore: MacroPort | null = null
-let stackPort: StackPort | null = null
+let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
 let importer: ImportPort | null = null
-let linkSummaries: LinkSummaryPort | null = null
+let summarizeLinks: SummarizeLinks | null = null
 let helpTopics: () => HelpTopics = () => ({ commands: [], skills: [] })
 let completer: ((request: CompletionRequest) => Promise<Completion>) | null = null
+
+/** Summarises the pages `contents` links to, in page order; rejects with a readable error. */
+export type SummarizeLinks = (
+  contents: WebContents | null,
+  signal?: AbortSignal,
+) => Promise<LinkSummary[]>
 
 /** A single model request without tools or conversation (history summaries and search). */
 export interface CompletionRequest {
@@ -83,10 +88,10 @@ export function complete(request: CompletionRequest): Promise<Completion> {
   return completer(request)
 }
 
-const runStartListeners = new Set<() => void>()
+const runStartListeners = new Set<(window: BrowserWindow) => void>()
 
-/** Calls `listener` when the assistant or a skill starts to work. Returns an unsubscribe function. */
-export function onRunStart(listener: () => void): () => void {
+/** Calls `listener` when a window's assistant or a skill there starts to work. Returns an unsubscribe function. */
+export function onRunStart(listener: (window: BrowserWindow) => void): () => void {
   runStartListeners.add(listener)
   return () => runStartListeners.delete(listener)
 }
@@ -96,8 +101,13 @@ export function provideHistorySearch(port: HistoryPort): void {
   historySearch = port
 }
 
-/** Runs recorded steps without the model (skills); rejects while another run is going. */
-export function replay(label: string, steps: Step[]): Promise<{ ok: boolean; error?: string }> {
+/** Runs recorded steps in a window without the model (skills); rejects while it runs something. */
+export function replay(
+  window: BrowserWindow,
+  label: string,
+  steps: Step[],
+): Promise<{ ok: boolean; error?: string }> {
+  const agent = agents.get(window)
   if (!agent) return Promise.resolve({ ok: false, error: 'The assistant is not available.' })
   return agent.replay(label, steps)
 }
@@ -107,9 +117,12 @@ export function provideMacros(port: MacroPort): void {
   macroStore = port
 }
 
-/** Lets the assistant open and list stacks (new_stack, list_stacks); called by the stacks feature. */
-export function provideStacks(port: StackPort): void {
-  stackPort = port
+/**
+ * Lets the assistant open and list stacks (new_stack, list_stacks); called by the stacks feature.
+ * Each window's assistant has a port of its own: "current" is the stack its window shows.
+ */
+export function provideStacks(portOf: (window: BrowserWindow) => StackPort): void {
+  stackPorts = portOf
 }
 
 /** Lets the assistant and skills import a browsing-data export (import_browsing_data); called by the import feature. */
@@ -118,8 +131,8 @@ export function provideImporter(port: ImportPort): void {
 }
 
 /** Lets the /link-summaries skill summarise linked pages (summarize_links); called by link-summaries. */
-export function provideLinkSummaries(port: LinkSummaryPort): void {
-  linkSummaries = port
+export function provideLinkSummaries(summarize: SummarizeLinks): void {
+  summarizeLinks = summarize
 }
 
 /** The commands and skills /help and the help tool list; called by the skills feature. */
@@ -145,7 +158,7 @@ export function checkStep(step: Step): void {
   }
 }
 
-export function register({ ipc, fileMenu }: MainContext): void {
+export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
   const store = createJsonStore(join(app.getPath('userData'), 'agent-settings.json'), {
     parse: parseSettings,
     fallback: defaultSettings,
@@ -175,60 +188,76 @@ export function register({ ipc, fileMenu }: MainContext): void {
     return { text: answer, model }
   }
 
-  let working = false
-  const current = new Agent({
-    runCli: (turn) => runCliTurn(cli(), turn),
-    browser: () => {
-      const page = getPage()
-      return page ? pageBrowser(page) : null
-    },
-    history: () => historySearch,
-    macros: () => macroStore,
-    stacks: () => stackPort,
-    importer: () => importer,
-    links: () => linkSummaries,
-    helpTopics: () => helpTopics(),
-    language: browserLanguage,
-    settings: () => store.get(),
-    onState: (state) => {
-      const started = state.status !== 'idle' && !working
-      working = state.status !== 'idle'
-      if (started) for (const listener of runStartListeners) listener()
-      ipc.send(channels.stateChanged, state)
-    },
-    onDebug: (event, label) => ipc.send(channels.debugLogChanged, { event, label }),
-  })
-  agent = current
-  provideAssistantRunning(() => working)
+  /** Gives a window its assistant. */
+  const serve = ({ window, ipc: own, page }: PageAreaView) => {
+    let working = false
+    const agent = new Agent({
+      runCli: (turn) => runCliTurn(cli(), turn),
+      browser: () => pageBrowser(page),
+      history: () => historySearch,
+      macros: () => macroStore,
+      stacks: () => stackPorts?.(window) ?? null,
+      importer: () => importer,
+      links: () =>
+        summarizeLinks && {
+          summarize: (signal) => summarizeLinks!(page.contents(), signal),
+        },
+      helpTopics: () => helpTopics(),
+      language: browserLanguage,
+      settings: () => store.get(),
+      onState: (state) => {
+        const started = state.status !== 'idle' && !working
+        working = state.status !== 'idle'
+        if (started) for (const listener of runStartListeners) listener(window)
+        own.send(channels.stateChanged, state)
+      },
+      onDebug: (event, label) => own.send(channels.debugLogChanged, { event, label }),
+    })
+    agents.set(window, agent)
+    // The conversation goes with its window; nobody could approve or stop what still runs.
+    window.once('closed', () => {
+      agents.delete(window)
+      agent.stop()
+    })
 
-  ipc.handle(channels.run, (value) => {
-    const input = parseRunInput(value)
-    if (current.state().status !== 'idle') throw new Error('Stop the current run first')
-    void current.run(input)
+    own.handle(channels.run, (value) => {
+      const input = parseRunInput(value)
+      if (agent.state().status !== 'idle') throw new Error('Stop the current run first')
+      void agent.run(input)
+    })
+    own.handle(channels.stop, () => agent.stop())
+    own.handle(channels.approve, (value) => agent.approve(parseDecision(value)))
+    own.handle(channels.newConversation, () => agent.newConversation())
+    own.handle(channels.state, () => agent.state())
+    own.handle(channels.help, (value) => agent.showHelp(parseHelpName(value)))
+    own.handle(channels.debugLog, () => agent.debugLog())
+    own.handle(channels.toggleDebug, () => own.send(channels.debugToggled, null))
+  }
+  agents.clear()
+  onPageArea(serve)
+  provideAssistantRunning((contents) => {
+    const area = pageAreaOf(contents)
+    const agent = area && agents.get(area.window)
+    return agent ? agent.state().status !== 'idle' : false
   })
-  ipc.handle(channels.stop, () => current.stop())
-  ipc.handle(channels.approve, (value) => current.approve(parseDecision(value)))
-  ipc.handle(channels.newConversation, () => current.newConversation())
-  ipc.handle(channels.state, () => current.state())
-  ipc.handle(channels.settings, () => store.get())
-  ipc.handle(channels.updateSettings, (value) => {
+
+  // Every window's assistant has the same settings.
+  everyWindow.handle(channels.settings, () => store.get())
+  everyWindow.handle(channels.updateSettings, (value) => {
     store.set({ ...store.get(), ...parseUpdate(value) })
     const updated = store.get()
-    ipc.send(channels.settingsChanged, updated)
+    everyWindow.send(channels.settingsChanged, updated)
     return updated
   })
   ipc.handle(channels.checkCli, () => checkCli(cli(), store.get().model))
-  ipc.handle(channels.help, (value) => current.showHelp(parseHelpName(value)))
-  ipc.handle(channels.toolNames, () =>
+  everyWindow.handle(channels.toolNames, () =>
     toolSpecs.filter((tool) => !tool.skillOnly).map((tool) => tool.name),
   )
-  ipc.handle(channels.debugLog, () => current.debugLog())
-  ipc.handle(channels.toggleDebug, () => ipc.send(channels.debugToggled, null))
 
   fileMenu.push({
     id: 'toggle-debugger',
     label: 'Toggle Assistant Debugger',
     accelerator: 'CmdOrCtrl+Shift+D',
-    click: () => ipc.send(channels.debugToggled, null),
+    click: () => focusedPageArea()?.ipc.send(channels.debugToggled, null),
   })
 }

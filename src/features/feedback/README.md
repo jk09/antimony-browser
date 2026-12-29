@@ -23,7 +23,7 @@ Lets you send feedback to the developers from the prompt (a speech-bubble icon t
 - Stored data: `userData/crash-reports.json` (pending reports, at most 5, removed once answered)
 
 ## Security surface
-- IPC: the chrome UI can send a feedback string, which becomes a public GitHub issue.
+- IPC: the chrome UI of every window can send a feedback string, which becomes a public GitHub issue.
 - Main: spawns the user's `gh` (or `GH_PATH`) with fixed arguments; opens one `https://github.com/jk09/antimony-browser/issues/new` URL in the default browser. Registering an `uncaughtException` handler replaces Electron's own error box (ADR 0019).
 - Web content: –
 
@@ -32,4 +32,4 @@ Lets you send feedback to the developers from the prompt (a speech-bubble icon t
 |---|---|---|---|
 | – | | | |
 
-Spec: candid-signal-f4r8kz · ADRs: 0019
+Spec: candid-signal-f4r8kz, paired-beacon-w8n3qk · ADRs: 0019, 0036
