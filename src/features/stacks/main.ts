@@ -1231,6 +1231,12 @@ export function register({
       click: () => command('focus-tree'),
     },
     {
+      id: 'stacks-search',
+      label: 'Search Page History',
+      accelerator: 'CmdOrCtrl+Shift+F',
+      click: () => command('search'),
+    },
+    {
       id: 'stacks-toggle',
       label: 'Toggle Stacks',
       accelerator: 'CmdOrCtrl+B',

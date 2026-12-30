@@ -1272,6 +1272,7 @@ describe('stacks main', () => {
       ['New Page', 'CmdOrCtrl+T'],
       ['Close Page', 'CmdOrCtrl+W'],
       ['Focus Stack', 'CmdOrCtrl+E'],
+      ['Search Page History', 'CmdOrCtrl+Shift+F'],
       ['Toggle Stacks', 'CmdOrCtrl+B'],
       ['Open Stack in New Window', undefined],
       ['Previous Page', process.platform === 'darwin' ? 'Cmd+[' : 'Alt+Left'],

@@ -19,16 +19,17 @@ const KEYS: Record<string, StackCommand> = {
   w: 'close-page',
   e: 'focus-tree',
   b: 'toggle-panel',
+  'shift+f': 'search',
 }
 
-/** Ctrl/Cmd+R, +N, +T, +W, +E or +B pressed (not held) → its command, else null. */
+/** Ctrl/Cmd+R, +N, +T, +W, +E, +B or +Shift+F pressed (not held) → its command, else null. */
 export function stackCommandFor(input: KeyInput, platform: string): StackCommand | null {
   const command =
     platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
-  if (input.type !== 'keyDown' || input.isAutoRepeat || !command || input.alt || input.shift) {
+  if (input.type !== 'keyDown' || input.isAutoRepeat || !command || input.alt) {
     return null
   }
-  return KEYS[input.key.toLowerCase()] ?? null
+  return KEYS[`${input.shift ? 'shift+' : ''}${input.key.toLowerCase()}`] ?? null
 }
 
 /** A repeat of a held Ctrl/Cmd+B: it must not reach the menu, which would toggle the panel again. */
@@ -39,7 +40,7 @@ export const isHeldToggle = (input: KeyInput, platform: string): boolean =>
 /** How the shortcut of `command` reads on `platform`: `Ctrl+R`, `Cmd+R`. */
 export function shortcutLabel(command: StackCommand, platform: string): string {
   const key = Object.keys(KEYS).find((candidate) => KEYS[candidate] === command)!
-  return `${platform === 'darwin' ? 'Cmd' : 'Ctrl'}+${key.toUpperCase()}`
+  return `${platform === 'darwin' ? 'Cmd' : 'Ctrl'}+${key.replace('shift+', 'Shift+').replace(/.$/, (letter) => letter.toUpperCase())}`
 }
 
 /** Alt+← and Alt+→ as an accelerator; on macOS they move by words in text, so Safari's keys there. */
