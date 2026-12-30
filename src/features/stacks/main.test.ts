@@ -155,7 +155,7 @@ function fakeWindow(shared: Map<string, (...args: unknown[]) => unknown>) {
   const window = {
     on: (event: string, listener: () => void) => listeners.set(event, listener),
     once: (event: string, listener: () => void) => listeners.set(event, listener),
-    webContents: { on: () => {}, focus: () => {} },
+    webContents: { on: () => {}, focus: () => {}, setWindowOpenHandler: () => {} },
     close: vi.fn(() => listeners.get('close')!()),
     isFocused: vi.fn(() => false),
     isMinimized: () => false,
@@ -203,6 +203,7 @@ function setup(dir?: string, home: string | null = null) {
     show: () => {},
     focus: vi.fn(),
     webContents: {
+      setWindowOpenHandler: () => {},
       focus: focusUi,
       on: (_: string, listener: typeof onInput) => (onInput = listener),
     },

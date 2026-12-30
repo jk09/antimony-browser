@@ -213,6 +213,12 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     const beside = await pageBox()
     expect(beside.x).toBeGreaterThan(200)
 
+    await window.getByRole('button', { name: 'Search page history' }).click()
+    const listed = (await window
+      .getByRole('dialog', { name: 'Search page history' })
+      .boundingBox())!
+    await window.keyboard.press('Escape')
+
     // The row takes the panel's place: the page gets its width and starts under the row.
     await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
     await expect.poll(async () => (await pageBox()).x).toBe(0)
@@ -287,21 +293,70 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
       await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
     }
 
-    // Ctrl+Shift+F in the page opens the search under the row; Escape goes back to the page.
-    const search = window.getByRole('dialog', { name: 'Search page history' })
+    // Ctrl+Shift+F in the page opens the search over the page, which stays where it is: a view of
+    // its own, on top, as wide as the popup in the list. Escape goes back to the page.
+    const overlays = () => app.windows().filter((each) => each.url() === 'about:blank')
+    const openedOverlay = async () => {
+      await expect.poll(() => overlays().length).toBe(1)
+      return overlays()[0]!
+    }
+    const topView = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const view = BrowserWindow.getAllWindows()[0]!.contentView.children.at(-1)
+        const { webContents } = view as Electron.WebContentsView
+        const focused = webContents.isFocused()
+        return { url: webContents.getURL(), focused, box: view!.getBounds() }
+      })
     await pressCtrl(app, 'F', 'page', true)
-    await expect(search.getByRole('combobox')).toBeFocused()
-    await window.keyboard.type('page')
-    await expect(search.getByRole('option')).toHaveCount(4)
-    const found = (await search.boundingBox())!
-    expect(found.y).toBeGreaterThanOrEqual((await trail.boundingBox())!.y + 24)
-    await expect
-      .poll(async () => (await pageBox()).y)
-      .toBeGreaterThanOrEqual(Math.floor(found.y + found.height))
-    await window.keyboard.press('Escape')
-    await expect(search).toBeHidden()
+    const overlay = await openedOverlay()
+    const box = overlay.getByRole('combobox')
+    await expect(box).toBeFocused()
+    await expect.poll(async () => (await topView()).focused).toBe(true)
+    const small = (await topView()).box
+    await overlay.keyboard.type('page')
+    await expect(overlay.getByRole('option')).toHaveCount(4)
+    await expect.poll(async () => (await topView()).box.height).toBeGreaterThan(small.height + 60)
+    expect(await topView()).toMatchObject({ url: 'about:blank', focused: true })
+    expect(small.y).toBeGreaterThan(20)
+    expect(small.y).toBeLessThan(under.y + 6)
+    expect(await pageBox()).toEqual(under)
+    expect((await overlay.getByRole('dialog').boundingBox())!.width).toBe(listed.width)
+    expect(await overlay.evaluate(() => 'antimony' in globalThis)).toBe(false)
+    // Asked for again it selects its text.
+    await app.evaluate(({ BrowserWindow }) => {
+      const view = BrowserWindow.getAllWindows()[0]!.contentView.children.at(-1)
+      const { webContents } = view as Electron.WebContentsView
+      const modifiers = [process.platform === 'darwin' ? 'cmd' : 'ctrl', 'shift'] as const
+      webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F', modifiers: [...modifiers] })
+    })
+    const selection = () =>
+      box.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])
+    await expect.poll(selection).toEqual([0, 4])
+    // The view closes on the way down of the key.
+    await overlay.keyboard.down('Escape')
+    await expect.poll(() => overlays().length).toBe(0)
     await expect.poll(async () => (await pageView(app)).focused).toBe(true)
-    await expect.poll(async () => (await pageBox()).y).toBe(under.y)
+    // The button closes it too; so does the page when it takes the keyboard.
+    const glass = window.getByRole('button', { name: 'Search page history' })
+    const openFromGlass = async () => {
+      await glass.click()
+      const opened = await openedOverlay()
+      await expect(opened.getByRole('combobox')).toBeFocused()
+      // Playwright keeps every page believing it has the focus, so it wouldn't hear of losing it.
+      const devtools = await opened.context().newCDPSession(opened)
+      await devtools.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+    }
+    await openFromGlass()
+    await glass.click()
+    await expect.poll(() => overlays().length).toBe(0)
+    await expect(glass).toHaveAttribute('aria-expanded', 'false')
+    await openFromGlass()
+    await app.evaluate(({ BrowserWindow }) => {
+      const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+      ;(view as Electron.WebContentsView).webContents.focus()
+    })
+    await expect.poll(() => overlays().length).toBe(0)
+    expect(await pageBox()).toEqual(under)
 
     // Closing B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()

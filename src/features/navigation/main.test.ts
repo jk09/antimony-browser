@@ -166,7 +166,7 @@ describe('another window', () => {
     area.show(getTabs()!.active()!)
     expect(getTabs()!.active()).toBeNull()
     expect(ctx.window.contentView.removeChildView).toHaveBeenCalledWith(page)
-    expect(window.contentView.addChildView).toHaveBeenCalledWith(page)
+    expect(window.contentView.addChildView).toHaveBeenCalledWith(page, 0)
     callOwn(channels.setInsets, { top: 26, right: 0, bottom: 0, left: 200 })
     expect(page.setBounds).toHaveBeenLastCalledWith({ x: 200, y: 26, width: 400, height: 374 })
     expect(send).toHaveBeenLastCalledWith(
@@ -349,7 +349,7 @@ describe('navigation main', () => {
     }
     // The foreground tab replaced the first one in the window; the background one wasn't shown.
     expect(ctx.window.contentView.removeChildView).toHaveBeenCalledWith(page)
-    expect(ctx.window.contentView.addChildView).toHaveBeenLastCalledWith(foreground)
+    expect(ctx.window.contentView.addChildView).toHaveBeenLastCalledWith(foreground, 0)
     expect(getTabs()!.active()).toBe(2)
     expect(events).toEqual([
       { tabId: 2, type: 'opened', openerId: 1, active: true },
@@ -366,7 +366,7 @@ describe('navigation main', () => {
     expect(tabs.ids()).toEqual([1, second])
     expect(tabs.active()).toBe(1)
     tabs.activate(second)
-    expect(ctx.window.contentView.addChildView).toHaveBeenLastCalledWith(FakeView.all[1])
+    expect(ctx.window.contentView.addChildView).toHaveBeenLastCalledWith(FakeView.all[1], 0)
     expect(getPage()!.contents()).toBe(FakeView.all[1]!.webContents)
     expect(tabs.load(second, 'javascript:alert(1)', 'typed')).toBe(false)
     expect(tabs.load(99, 'example.net', 'typed')).toBe(false)
@@ -445,7 +445,7 @@ describe('navigation main', () => {
     expect(events).toEqual([])
 
     tabs.activate(id)
-    expect(ctx.window.contentView.addChildView).toHaveBeenCalledWith(spare)
+    expect(ctx.window.contentView.addChildView).toHaveBeenCalledWith(spare, 0)
     expect(events).toEqual([
       { tabId: id, type: 'activated', url: 'https://example.com/' },
       {

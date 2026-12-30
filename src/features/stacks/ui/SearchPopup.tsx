@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-} from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { StackRow } from '../ipc'
 import { searchPages, urlPrefixLength } from '../shared/search'
 import { Highlight } from './parts'
@@ -89,7 +81,6 @@ function Results({
 export function SearchPopup({
   text,
   asked,
-  left,
   rows,
   activeId,
   onPick,
@@ -100,8 +91,6 @@ export function SearchPopup({
   text: string
   /** Counts the times the search was asked for: the box takes the keyboard each time. */
   asked: number
-  /** Where the magnifying glass is in the panel: under the breadcrumbs the popup starts there. */
-  left: number
   rows: StackRow[]
   activeId: number | null
   onPick: (row: StackRow) => void
@@ -113,6 +102,7 @@ export function SearchPopup({
   const resultsId = useId()
   const popup = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const firstAsked = useRef(asked)
   const [query, setQuery] = useState(text)
   const [selected, setSelected] = useState(0)
   const hits = useMemo(() => searchPages(rows, query), [rows, query])
@@ -124,7 +114,7 @@ export function SearchPopup({
     const box = input.current!
     box.focus()
     // Asked for again: ready for another search. A character typed in the tree is only its start.
-    if (asked > 1) box.select()
+    if (asked > firstAsked.current) box.select()
     else box.setSelectionRange(box.value.length, box.value.length)
   }, [asked])
 
@@ -146,13 +136,7 @@ export function SearchPopup({
   }
 
   return (
-    <div
-      ref={popup}
-      className="stack-search-popup"
-      style={{ '--left': `${left}px` } as CSSProperties}
-      role="dialog"
-      aria-label="Search page history"
-    >
+    <div ref={popup} className="stack-search-popup" role="dialog" aria-label="Search page history">
       <input
         ref={input}
         className="stack-search"
