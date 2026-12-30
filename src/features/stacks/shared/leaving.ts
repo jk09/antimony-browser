@@ -29,7 +29,15 @@ export function leavingOrder(
   const end = branchEnd(rows, start)
   const active = rows.findIndex((row) => row.id === activeId)
   const kept = active > start && active < end ? [active, branchEnd(rows, active)] : [end, end]
-  const closing = [...rows.slice(start, kept[0]), ...rows.slice(kept[1], end)]
+  return oneByOne([...rows.slice(start, kept[0]), ...rows.slice(kept[1], end)])
+}
+
+/** The same when the pages that aren't pinned close. */
+export const leavingUnpinned = (rows: StackRow[]): Map<number, number> =>
+  oneByOne(rows.filter((row) => !row.pinned))
+
+/** From the last of the closing rows, which are in tree order, up to the first. */
+function oneByOne(closing: StackRow[]): Map<number, number> {
   const step = Math.min(STEP_MS, MAX_START_MS / Math.max(1, closing.length - 1))
   return new Map(closing.reverse().map((row, n) => [row.id, Math.round(n * step)]))
 }

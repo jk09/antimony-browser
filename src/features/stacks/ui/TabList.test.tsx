@@ -113,6 +113,7 @@ describe('TabList', () => {
       recent: ['system', ...web.recent],
     })
     expect(items()).toEqual(['1:History'])
+    expect(screen.queryByRole('button', { name: /^Pin / })).toBeNull()
     expect(screen.getByRole('button', { name: /^system/ }).title).toBe('All stacks (Ctrl+Tab)')
 
     act(() => emit.stackCommand('reload'))
@@ -311,6 +312,60 @@ describe('TabList', () => {
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(1)
     act(() => emit.stackCommand('close-page'))
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(3)
+  })
+
+  describe('pinning', () => {
+    const pinned = (...ids: number[]) =>
+      [row(1, 0), row(2, 1), row(3, 2)].map((each) =>
+        ids.includes(each.id) ? { ...each, pinned: true as const } : each,
+      )
+    const closeButton = () => screen.queryByRole('button', { name: /^Close \d+ unpinned$/ })
+
+    it('pins and unpins a page by its button, and the current one by the menu', async () => {
+      const { api, emit } = await renderHeader(state(pinned(2), 3))
+      const button = (name: string) => screen.getByRole('button', { name })
+      expect(button('Pin Page 2').ariaPressed).toBe('true')
+      fireEvent.click(button('Pin Page 2'))
+      expect(api.stacks.setPinned).toHaveBeenLastCalledWith(2, false)
+      fireEvent.click(button('Pin Page 1'))
+      expect(api.stacks.setPinned).toHaveBeenLastCalledWith(1, true)
+      expect(api.stacks.goToNode).not.toHaveBeenCalled()
+      act(() => emit.stackCommand('pin-page'))
+      expect(api.stacks.setPinned).toHaveBeenLastCalledWith(3, true)
+    })
+
+    it('closes the others, which disappear one by one, and offers Undo', async () => {
+      const { api, emit } = await renderHeader(state(pinned(3), 3))
+      vi.useFakeTimers()
+      act(() => fireEvent.click(closeButton()!))
+      expect(api.stacks.closeUnpinned).toHaveBeenCalledOnce()
+      act(() =>
+        emit.stacks({
+          ...state([{ ...row(3, 0), pinned: true }], 3),
+          closed: { id: 4, unpinned: 2 },
+        }),
+      )
+      expect(document.querySelectorAll('.stack-row.leaving')).toHaveLength(2)
+      expect(closeButton()).toBeNull()
+      act(() => vi.advanceTimersByTime(2000))
+      expect(items()).toEqual(['1:Page 3'])
+      expect(document.querySelector('.stack-undo p')!.textContent).toBe('Closed 2 pagesnot pinned')
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(api.stacks.undoClose).toHaveBeenCalledWith(4)
+    })
+
+    it('offers it only with pinned and other pages, and not while the assistant runs', async () => {
+      const { api, emit } = await renderHeader(state(pinned(), 3))
+      expect(closeButton()).toBeNull()
+      act(() => emit.stackCommand('close-unpinned'))
+      act(() => emit.stacks(state(pinned(1, 2, 3), 3)))
+      expect(closeButton()).toBeNull()
+      act(() => emit.stacks(state(pinned(1), 3)))
+      act(() => emit.state({ ...idleState, status: 'running' }))
+      expect((closeButton() as HTMLButtonElement).disabled).toBe(true)
+      act(() => emit.stackCommand('close-unpinned'))
+      expect(api.stacks.closeUnpinned).not.toHaveBeenCalled()
+    })
   })
 
   describe('closing a page with children', () => {

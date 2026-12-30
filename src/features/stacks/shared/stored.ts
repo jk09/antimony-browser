@@ -34,14 +34,22 @@ function fail(message: string): never {
 
 function parseNode(key: string, raw: unknown): StackNode {
   if (!isRecord(raw)) fail(`node ${key} is not an object`)
-  const { id, url, title, parentId, children, lastVisitedAt } = raw
+  const { id, url, title, parentId, children, lastVisitedAt, pinned } = raw
   if (!isId(id) || String(id) !== key) fail(`node ${key} has a wrong id`)
   if (!isWebUrl(url)) fail(`node ${key} has no web URL`)
   if (typeof title !== 'string') fail(`node ${key} has no title`)
   if (parentId !== null && !isId(parentId)) fail(`node ${key} has a wrong parent`)
   if (!Array.isArray(children) || !children.every(isId)) fail(`node ${key} has wrong children`)
   if (typeof lastVisitedAt !== 'number') fail(`node ${key} has no visit time`)
-  return { id, url, title, parentId, children: [...children], lastVisitedAt }
+  return {
+    id,
+    url,
+    title,
+    parentId,
+    children: [...children],
+    lastVisitedAt,
+    ...(pinned === true && { pinned }),
+  }
 }
 
 export function parseStack(raw: unknown): Stack {

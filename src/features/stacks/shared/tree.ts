@@ -242,7 +242,14 @@ export function rows(stack: Stack): StackRow[] {
   while (todo.length > 0) {
     const { id, depth, last } = todo.pop()!
     const node = stack.nodes[id]!
-    result.push({ id, url: node.url, title: node.title, depth, last })
+    result.push({
+      id,
+      url: node.url,
+      title: node.title,
+      depth,
+      last,
+      ...(node.pinned && { pinned: true as const }),
+    })
     for (let i = node.children.length - 1; i >= 0; i--) {
       todo.push({ id: node.children[i]!, depth: depth + 1, last: i === node.children.length - 1 })
     }
@@ -300,7 +307,7 @@ export function outline(stack: Stack, limit = OUTLINE_LIMIT): string {
 
 /**
  * Drops the least recently visited leaves that aren't on the path to the active node until the
- * stack has at most `max` nodes.
+ * stack has at most `max` nodes; pinned ones only when no other is left.
  */
 export function prune(stack: Stack, max = MAX_NODES): void {
   while (nodeCount(stack) > max) {
@@ -308,7 +315,13 @@ export function prune(stack: Stack, max = MAX_NODES): void {
     let victim: StackNode | null = null
     for (const node of Object.values(stack.nodes)) {
       if (node.children.length > 0 || path.has(node.id)) continue
-      if (!victim || node.lastVisitedAt < victim.lastVisitedAt) victim = node
+      if (
+        !victim ||
+        (victim.pinned && !node.pinned) ||
+        (victim.pinned === node.pinned && node.lastVisitedAt < victim.lastVisitedAt)
+      ) {
+        victim = node
+      }
     }
     if (!victim) return
     const parent = victim.parentId === null ? null : stack.nodes[victim.parentId]
@@ -433,4 +446,93 @@ export function rejoin(stack: Stack, cut: CutBranch): void {
   // The removed parent still lists it among its children.
   kept.parentId = cut.keptParentId
   if (top.parentId === null && cut.startRoot) stack.startRoot = true
+}
+
+/** Every node's children from the nodes' parents, in creation order. */
+function relink(stack: Stack): void {
+  const nodes = Object.values(stack.nodes).sort((a, b) => a.id - b.id)
+  for (const node of nodes) node.children = []
+  for (const node of nodes) {
+    if (node.parentId !== null) stack.nodes[node.parentId]!.children.push(node.id)
+  }
+}
+
+/**
+ * Removes exactly these nodes. One that stays goes under its nearest ancestor that stays. If the
+ * root goes, the oldest page left without an ancestor becomes the root (parents are older than
+ * their children) and the others go under it. If the active node goes, its nearest staying ancestor
+ * becomes active, else the root; returns whether that happened (the caller loads it). Without any
+ * node left the caller closes the stack.
+ */
+export function removeNodes(stack: Stack, ids: ReadonlySet<number>): boolean {
+  const staying = Object.values(stack.nodes)
+    .filter((node) => !ids.has(node.id))
+    .sort((a, b) => a.id - b.id)
+  const nearest = (id: number | null) =>
+    pathTo(stack, id)
+      .reverse()
+      .find((at) => !ids.has(at)) ?? null
+  const parents = new Map(staying.map((node) => [node.id, nearest(node.parentId)]))
+  const before = stack.activeId
+  const active = nearest(before)
+  const rootId = staying.find((node) => parents.get(node.id) === null)?.id ?? null
+  if (rootId !== stack.rootId) delete stack.startRoot
+  for (const node of staying) {
+    node.parentId = node.id === rootId ? null : (parents.get(node.id) ?? rootId)
+  }
+  stack.nodes = Object.fromEntries(staying.map((node) => [node.id, node]))
+  stack.rootId = rootId
+  stack.activeId = active ?? rootId
+  relink(stack)
+  return stack.activeId !== before
+}
+
+/** What `closeUnpinned` took out, and what `putBack` needs to undo it. */
+export interface ClosedUnpinned {
+  /** In tree order. */
+  nodes: StackNode[]
+  /** The pinned pages: what each was opened from, and where it was put. */
+  kept: { id: number; before: number | null; after: number | null }[]
+  rootId: number
+  startRoot: boolean
+  /** The page shown since. */
+  activeId: number
+}
+
+/** Removes every node that isn't pinned; null, and nothing removed, if none is pinned or all are. */
+export function closeUnpinned(stack: Stack): ClosedUnpinned | null {
+  const all = rows(stack).map(({ id }) => stack.nodes[id]!)
+  const nodes = all.filter((node) => !node.pinned)
+  if (nodes.length === 0 || nodes.length === all.length) return null
+  const pinned = all.filter((node) => node.pinned)
+  const before = pinned.map((node) => node.parentId)
+  const { rootId, startRoot } = stack
+  removeNodes(stack, new Set(nodes.map(({ id }) => id)))
+  return {
+    nodes,
+    kept: pinned.map((node, n) => ({
+      id: node.id,
+      before: before[n] ?? null,
+      after: node.parentId,
+    })),
+    rootId: rootId!,
+    startRoot: startRoot === true,
+    activeId: stack.activeId!,
+  }
+}
+
+/** Whether the pinned pages still are where `closeUnpinned` put them, so `putBack` can undo it. */
+export const canPutBack = (stack: Stack, { kept }: ClosedUnpinned): boolean =>
+  kept.every(({ id, after }) => stack.nodes[id]?.parentId === after)
+
+/** Puts back what `closeUnpinned` took out; pages opened since stay where they are. */
+export function putBack(stack: Stack, closed: ClosedUnpinned): void {
+  if (!canPutBack(stack, closed)) {
+    throw new RangeError('putBack expects the pinned pages where they were put')
+  }
+  for (const node of closed.nodes) stack.nodes[node.id] = node
+  for (const { id, before } of closed.kept) stack.nodes[id]!.parentId = before
+  stack.rootId = closed.rootId
+  if (closed.startRoot) stack.startRoot = true
+  relink(stack)
 }

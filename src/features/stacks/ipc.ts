@@ -8,6 +8,8 @@ export const channels = {
   outline: 'stacks:outline',
   closeNode: 'stacks:close-node',
   undoClose: 'stacks:undo-close',
+  setPinned: 'stacks:set-pinned',
+  closeUnpinned: 'stacks:close-unpinned',
   home: 'stacks:home',
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
@@ -46,7 +48,8 @@ export const channels = {
 
 /**
  * What Ctrl/Cmd+R, +N, +T, +W, +E, +B and +Shift+F (and their File menu items) ask the UI to do, and the
- * item that gives the current stack a window of its own. Alt+← and Alt+→ (Cmd+[ and Cmd+] on macOS)
+ * items that give the current stack a window of its own, pin (or unpin) the page on screen and close
+ * the pages that aren't pinned. Alt+← and Alt+→ (Cmd+[ and Cmd+] on macOS)
  * open the page before or after the current one. The
  * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
  * (main already shows the page again).
@@ -60,6 +63,8 @@ export type StackCommand =
   | 'search'
   | 'toggle-panel'
   | 'open-window'
+  | 'pin-page'
+  | 'close-unpinned'
   | 'page-back'
   | 'page-forward'
   | 'overview'
@@ -154,6 +159,8 @@ export interface StackNode {
   children: number[]
   /** Epoch milliseconds the node was last the active one. */
   lastVisitedAt: number
+  /** The user pinned it: it stays when the pages that aren't pinned are closed. */
+  pinned?: true
 }
 
 /** A tab's navigation as a tree; stored in `stacks.json`. */
@@ -211,6 +218,7 @@ export interface StackRow {
   depth: number
   /** The last child of its parent (└ instead of ├). */
   last: boolean
+  pinned?: true
 }
 
 /** A stack's tab muted, playing sound (not muted), or neither (also without a live tab). */
@@ -311,15 +319,25 @@ export interface RecordedPage {
   closed: boolean
 }
 
-/** A page the user closed together with the pages opened from it; `undoClose` brings all back. */
-export interface ClosedBranch {
+/**
+ * What the user's last close took, all of which `undoClose` brings back: a page together with the
+ * pages opened from it, or the pages that weren't pinned.
+ */
+export type ClosedPages = {
   /** Different for every close. */
   id: number
-  /** The closed page's title, else its address. */
-  title: string
-  /** How many pages under it closed with it (at least one). */
-  children: number
-}
+} & (
+  | {
+      /** The closed page's title, else its address. */
+      title: string
+      /** How many pages under it closed with it (at least one). */
+      children: number
+    }
+  | {
+      /** How many pages closed because they weren't pinned. */
+      unpinned: number
+    }
+)
 
 export interface StacksState {
   /** The current stack; null with no stack at all ("New tab"). */
@@ -328,15 +346,15 @@ export interface StacksState {
   stacks: StackSummary[]
   /** The stack ids, most recently used first (Ctrl+Tab in the overview). */
   recent: string[]
-  /** The last close, while it can be undone and took more than one page. */
-  closed?: ClosedBranch
+  /** The last close, while it can be undone; closing a single page with × can't. */
+  closed?: ClosedPages
   /** The pages are shown as breadcrumbs over the page, in every window, not as a list beside it. */
   breadcrumbs?: true
 }
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `openAddress`, `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
+ * main answers `openAddress`, `goToNode`, `closeNode`, `setPinned`, `closeUnpinned`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -364,6 +382,13 @@ export interface StacksApi {
    * when that is below it: that takes its place. The root closes the whole stack if it is active.
    */
   closeNode(nodeId: number): Promise<void>
+  /** Pins or unpins a page of the current stack. */
+  setPinned(nodeId: number, pinned: boolean): Promise<void>
+  /**
+   * Closes the pages of the current stack that aren't pinned, the one on screen included. Rejects
+   * when none is pinned, or all are.
+   */
+  closeUnpinned(): Promise<void>
   /** Brings back the pages of `StacksState.closed` (by its id), and shows the page shown before. */
   undoClose(closedId: number): Promise<void>
   /** The URL new stacks open at, or null for an empty stack. */

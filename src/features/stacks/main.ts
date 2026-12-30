@@ -30,7 +30,7 @@ import {
   MAX_STACK_QUERY,
   SYSTEM_STACK,
   MAX_SUMMARIZED_STACKS,
-  type ClosedBranch,
+  type ClosedPages,
   type ImportedStack,
   type ImportedStacks,
   type IndexedStack,
@@ -69,7 +69,10 @@ import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './sha
 import {
   backTarget,
   branchOf,
+  canPutBack,
   canRejoin,
+  closeUnpinned,
+  type ClosedUnpinned,
   cutAround,
   type CutBranch,
   deriveName,
@@ -84,6 +87,7 @@ import {
   pageOutline,
   pageRefs,
   prune,
+  putBack,
   rejoin,
   removeBranch,
   restoreBranch,
@@ -223,29 +227,34 @@ export function register({
   // others: no tab, not stored, not in the stack history and unknown to the assistant.
   const system = new SystemStack()
 
-  /** What the user's last close took with it, if that was more than one page. */
-  let undo:
-    | (ClosedBranch & {
-        stack: LookedStack
-        /** The closed pages; null when the stack's root, so the whole stack, was closed. */
-        branch: StackNode[] | null
-        /** Set when the page shown was under the closed one, and so was kept. */
-        cut: CutBranch | null
-        /** The page the stack showed when it was closed. */
-        activeId: number | null
-        /** The stack's place in the order. */
-        index: number
-        /** The stack that opened because the last one was closed. */
-        opened: string | null
-      })
-    | null = null
+  /** What the user's last close took: a page with others under it, or those not pinned. */
+  let undo: {
+    offer: ClosedPages
+    stack: LookedStack
+    /** The closed pages; null when the stack's root, so the whole stack, was closed. */
+    branch: StackNode[] | null
+    /** Set when the page shown was under the closed one, and so was kept. */
+    cut: CutBranch | null
+    /** Set when the pages that weren't pinned were closed. */
+    unpinned: ClosedUnpinned | null
+    /** The page the stack showed when it was closed. */
+    activeId: number | null
+    /** The stack's place in the order. */
+    index: number
+    /** The stack that opened because the last one was closed. */
+    opened: string | null
+  } | null = null
   let closes = 0
   /** The last close as the UI may offer to undo it: not once what it belongs to is gone or back. */
   const undoable = () => {
     if (!undo) return null
-    const { stack, branch, cut } = undo
+    const { stack, branch, cut, unpinned } = undo
     if (!branch) return stacks.has(stack.id) ? null : undo
-    const possible = cut ? canRejoin(stack, cut) : stack.nodes[branch[0]!.parentId!] !== undefined
+    const possible = unpinned
+      ? canPutBack(stack, unpinned)
+      : cut
+        ? canRejoin(stack, cut)
+        : stack.nodes[branch[0]!.parentId!] !== undefined
     return possible && stacks.get(stack.id) === stack ? undo : null
   }
 
@@ -300,7 +309,7 @@ export function register({
     const closed = undoable()
     const own = closed?.branch && inOwnWindow(closed.stack) ? closed.stack : null
     if (!closed || own !== stack) return null
-    return { closed: { id: closed.id, title: closed.title, children: closed.children } }
+    return { closed: closed.offer }
   }
   /** What a stack's own window shows; its prompt names the other stacks. */
   const windowState = (stack: LookedStack): StacksState => ({
@@ -1021,6 +1030,8 @@ export function register({
     })
     own.ipc.handle(channels.goToNode, (value) => goToNodeOf(own.stack, value))
     own.ipc.handle(channels.closeNode, (value) => closeNodeOf(own.stack, value))
+    own.ipc.handle(channels.setPinned, (value) => setPinnedOf(own.stack, value))
+    own.ipc.handle(channels.closeUnpinned, () => closeUnpinnedOf(own.stack))
     own.ipc.handle(channels.setMuted, (value) => setMuted(value, own.stack!))
     // `@name` in the window's prompt: a stack shown in another window stays there.
     own.ipc.handle(channels.switch, (value) => {
@@ -1088,12 +1099,11 @@ export function register({
       branch.length < 2
         ? null
         : {
-            id: ++closes,
-            title: title || url,
-            children: branch.length - 1,
+            offer: { id: ++closes, title: title || url, children: branch.length - 1 },
             stack,
             branch: whole ? null : branch,
             cut,
+            unpinned: null,
             activeId,
             index: inOrder().indexOf(stack),
             opened: null,
@@ -1111,19 +1121,58 @@ export function register({
     if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
     closeNodeOf(current(), value)
   })
+  const setPinnedOf = (stack: Stack | null, value: unknown) => {
+    const { nodeId, pinned } = (typeof value === 'object' && value !== null ? value : {}) as {
+      nodeId?: unknown
+      pinned?: unknown
+    }
+    const node = typeof nodeId === 'number' ? stack?.nodes[nodeId] : undefined
+    if (!node || typeof pinned !== 'boolean') {
+      throw new TypeError(
+        `${channels.setPinned} expects { nodeId, pinned: boolean } of the current stack`,
+      )
+    }
+    if (pinned) node.pinned = true
+    else delete node.pinned
+    changed()
+  }
+  const closeUnpinnedOf = (stack: LookedStack | null) => {
+    const activeId = stack?.activeId ?? null
+    const unpinned = stack && closeUnpinned(stack)
+    if (!stack || !unpinned) {
+      throw new TypeError(`${channels.closeUnpinned} expects pinned pages and others`)
+    }
+    undo = {
+      offer: { id: ++closes, unpinned: unpinned.nodes.length },
+      stack,
+      branch: unpinned.nodes,
+      cut: null,
+      unpinned,
+      activeId,
+      index: inOrder().indexOf(stack),
+      opened: null,
+    }
+    if (stack.activeId !== activeId) goToNode(stack, stack.activeId!)
+    changed()
+  }
+  /** The web stack shown in the browser window: the browser's own pages can't be pinned. */
+  const webStack = () => (system.shown ? null : current())
+  ipc.handle(channels.setPinned, (value) => setPinnedOf(webStack(), value))
+  ipc.handle(channels.closeUnpinned, () => closeUnpinnedOf(webStack()))
   const undoClose = (value: unknown) => {
     const closed = undoable()
-    if (!closed || value !== closed.id) {
+    if (!closed || value !== closed.offer.id) {
       throw new TypeError(`${channels.undoClose} expects the id of the last close`)
     }
     undo = null
-    const { stack, branch, cut, activeId } = closed
+    const { stack, branch, cut, unpinned, activeId } = closed
     if (branch) {
-      if (cut) rejoin(stack, cut)
+      if (unpinned) putBack(stack, unpinned)
+      else if (cut) rejoin(stack, cut)
       else restoreBranch(stack, branch)
       // Back to the page shown before, unless the user has moved on from the one shown instead.
-      const back =
-        branch.some(({ id }) => id === activeId) && stack.activeId === branch[0]!.parentId
+      const since = unpinned ? unpinned.activeId : branch[0]!.parentId
+      const back = branch.some(({ id }) => id === activeId) && stack.activeId === since
       openPage(stack, back ? activeId! : stack.activeId!)
       prune(stack)
       changed()
@@ -1250,8 +1299,16 @@ export function register({
     }
     if (own) raise(window)
     if (!name.startsWith('overview')) {
-      // A page that can't be seen is neither closed, reloaded nor left.
-      if (overview && ['close-page', 'reload', 'page-back', 'page-forward'].includes(name)) return
+      // A page that can't be seen is neither closed, reloaded, left nor pinned.
+      const onPage: StackCommand[] = [
+        'close-page',
+        'reload',
+        'page-back',
+        'page-forward',
+        'pin-page',
+        'close-unpinned',
+      ]
+      if (overview && onPage.includes(name)) return
       showOverview(false)
     }
     // Right after a switch the new order must be there first: Ctrl+Tab steps through it.
@@ -1283,6 +1340,16 @@ export function register({
       label: 'Close Page',
       accelerator: 'CmdOrCtrl+W',
       click: () => command('close-page'),
+    },
+    {
+      id: 'stacks-pin-page',
+      label: 'Pin or Unpin Page',
+      click: () => command('pin-page'),
+    },
+    {
+      id: 'stacks-close-unpinned',
+      label: 'Close Unpinned Pages',
+      click: () => command('close-unpinned'),
     },
     {
       id: 'stacks-focus-tree',

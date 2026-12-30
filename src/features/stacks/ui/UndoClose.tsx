@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ClosedBranch } from '../ipc'
+import type { ClosedPages } from '../ipc'
 import { counted } from './parts'
 
 /** How long Undo is offered; the time starts again after the pointer or the keyboard was on it. */
@@ -10,7 +10,7 @@ function Offer({
   disabled,
   onUndo,
 }: {
-  closed: ClosedBranch
+  closed: ClosedPages
   disabled: boolean
   onUndo: (closedId: number) => void
 }) {
@@ -33,8 +33,17 @@ function Offer({
       onBlur={() => setFocused(false)}
     >
       <p>
-        Closed <strong title={closed.title}>{closed.title}</strong>
-        <span>and {counted(closed.children, 'page')} opened from it</span>
+        {'unpinned' in closed ? (
+          <>
+            Closed {counted(closed.unpinned, 'page')}
+            <span>not pinned</span>
+          </>
+        ) : (
+          <>
+            Closed <strong title={closed.title}>{closed.title}</strong>
+            <span>and {counted(closed.children, 'page')} opened from it</span>
+          </>
+        )}
       </p>
       <button
         type="button"
@@ -50,13 +59,13 @@ function Offer({
   )
 }
 
-/** Says for a while that closing a page also closed the pages opened from it, with an Undo button. */
+/** Says for a while what a close took besides the page it was asked for, with an Undo button. */
 export function UndoClose({
   closed,
   disabled,
   onUndo,
 }: {
-  closed: ClosedBranch | undefined
+  closed: ClosedPages | undefined
   /** The assistant runs. */
   disabled: boolean
   onUndo: (closedId: number) => void

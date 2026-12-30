@@ -3,7 +3,7 @@ import { useMemo, useRef, type CSSProperties, type FocusEvent, type KeyboardEven
 import type { StackRow, StacksState, StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { leadsTo, walk, type Step } from '../shared/walk'
-import { ariaShortcut, AudioButton, hint, pageStepHint } from './parts'
+import { ariaShortcut, AudioButton, hint, pageStepHint, PinButton } from './parts'
 
 const LANE_PX = 12
 /** Deeper branches share the last lane, so titles keep their room. */
@@ -47,6 +47,7 @@ function Row({
   stack,
   leavesAt,
   onPick,
+  onPin,
   onClose,
 }: {
   row: StackRow
@@ -59,6 +60,8 @@ function Row({
   /** Set on a page that is closed already: when it starts to disappear, in milliseconds. */
   leavesAt: number | undefined
   onPick: (row: StackRow) => void
+  /** Undefined for the browser's own pages, which can't be pinned. */
+  onPin: ((row: StackRow) => void) | undefined
   /** Undefined while closing is blocked (the assistant runs). */
   onClose: ((row: StackRow) => void) | undefined
 }) {
@@ -107,6 +110,7 @@ function Row({
       </span>
       {active && loading && <span className="stack-loading" aria-label="Loading" />}
       {active && stack && <AudioButton stack={stack} label={label} />}
+      {onPin && <PinButton row={row} active={active} onPin={onPin} />}
       <button
         type="button"
         className="stack-row-close"
@@ -197,6 +201,7 @@ export function Tree({
   loading = false,
   stack,
   onPick,
+  onPin,
   onClose,
   onLeave,
   onType,
@@ -211,6 +216,7 @@ export function Tree({
   loading?: boolean
   stack?: StackSummary | undefined
   onPick: (row: StackRow) => void
+  onPin: ((row: StackRow) => void) | undefined
   onClose: ((row: StackRow) => void) | undefined
   /** Escape in the tree. */
   onLeave: () => void
@@ -268,6 +274,7 @@ export function Tree({
           stack={stack}
           leavesAt={leaving?.starts.get(row.id)}
           onPick={onPick}
+          onPin={onPin}
           onClose={onClose}
         />
       ))}

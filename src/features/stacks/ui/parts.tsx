@@ -1,6 +1,6 @@
 // What the tab list and the overview of all stacks share.
 import { useEffect, useState, type ReactNode } from 'react'
-import type { StackCommand, StackSummary } from '../ipc'
+import type { StackCommand, StackRow, StackSummary } from '../ipc'
 import { pageStepKeys, shortcutLabel } from '../shared/keys'
 import { matchRanges } from '../shared/search'
 
@@ -80,6 +80,45 @@ export function AudioButton({ stack, label }: { stack: StackSummary; label: stri
       }}
     >
       <SpeakerIcon muted={muted} />
+    </button>
+  )
+}
+
+/** Pins a page, so it stays when the others are closed, or unpins it. Always shown on a pinned one. */
+export function PinButton({
+  row,
+  active,
+  onPin,
+}: {
+  row: StackRow
+  /** The page on screen: Tab reaches its buttons. */
+  active: boolean
+  onPin: (row: StackRow) => void
+}) {
+  const pinned = row.pinned === true
+  return (
+    <button
+      type="button"
+      className={`stack-pin${pinned ? ' pinned' : ''}`}
+      aria-label={`Pin ${row.title || row.url}`}
+      aria-pressed={pinned}
+      title={pinned ? 'Unpin page' : 'Pin page: it stays when you close the unpinned ones'}
+      tabIndex={active ? 0 : -1}
+      onClick={(event) => {
+        event.stopPropagation()
+        onPin(row)
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+        <path
+          d="M5.5 2h5M6.3 2v4.6L4 9.5h8L9.7 6.6V2M8 9.5V14"
+          fill={pinned ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </button>
   )
 }

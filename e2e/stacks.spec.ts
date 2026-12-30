@@ -500,6 +500,59 @@ const pressCtrl = (
     { keyCode, target, shift },
   )
 
+test('pins pages, closes the others in the list and the breadcrumbs, and keeps pins after a restart', async () => {
+  const profile = newProfile()
+  const launch = () => electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+  let app = await launch()
+  try {
+    let window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const tree = () => window.getByRole('tree', { name: 'Navigation stack' })
+    const titles = () =>
+      tree()
+        .locator('.stack-row-title')
+        .evaluateAll((items) => items.map((item) => item.textContent))
+    const pin = async (page: string) => {
+      await tree().getByRole('treeitem').filter({ hasText: page }).hover()
+      await window.getByRole('button', { name: `Pin ${page}`, exact: true }).click()
+    }
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
+
+    // The page on screen isn't pinned: it goes, and the pinned one before it is shown.
+    await pin('Page A')
+    await window.getByRole('button', { name: 'Close 2 unpinned' }).click()
+    await expect.poll(titles).toEqual(['Page A'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await window.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+
+    // In the breadcrumbs, with the page on screen pinned: it stays.
+    await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
+    await pin('Page C')
+    await window.getByRole('button', { name: 'Close 1 unpinned' }).click()
+    await expect.poll(titles).toEqual(['Page A', 'Page C'])
+    expect(await shownUrl(app)).toBe(`${origin}/c`)
+
+    await app.close()
+    app = await launch()
+    // The restored web page's window can come first.
+    const isUi = (page: Page) => page.url().endsWith('/renderer/index.html')
+    await expect.poll(() => app.windows().some(isUi)).toBe(true)
+    window = app.windows().find(isUi)!
+    await expect(tree().getByRole('button', { name: 'Pin Page C' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  } finally {
+    await app.close()
+  }
+})
+
 test('closes pages with × and Ctrl+W and opens new stacks at the home page with Ctrl+N', async () => {
   const profile = newProfile()
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })

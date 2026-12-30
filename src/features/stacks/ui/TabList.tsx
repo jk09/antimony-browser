@@ -3,7 +3,7 @@ import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
 import { SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
-import { LEAVE_MS, leavingOrder } from '../shared/leaving'
+import { LEAVE_MS, leavingOrder, leavingUnpinned } from '../shared/leaving'
 import { Breadcrumbs } from './Breadcrumbs'
 import {
   ariaShortcut,
@@ -147,17 +147,31 @@ export function TabList({
       .catch(report)
   }
   // Main closes the pages at once; the tree shows them go one after another.
-  const close = (nodeId: number) => {
-    const starts = leavingOrder(rows, nodeId, activeId)
+  const leave = (starts: Map<number, number>, closed: Promise<void>) => {
     setLeaving(
       current && starts.size > 1 && !reducedMotion()
         ? { current, summary, starts, whole: starts.size === rows.length }
         : null,
     )
-    api.stacks.closeNode(nodeId).catch((reason: unknown) => {
+    closed.catch((reason: unknown) => {
       setLeaving(null)
       report(reason)
     })
+  }
+  const close = (nodeId: number) =>
+    leave(leavingOrder(rows, nodeId, activeId), api.stacks.closeNode(nodeId))
+  /** How many pages would close; none without a pinned page, or they would all go. */
+  const unpinned =
+    !onSystem && rows.some((row) => row.pinned) ? rows.filter((row) => !row.pinned).length : 0
+  const closeUnpinned = () => {
+    if (!running && unpinned > 0) leave(leavingUnpinned(rows), api.stacks.closeUnpinned())
+  }
+  const pin = onSystem
+    ? undefined
+    : (row: StackRow) => void api.stacks.setPinned(row.id, !row.pinned).catch(report)
+  const pinActive = () => {
+    const active = rows.find((row) => row.id === activeId)
+    if (active) pin?.(active)
   }
   useEffect(() => {
     if (!leaving) return
@@ -202,6 +216,8 @@ export function TabList({
     newPage,
     openWindow,
     closeActive,
+    pinActive,
+    closeUnpinned,
     focusTree,
     openSearch,
     leaveSearch,
@@ -214,6 +230,8 @@ export function TabList({
       newPage,
       openWindow,
       closeActive,
+      pinActive,
+      closeUnpinned,
       focusTree,
       openSearch,
       leaveSearch,
@@ -229,6 +247,8 @@ export function TabList({
         else if (command === 'new-page') run.newPage()
         else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
+        else if (command === 'pin-page') run.pinActive()
+        else if (command === 'close-unpinned') run.closeUnpinned()
         else if (command === 'focus-tree') run.focusTree()
         else if (command === 'search') run.openSearch()
         else if (command === 'toggle-panel') run.leaveSearch()
@@ -407,6 +427,7 @@ export function TabList({
           loading={loading}
           stack={shownSummary}
           onPick={pick}
+          onPin={pin}
           onClose={departing?.whole ? undefined : closeRow}
           onLeave={() => void api.prompt.focusPage()}
           onType={openSearch}
@@ -425,6 +446,7 @@ export function TabList({
             loading={loading}
             stack={shownSummary}
             onPick={pick}
+            onPin={pin}
             onClose={closeRow}
             onLeave={() => void api.prompt.focusPage()}
             onType={openSearch}
@@ -432,6 +454,21 @@ export function TabList({
         </div>
       )}
       {shown && shown.rows.length > 0 && <KeyHint id={keysId} trail={breadcrumbs} />}
+      {unpinned > 0 && (
+        <button
+          type="button"
+          className="stack-close-unpinned"
+          title={
+            running
+              ? 'Stop the assistant first to close pages'
+              : 'Close every page of this stack that isn’t pinned'
+          }
+          disabled={running}
+          onClick={closeUnpinned}
+        >
+          Close {unpinned} unpinned
+        </button>
+      )}
       <UndoClose closed={stacks?.closed} disabled={running} onUndo={undoClose} />
     </section>
   )

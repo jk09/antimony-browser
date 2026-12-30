@@ -9,9 +9,13 @@ import {
   outline,
   prune,
   branchOf,
+  canPutBack,
   canRejoin,
+  closeUnpinned,
   cutAround,
+  putBack,
   rejoin,
+  removeNodes,
   removeBranch,
   restoreBranch,
   rows,
@@ -67,6 +71,99 @@ describe('stack tree', () => {
     restoreBranch(stack, branch)
     expect(shape(stack)).toEqual(before)
     expect(() => restoreBranch(newStack('t', 0), branch)).toThrow(RangeError)
+  })
+
+  describe('closing the pages that aren’t pinned', () => {
+    const D = 'https://a.example/d'
+    /** A → B → (C → D, C2), D active, with `pinned` pinned. */
+    const build = (...pinned: string[]) => {
+      const stack = newStack('s', 0)
+      for (const url of [A, B, C2]) go(stack, url)
+      goTo(stack, idOf(stack, B), B)
+      for (const url of [C, D]) go(stack, url)
+      for (const url of pinned) stack.nodes[idOf(stack, url)]!.pinned = true
+      return stack
+    }
+    const activeUrl = (stack: Stack) => stack.nodes[stack.activeId!]!.url
+
+    it('leaves exactly the pinned pages, each under the nearest one it came from', () => {
+      const stack = build(A, C, D)
+      const { activeId } = stack
+      expect(closeUnpinned(stack)!.nodes.map((node) => node.url)).toEqual([B, C2])
+      expect(shape(stack)).toEqual([A, `.${C}`, `..${D}`])
+      expect(stack.activeId).toBe(activeId)
+      expect(() => parseStack(stack)).not.toThrow()
+    })
+
+    it('puts pages without a pinned one before them under the oldest, and puts all back', () => {
+      const stack = build(C2, D)
+      stack.startRoot = true
+      const before = structuredClone(stack)
+      const closed = closeUnpinned(stack)!
+      expect(shape(stack)).toEqual([C2, `.${D}`])
+      expect(stack.startRoot).toBeUndefined()
+      expect(() => parseStack(stack)).not.toThrow()
+      const { activeId } = stack
+      putBack(stack, closed)
+      expect({ ...stack, activeId: before.activeId }).toEqual(before)
+      expect(stack.activeId).toBe(activeId)
+    })
+
+    it('shows the nearest pinned page before the one shown, else the first page left', () => {
+      const near = build(A, B)
+      expect(closeUnpinned(near)!.activeId).toBe(idOf(near, B))
+      expect(activeUrl(near)).toBe(B)
+      const other = build(C2)
+      closeUnpinned(other)
+      expect(activeUrl(other)).toBe(C2)
+    })
+
+    it('closes nothing without a pinned page or without others', () => {
+      for (const stack of [build(), build(A, B, C, C2, D)]) {
+        const before = structuredClone(stack)
+        expect(closeUnpinned(stack)).toBeNull()
+        expect(stack).toEqual(before)
+      }
+    })
+
+    it('puts them back with the pages opened since, but not once a pinned page is gone', () => {
+      const stack = build(A, D)
+      const closed = closeUnpinned(stack)!
+      go(stack, 'https://a.example/e')
+      const gone = structuredClone(stack)
+      putBack(stack, closed)
+      expect(shape(stack)).toEqual([
+        A,
+        `.${B}`,
+        `..${C2}`,
+        `..${C}`,
+        `...${D}`,
+        '....https://a.example/e',
+      ])
+      removeBranch(gone, idOf(gone, D))
+      expect(canPutBack(gone, closed)).toBe(false)
+      expect(() => putBack(gone, closed)).toThrow(RangeError)
+    })
+
+    it('can take every page out, and says whether the page shown changed', () => {
+      const stack = build()
+      expect(removeNodes(stack, new Set([idOf(stack, B)]))).toBe(false)
+      expect(removeNodes(stack, new Set(rows(stack).map(({ id }) => id)))).toBe(true)
+      expect(stack).toMatchObject({ nodes: {}, rootId: null, activeId: null })
+    })
+
+    it('drops pinned pages last when a stack is full', () => {
+      const stack = build(C2)
+      const E = 'https://a.example/e'
+      goTo(stack, idOf(stack, B), B)
+      go(stack, E)
+      goTo(stack, idOf(stack, D), D)
+      // C2 was visited before E, but is pinned.
+      prune(stack, 5)
+      expect(shape(stack)).toEqual([A, `.${B}`, `..${C2}`, `..${C}`, `...${D}`])
+      prune(stack, 4)
+      expect(shape(stack)).toEqual([A, `.${B}`, `..${C}`, `...${D}`])
+    })
   })
 
   describe('closing a page above the active one', () => {

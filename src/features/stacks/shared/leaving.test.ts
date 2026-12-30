@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StackRow } from '../ipc'
-import { leavingOrder } from './leaving'
+import { leavingOrder, leavingUnpinned } from './leaving'
 
 const rows = (...depths: number[]): StackRow[] =>
   depths.map((depth, index) => ({ id: index + 1, url: '', title: '', depth, last: true }))
@@ -21,6 +21,13 @@ describe('leavingOrder', () => {
     expect([...leavingOrder(tree, 1, 3).keys()]).toEqual([6, 5, 2, 1])
     expect([...leavingOrder(tree, 2, 3).keys()]).toEqual([5, 2])
     expect([...leavingOrder(tree, 2, 6).keys()]).toEqual([5, 4, 3, 2])
+  })
+
+  it('lets the pages that aren’t pinned go from the bottom up', () => {
+    const tree = rows(0, 1, 2, 1).map((row) =>
+      row.id === 3 ? { ...row, pinned: true as const } : row,
+    )
+    expect([...leavingUnpinned(tree).keys()]).toEqual([4, 2, 1])
   })
 
   it('takes no longer for a branch of hundreds of pages', () => {

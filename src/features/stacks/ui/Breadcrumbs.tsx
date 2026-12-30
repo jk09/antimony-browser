@@ -11,7 +11,7 @@ import type { StackRow, StackSummary } from '../ipc'
 import { branchesAt, trailOf } from '../shared/trail'
 import { leadsTo } from '../shared/walk'
 import { Tree, treeKeys, type Leaving } from './PageTree'
-import { ariaShortcut, AudioButton, counted, hint } from './parts'
+import { ariaShortcut, AudioButton, counted, hint, PinButton } from './parts'
 import { useDismiss } from './useDismiss'
 
 /** How long a page that was asked for may take before a press counts from the current page again. */
@@ -37,6 +37,7 @@ export function Breadcrumbs({
   loading,
   stack,
   onPick,
+  onPin,
   onClose,
   onLeave,
   onType,
@@ -52,6 +53,8 @@ export function Breadcrumbs({
   /** The stack in the list: its tab shows the current page, so its sound is that page's. */
   stack: StackSummary | undefined
   onPick: (row: StackRow) => void
+  /** Undefined for the browser's own pages, which can't be pinned. */
+  onPin: ((row: StackRow) => void) | undefined
   /** Undefined while closing is blocked (the assistant runs). */
   onClose: ((row: StackRow) => void) | undefined
   /** Escape in the row. */
@@ -197,7 +200,7 @@ export function Breadcrumbs({
                   aria-level={row.depth + 1}
                   aria-selected={active}
                   aria-current={active ? 'page' : undefined}
-                  className={`crumb${active ? ' active' : ''}`}
+                  className={`crumb${active ? ' active' : ''}${row.pinned ? ' pinned' : ''}`}
                   title={row.url}
                   tabIndex={active ? 0 : -1}
                   data-tree-item=""
@@ -207,6 +210,7 @@ export function Breadcrumbs({
                   <span className="stack-row-title">{label}</span>
                   {active && loading && <span className="stack-loading" aria-label="Loading" />}
                   {active && stack && <AudioButton stack={stack} label={label} />}
+                  {onPin && <PinButton row={row} active={active} onPin={onPin} />}
                   <button
                     type="button"
                     className="stack-row-close"
@@ -259,6 +263,7 @@ export function Breadcrumbs({
               onPick(row)
               crumb(openId)?.focus()
             }}
+            onPin={onPin}
             onClose={onClose}
             onLeave={() => {
               setOpened(null)

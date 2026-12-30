@@ -411,6 +411,63 @@ textarea {
   visibility: hidden;
 }
 
+/* A page's pin shows on its hover or focus; the current page's and a pinned one's always. */
+.stack-pin {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stack-pin.pinned {
+  color: var(--accent);
+}
+
+.stack-pin:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.stack-pin:focus-visible,
+.stack-close-unpinned:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.stack-row:not(:hover, :focus-within, .active) .stack-pin:not(.pinned) {
+  display: none;
+}
+
+.stack-close-unpinned {
+  flex-shrink: 0;
+  margin: 0 0 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.stack-close-unpinned:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.stack-close-unpinned:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* A stack's name being edited in the overview (✎ or F2). */
 .stack-rename {
   cursor: text;
@@ -934,6 +991,25 @@ textarea {
   visibility: hidden;
 }
 
+.crumb .stack-pin {
+  margin: 0;
+}
+
+/* Beside the ×, over the title as well; a pinned one has its own room and makes way for the ×. */
+.crumb:not(.active) .stack-pin:not(.pinned) {
+  position: absolute;
+  right: 22px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel-bg));
+}
+
+.crumb:not(.active, :hover, :focus) .stack-pin:not(.pinned) {
+  display: none;
+}
+
+.crumb.pinned:not(.active):is(:hover, :focus) .stack-pin {
+  margin-right: 14px;
+}
+
 .crumb-branches {
   flex-shrink: 0;
   height: 18px;
@@ -1004,6 +1080,11 @@ textarea {
 
 .breadcrumbs .tab-list:has([data-tree-item]:focus-visible) .stack-keys {
   display: flex;
+}
+
+.breadcrumbs .stack-close-unpinned {
+  margin: 0;
+  padding: 1px 8px;
 }
 
 .breadcrumbs .stack-undo {

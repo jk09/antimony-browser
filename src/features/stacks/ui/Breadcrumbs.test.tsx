@@ -75,6 +75,21 @@ const press = (key: string) => {
 }
 
 describe('Breadcrumbs', () => {
+  it('pins pages and closes the others like the list', async () => {
+    const { api } = await renderPanel(
+      state(
+        all.map((each) => (each.id === 1 ? { ...each, pinned: true as const } : each)),
+        3,
+      ),
+    )
+    expect(trail().getByRole('button', { name: 'Pin Page 1' }).ariaPressed).toBe('true')
+    fireEvent.click(trail().getByRole('button', { name: 'Pin Page 3' }))
+    expect(api.stacks.setPinned).toHaveBeenLastCalledWith(3, true)
+    expect(api.stacks.goToNode).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close 4 unpinned' }))
+    expect(api.stacks.closeUnpinned).toHaveBeenCalledOnce()
+  })
+
   it('switches between the list and the breadcrumbs with a button that keeps the focus', async () => {
     const { api, emit } = await renderPanel(state(all, 3))
     expect(screen.queryByRole('separator')).toBeNull()

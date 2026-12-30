@@ -1133,6 +1133,91 @@ describe('stacks main', () => {
     })
   })
 
+  describe('closing the pages that aren’t pinned', () => {
+    /** A → B → C, C shown. */
+    const chain = () => {
+      const app = setup()
+      tabs.open.add(1)
+      tabs.activeId = 1
+      tabs.next = 2
+      for (const name of ['A', 'B', 'C']) app.visit(1, name)
+      const pin = (name: string, pinned = true) =>
+        app.call(channels.setPinned, { nodeId: app.idOf(name), pinned })
+      return { ...app, pin }
+    }
+
+    it('leaves the pinned page on screen in the same stack without loading it, with Undo', () => {
+      const { call, pin, rowsOf, state } = chain()
+      pin('C')
+      const { id, name } = state().current!
+      const calls = tabs.calls.length
+      call(channels.closeUnpinned)
+      expect(rowsOf()).toEqual(['C'])
+      expect(state().current).toMatchObject({ id, name })
+      expect(state().closed).toMatchObject({ unpinned: 2 })
+      call(channels.undoClose, state().closed!.id)
+      expect(rowsOf()).toEqual(['A', '.B', '..C'])
+      expect(state().closed).toBeUndefined()
+      expect(tabs.calls).toHaveLength(calls)
+    })
+
+    it('shows a pinned page when the one on screen goes, and that one again after Undo', () => {
+      const { call, pin, nav, rowsOf, state, activeTitle } = chain()
+      pin('A')
+      pin('B')
+      call(channels.closeUnpinned)
+      expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/B')
+      nav(1, 'https://site.example/B')
+      expect(rowsOf()).toEqual(['A', '.B'])
+      // A single page can be brought back too.
+      expect(state().closed).toMatchObject({ unpinned: 1 })
+      call(channels.undoClose, state().closed!.id)
+      expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/C')
+      nav(1, 'https://site.example/C')
+      expect(activeTitle()).toBe('C')
+    })
+
+    it('keeps pins after a restart and for a restored stack', () => {
+      const { pin, dir } = chain()
+      pin('B')
+      quitListeners.forEach((quit) => quit())
+      const { state, call } = setup(dir)
+      const pinned = () => state().current!.rows.flatMap((row) => (row.pinned ? [row.title] : []))
+      expect(pinned()).toEqual(['B'])
+      const { id } = state().current!
+      call(channels.close, id)
+      call(channels.restore, id)
+      expect(pinned()).toEqual(['B'])
+    })
+
+    it('does nothing without a pinned page and checks its arguments', () => {
+      const { call, pin, rowsOf, idOf } = chain()
+      expect(() => call(channels.closeUnpinned)).toThrow(TypeError)
+      pin('B')
+      pin('B', false)
+      expect(() => call(channels.closeUnpinned)).toThrow(TypeError)
+      expect(rowsOf()).toEqual(['A', '.B', '..C'])
+      for (const value of [null, { nodeId: 99, pinned: true }, { nodeId: idOf('A'), pinned: 1 }]) {
+        expect(() => call(channels.setPinned, value)).toThrow(TypeError)
+      }
+      // The browser's own pages can't be pinned, nor the pages behind them closed.
+      pin('B')
+      call(channels.openSystemPage, 'history')
+      expect(() => call(channels.setPinned, { nodeId: 1, pinned: true })).toThrow(TypeError)
+      expect(() => call(channels.closeUnpinned)).toThrow(TypeError)
+    })
+
+    it('works in a stack’s own window', () => {
+      const { call, pin, state, extra } = chain()
+      pin('C')
+      call(channels.openWindow, state().current!.id)
+      extra.call(channels.closeUnpinned)
+      const shown = extra.call(channels.state) as StacksState
+      expect(shown.current!.rows.map((row) => row.title)).toEqual(['C'])
+      expect(shown.closed).toMatchObject({ unpinned: 2 })
+    })
+  })
+
   it('opens new stacks at the home page, which persists', () => {
     const first = setup()
     expect(first.call(channels.home)).toBeNull()
@@ -1366,6 +1451,8 @@ describe('stacks main', () => {
       ['New Stack', 'CmdOrCtrl+N'],
       ['New Page', 'CmdOrCtrl+T'],
       ['Close Page', 'CmdOrCtrl+W'],
+      ['Pin or Unpin Page', undefined],
+      ['Close Unpinned Pages', undefined],
       ['Focus Stack', 'CmdOrCtrl+E'],
       ['Search Page History', 'CmdOrCtrl+Shift+F'],
       ['Toggle Stacks', 'CmdOrCtrl+B'],

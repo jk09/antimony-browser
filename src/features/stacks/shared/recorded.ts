@@ -11,12 +11,16 @@ export interface RecordedNode {
   lastVisitedAt: number
 }
 
-/** A stack without its pages: every other field, whatever they are (JSON in the record). */
-export type StackProps = Omit<Stack, 'nodes'>
+/**
+ * A stack without its pages: every other field, whatever they are (JSON in the record), and which
+ * pages are pinned.
+ */
+export type StackProps = Omit<Stack, 'nodes'> & { pinned?: number[] }
 
 export function propsOf(stack: Stack): StackProps {
-  const { nodes: _nodes, ...props } = stack
-  return props
+  const { nodes, ...props } = stack
+  const pinned = Object.values(nodes).flatMap((node) => (node.pinned ? [node.id] : []))
+  return { ...props, ...(pinned.length > 0 && { pinned }) }
 }
 
 /**
@@ -30,8 +34,17 @@ export function stackFromRecord(props: unknown, pages: RecordedNode[]): Stack | 
   const stored = props as Partial<StackProps>
   const nodes: Record<number, StackNode> = {}
   const sorted = [...pages].sort((a, b) => a.id - b.id)
+  const pinned = new Set(Array.isArray(stored.pinned) ? stored.pinned : [])
   for (const { id, url, title, parentId, lastVisitedAt } of sorted) {
-    nodes[id] = { id, url, title, parentId, children: [], lastVisitedAt }
+    nodes[id] = {
+      id,
+      url,
+      title,
+      parentId,
+      children: [],
+      lastVisitedAt,
+      ...(pinned.has(id) && { pinned: true as const }),
+    }
   }
   const orphan = (node: StackNode) => node.parentId === null || !nodes[node.parentId]
   const keptRoot = stored.rootId != null && nodes[stored.rootId] !== undefined
@@ -48,7 +61,7 @@ export function stackFromRecord(props: unknown, pages: RecordedNode[]): Stack | 
     page.lastVisitedAt > best.lastVisitedAt ? page : best,
   )
   const activeId = stored.activeId != null && nodes[stored.activeId] ? stored.activeId : latest.id
-  const { startRoot, ...rest } = stored
+  const { startRoot, pinned: _pinned, ...rest } = stored
   return parseStack({
     ...rest,
     nodes,

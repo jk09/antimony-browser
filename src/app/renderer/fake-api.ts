@@ -295,6 +295,8 @@ export function fakeApi(
       rename: vi.fn(async (_stackId: string, name: string) => name),
       setLook: vi.fn(async (_stackId: string, _look: object) => {}),
       closeNode: vi.fn(async (_nodeId: number) => {}),
+      setPinned: vi.fn(async (_nodeId: number, _pinned: boolean) => {}),
+      closeUnpinned: vi.fn(async () => {}),
       undoClose: vi.fn(async (_closedId: number) => {}),
       home: vi.fn(async () => home),
       setHome: vi.fn(async (url: string | null) => {

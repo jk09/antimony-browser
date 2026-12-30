@@ -35,6 +35,15 @@ describe('stackFromRecord', () => {
     expect(stack.startRoot).toBeUndefined()
   })
 
+  it('keeps the pinned pages pinned', () => {
+    const stack = stackFromRecord(props, [page(1, null), page(2, 1)])!
+    stack.nodes[2]!.pinned = true
+    const record = JSON.parse(JSON.stringify(propsOf(stack))) as unknown
+    expect(record).toMatchObject({ pinned: [2] })
+    const restored = stackFromRecord(record, [page(1, null), page(2, 1)])!
+    expect(restored).toEqual(stack)
+  })
+
   it('has nothing to restore without pages and rejects a broken record', () => {
     expect(stackFromRecord(props, [])).toBeNull()
     expect(() => stackFromRecord(null, [page(1, null)])).toThrow(TypeError)
