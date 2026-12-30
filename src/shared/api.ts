@@ -10,6 +10,7 @@ import type { PasswordsApi } from '../features/passwords/ipc'
 import type { PromptApi } from '../features/prompt/ipc'
 import type { SkillsApi } from '../features/skills/ipc'
 import type { StacksApi } from '../features/stacks/ipc'
+import type { ViewerApi } from '../features/viewer/ipc'
 import type { WelcomeApi } from '../features/welcome/ipc'
 
 /**
@@ -31,5 +32,6 @@ export interface AntimonyApi {
   prompt: PromptApi
   skills: SkillsApi
   stacks: StacksApi
+  viewer: ViewerApi
   welcome: WelcomeApi
 }

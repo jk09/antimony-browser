@@ -80,6 +80,11 @@ export const promptCommands: CommandInfo[] = [
       'Set the page new stacks open at (Ctrl/Cmd+N); /home clear removes it, /home reset restores bing.com',
     options: ['clear', 'reset'],
   },
+  {
+    name: 'viewer',
+    usage: '',
+    description: 'Show the page simplified, with your font, colours and column width, or as it is',
+  },
   { name: 'menu', usage: '<menu> <item>', description: 'Run an item from the application menu' },
   {
     name: 'skills',

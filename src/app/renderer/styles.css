@@ -523,7 +523,7 @@ textarea {
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 6px;
   margin: 0 0 8px;
   padding: 8px 6px 0;
   border-top: 1px solid var(--card-border);
@@ -1658,6 +1658,140 @@ textarea {
 
 .find-bar button:last-child {
   margin-left: auto;
+}
+
+/* The viewer's settings, under the page while it is simplified. */
+.viewer-bar {
+  contain: inline-size;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--card-border);
+  background: var(--panel-bg);
+  font-size: 12px;
+}
+
+.workspace:has(> .system-page:not([hidden])) .viewer-bar {
+  display: none;
+}
+
+.viewer-status:empty {
+  display: none;
+}
+
+.viewer-bar label,
+.viewer-size,
+.viewer-backgrounds {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewer-bar select {
+  height: 24px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+}
+
+/* Fits one line beside both panels in a window of the usual size. */
+.viewer-bar input[type='range'] {
+  width: 70px;
+  accent-color: var(--accent);
+}
+
+.viewer-bar button {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.viewer-bar button:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.viewer-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.viewer-size-value {
+  min-width: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.viewer-bar .viewer-backgrounds button,
+.viewer-backgrounds input {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* Any colour, until one is chosen. */
+.viewer-backgrounds input {
+  overflow: hidden;
+  background: conic-gradient(#e33, #ee3, #3c3, #3cc, #33e, #e3e, #e33);
+}
+
+.viewer-backgrounds input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.viewer-backgrounds input::-webkit-color-swatch {
+  border: 0;
+  opacity: 0;
+}
+
+.viewer-backgrounds input.chosen::-webkit-color-swatch {
+  opacity: 1;
+}
+
+.viewer-backgrounds button[aria-pressed='true'],
+.viewer-backgrounds input.chosen {
+  box-shadow:
+    0 0 0 2px var(--panel-bg),
+    0 0 0 4px var(--accent);
+}
+
+.viewer-bar .viewer-close {
+  margin-left: auto;
+}
+
+.viewer-button {
+  display: grid;
+  flex: 0 0 28px;
+  place-items: center;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.viewer-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.viewer-button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
 }
 
 .page-area {

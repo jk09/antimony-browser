@@ -134,6 +134,10 @@ export async function runCommand(
           )
       }
     }
+    case 'viewer':
+      if ((await api.viewer.state()).mode === 'none') return error('Open a page first.')
+      await api.viewer.toggle()
+      return { close: true }
     case 'menu': {
       if (!args) {
         const menus = await api.menu.items()

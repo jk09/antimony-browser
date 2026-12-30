@@ -1,7 +1,7 @@
 import { stackColors } from '../../stacks/ipc'
 import { describe, expect, it } from 'vitest'
 import { sampleTheme } from './sample-theme'
-import { contrast, type Hex } from './contrast'
+import { contrast, type Hex } from '../../../shared/contrast'
 import {
   checkTheme,
   colorTokens,

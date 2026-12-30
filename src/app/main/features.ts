@@ -12,6 +12,7 @@ import { register as passwords } from '../../features/passwords/main'
 import { register as prompt } from '../../features/prompt/main'
 import { register as skills } from '../../features/skills/main'
 import { register as stacks } from '../../features/stacks/main'
+import { register as viewer } from '../../features/viewer/main'
 import { register as welcome } from '../../features/welcome/main'
 import type { ChromeUiIpc } from './ipc'
 
@@ -65,5 +66,6 @@ export const features: RegisterFeature[] = [
   prompt,
   skills,
   stacks,
+  viewer,
   welcome,
 ]
