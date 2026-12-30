@@ -1,6 +1,6 @@
 # 0041. End a stuck page when the user leaves it
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Features: navigation, feedback
 - Spec: sturdy-lifeline-k3v8qd
