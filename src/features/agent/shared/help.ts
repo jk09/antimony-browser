@@ -97,7 +97,7 @@ const words: { names: string[]; text: string }[] = [
   },
   {
     names: ['stack', 'tab'],
-    text: 'Stack: a tab, together with the pages you visited in it. They are listed on the left; click one to go to it.',
+    text: 'Stack: a tab, together with the pages you visited in it. They are listed on the left, or above the page as breadcrumbs; click one to go to it.',
   },
   {
     names: ['page access', 'page-access'],

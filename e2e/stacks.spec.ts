@@ -181,6 +181,99 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
   }
 })
 
+test('the breadcrumbs over the page do what the tab list does, and stay after a restart', async () => {
+  const profile = newProfile()
+  const launch = () => electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+  let app = await launch()
+  /** The page view's box in the window. */
+  const pageBox = () =>
+    app.evaluate(({ BrowserWindow }) => {
+      const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+      return (view as Electron.WebContentsView).getBounds()
+    })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const trail = window.getByRole('tree', { name: 'Navigation stack' })
+    const crumbs = () =>
+      trail
+        .getByRole('treeitem')
+        .evaluateAll((items) =>
+          items.map(
+            (item) =>
+              item.querySelector('.stack-row-title')!.textContent +
+              (item.getAttribute('aria-current') ? '*' : ''),
+          ),
+        )
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C', exact: true }).click()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B', 'Page C*'])
+    const beside = await pageBox()
+    expect(beside.x).toBeGreaterThan(200)
+
+    // The row takes the panel's place: the page gets its width and starts under the row.
+    await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
+    await expect.poll(async () => (await pageBox()).x).toBe(0)
+    const under = await pageBox()
+    expect(under.y).toBeGreaterThan(20)
+    expect(under.y).toBeLessThan(60)
+    expect(under.width).toBeGreaterThan(beside.width)
+
+    // Back to B, whose other link starts a branch; the first one is in the list under the row.
+    await trail.getByText('Page B').click()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C'])
+    await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C2' }).click()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B', 'Page C2*'])
+    await window.getByRole('button', { name: '1 more page opened from Page B' }).click()
+    const branches = window.getByRole('tree', { name: 'Other branches' })
+    await expect(branches.getByRole('treeitem')).toHaveText([/Page B/, /Page C/])
+    // The list is over the page, not under its view.
+    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(under.y + 30)
+    const list = (await branches.boundingBox())!
+    expect(list.y + list.height).toBeLessThanOrEqual((await pageBox()).y)
+    await branches.getByText('Page C').click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+    await expect(branches).toBeHidden()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B', 'Page C*'])
+
+    // The keys, from the page: Ctrl+E, ← to B, ↓ into its branches, Enter.
+    await pressCtrl(app, 'E', 'page')
+    await window.keyboard.press('ArrowLeft')
+    await window.keyboard.press('ArrowDown')
+    await expect(branches.locator('.stack-row:focus')).toContainText('Page C2')
+    await window.keyboard.press('Enter')
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
+
+    // Closing B takes both branches; Undo brings them back.
+    await trail.getByText('Page B').click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await window.getByRole('button', { name: 'Close Page B' }).click()
+    await expect.poll(crumbs).toEqual(['Page A*'])
+    await window.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
+
+    // Ctrl+B hides the row and shows it again.
+    await pressCtrl(app, 'B', 'page')
+    await expect.poll(async () => (await pageBox()).y).toBe(0)
+    await pressCtrl(app, 'B', 'page')
+    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(20)
+    await app.close()
+
+    app = await launch()
+    const restarted = app
+    const chrome = () =>
+      restarted.windows().find((candidate) => !candidate.url().startsWith(origin))
+    await expect.poll(() => chrome() !== undefined).toBe(true)
+    await chrome()!.getByRole('button', { name: 'Show pages as a list' }).click()
+    await expect.poll(async () => (await pageBox()).x).toBeGreaterThan(200)
+    expect((await pageBox()).y).toBe(0)
+  } finally {
+    await app.close()
+  }
+})
+
 test('switching between two pages that link to each other adds no pages', async () => {
   const profile = newProfile()
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
