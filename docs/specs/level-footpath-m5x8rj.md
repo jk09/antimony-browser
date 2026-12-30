@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The current stack's pages as a row of breadcrumbs above the page instead of the list at the left, with a button to switch between the two |
 | **Spec ID** | level-footpath-m5x8rj |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 10:00 +00:00 |
-| **Last updated** | 2026-12-30 10:15 +00:00 |
+| **Last updated** | 2026-12-30 12:20 +00:00 |
 | **Affected features** | stacks, navigation, agent, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [pinned-lantern-h7c4vx](./pinned-lantern-h7c4vx.md) (the tab list and its keys), [falling-leaf-u6r3nc](./falling-leaf-u6r3nc.md) (closing), [twin-harbor-c4n8vy](./twin-harbor-c4n8vy.md) (the panel) |
