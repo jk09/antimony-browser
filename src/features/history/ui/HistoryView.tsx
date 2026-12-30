@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { MAX_NOTE, SNIPPET_END, SNIPPET_START, type HistoryPage, type SearchResult } from '../ipc'
+import { useOpenPage } from './useOpenPage'
 
 const SEARCH_DELAY_MS = 200
 
@@ -90,7 +91,13 @@ export function NoteEditor({
   )
 }
 
-function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => void }) {
+interface RowProps {
+  page: HistoryPage
+  openPage: (url: string) => void
+  onChanged: () => void
+}
+
+function HistoryRow({ page, openPage, onChanged }: RowProps) {
   const api = window.antimony
   // undefined while loading; null when there is no picture.
   const [thumbnail, setThumbnail] = useState<string | null | undefined>()
@@ -137,7 +144,7 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
           type="button"
           className="history-open"
           title={page.url}
-          onClick={() => void api.navigation.go(page.url)}
+          onClick={() => openPage(page.url)}
         >
           {title}
         </button>
@@ -192,6 +199,7 @@ function HistoryRow({ page, onChanged }: { page: HistoryPage; onChanged: () => v
  */
 export function HistoryView() {
   const api = window.antimony
+  const openPage = useOpenPage()
   const [page, setPage] = useState(closedPage)
   const { open } = page
   /** Opened with a search: the keyboard stays in the prompt, where it was typed. */
@@ -381,7 +389,12 @@ export function HistoryView() {
       )}
       <ul className="history-results" aria-label="History results">
         {result?.pages.map((page) => (
-          <HistoryRow key={page.id} page={page} onChanged={() => setRequest((n) => n + 1)} />
+          <HistoryRow
+            key={page.id}
+            page={page}
+            openPage={openPage}
+            onChanged={() => setRequest((n) => n + 1)}
+          />
         ))}
       </ul>
     </section>

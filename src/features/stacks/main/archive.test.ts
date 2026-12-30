@@ -224,6 +224,37 @@ describe('StackArchive', () => {
     expect(archiveAt(first.file).list('')).toMatchObject([{ id: 'one', summary: 'A' }])
   })
 
+  it('finds a page where it is still open, else where it was visited last', () => {
+    const archive = archiveAt()
+    const visited = (id: string, at: number, name = 'a') => {
+      const stack = newStack(id, at)
+      navigated(stack, { url: url(name), entry: 'new', target: null }, at)
+      return stack
+    }
+    expect(archive.findPage(url('a'))).toBeNull()
+    archive.closeStack(visited('old', 10), 50)
+    archive.closeStack(visited('late', 40), 50)
+    archive.closeStack(visited('middle', 20), 60)
+    expect(archive.findPage(url('a'))).toEqual({ stackId: 'late', pageId: 1 })
+    const left = chain('left', 'x', 'a')
+    archive.sync([left], 60)
+    expect(archive.findPage(url('a'))).toEqual({ stackId: 'left', pageId: 2 })
+    // Closed in the open stack, the page counts by its last visit like any other.
+    removeBranch(left, 2)
+    archive.sync([left], 70)
+    expect(archive.findPage(url('a'))).toEqual({ stackId: 'late', pageId: 1 })
+  })
+
+  it('finds a page itself before its translation', () => {
+    const archive = archiveAt()
+    const strip = new StackArchive(archive.file, (value) => value.replace(/#.*/, ''))
+    open.push(strip)
+    strip.sync([chain('one', 'a', 'a#translated=Slovak')], 10)
+    expect(strip.findPage(url('a'))).toEqual({ stackId: 'one', pageId: 1 })
+    strip.sync([chain('two', 'b#translated=Slovak')], 10)
+    expect(strip.findPage(url('b'))).toEqual({ stackId: 'two', pageId: 1 })
+  })
+
   it('names each page once by its history key, last visited first', () => {
     const archive = archiveAt()
     archive.sync([chain('one', 'a?q=1', 'b', 'a?q=2')], 10)

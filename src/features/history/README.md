@@ -18,6 +18,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 ## Invariants
 - A translated page (`#translated=…`, translate) counts as its original, whose text, details and pictures are never read from the translation – `main.test.ts › reads nothing from a translated page`
 - History, Recall and the map stay open in the System stack while another page is shown, with their search and answer; closing Recall cancels its request – `ui/HistoryView.test.tsx › opens a page without closing…`, `ui/RecallView.test.tsx › lists the pages of a keyword…`, `ui/MapView.test.tsx`
+- A page picked in History, Recall or the map opens in its stack (stacks' `openVisited`), else, and always while the assistant runs, in the current one (`ui/useOpenPage.ts`) – `ui/HistoryView.test.tsx › opens a page in the stack…`
 - Imported visits create or widen pages by canonical URL, keep existing titles and data, and never repeat a visit already there (same page and time) – `main/db.test.ts › importVisits`
 - One page per canonical URL: no tracking parameters, credentials, default ports or anchors; sorted query; hash routes kept; rel=canonical only for the same path – `shared/canonical-url.test.ts`
 - Single-page app URL changes become visits only after user input and 3 s without change; at most 60 per origin in 5 min – `main/recorder.test.ts`, `e2e/history.spec.ts`
@@ -35,7 +36,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - The map is built locally from the 300 most recent matching pages: pages of one domain or with keyword overlap ≥ 0.3 form a group, link edges come from `visits.referrer_page_id`, keyword edges need ≥ 2 shared keywords and no link, and each page keeps at most 3 of them (strongest first); its layout never overlaps and a routed link never runs over a page or another group – `main/map.test.ts`, `shared/map-layout.test.ts`, `shared/map-routing.test.ts`, `main.test.ts › relays /history-map…`
 
 ## Dependencies
-- Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Stacks button calls `stacks.requestHistory`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
+- Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Stacks button calls `stacks.requestHistory`, a picked page `stacks.openVisited`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
 - App: `createJsonStore`, `ctx.fileMenu` (ADR 0003)
 - Electron: `powerMonitor`, `executeJavaScriptInIsolatedWorld` (world 1002), `capturePage`, `nativeImage` (scaling screenshots for Recall); `node:sqlite` with FTS5
 - Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`). A damaged file is set aside and announced when the window shows (`openOrSetAside`, `createJsonStore`, `src/app/main/tell-damaged.ts`).
@@ -50,4 +51,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs, homing-thread-v3k8qd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040

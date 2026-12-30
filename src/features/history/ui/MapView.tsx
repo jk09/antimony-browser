@@ -4,6 +4,7 @@ import { MAP_RANGES, MAX_MAP_TEXT, type MapNode, type MapRange, type MapResult }
 import { layoutMap, type Box } from '../shared/map-layout'
 import { createRouter, roundedPath, type Point } from '../shared/map-routing'
 import { scaleSize } from '../shared/cloud-layout'
+import { useOpenPage } from './useOpenPage'
 
 const RANGE_LABELS: Record<MapRange, string> = {
   '24h': '24 hours',
@@ -49,6 +50,7 @@ function border(box: Box, to: { x: number; y: number }) {
  */
 export function MapView() {
   const api = window.antimony
+  const openPage = useOpenPage()
   const [page, setPage] = useState(closedPage)
   const { open } = page
   const [range, setRange] = useState<MapRange>('7d')
@@ -162,9 +164,6 @@ export function MapView() {
 
   const close = () => {
     api.stacks.closeSystemPage('map').catch((reason: unknown) => console.error(reason))
-  }
-  const openPage = (node: MapNode) => {
-    api.navigation.go(node.url).catch((reason: unknown) => console.error(reason))
   }
   const change = (next: { range?: MapRange; text?: string }) => {
     const updated = { range, text, ...next }
@@ -353,7 +352,7 @@ export function MapView() {
                   <g
                     key={node.id}
                     className={focused === node.id ? 'map-node map-node-focus' : 'map-node'}
-                    onClick={() => openPage(node)}
+                    onClick={() => openPage(node.url)}
                     style={{ cursor: 'pointer' }}
                   >
                     <title>{`${titleOf(node)}\n${bare(node.url)}\n${new Date(node.lastVisitAt).toLocaleString()}${node.keywords.length ? `\n${node.keywords.join(', ')}` : ''}`}</title>
@@ -378,7 +377,7 @@ export function MapView() {
                         <li key={id}>
                           <button
                             type="button"
-                            onClick={() => openPage(node)}
+                            onClick={() => openPage(node.url)}
                             onFocus={() => setFocused(id)}
                             onBlur={() =>
                               setFocused((current) => (current === id ? null : current))

@@ -1801,6 +1801,42 @@ describe('stacks main', () => {
       expect(activeTitle()).toBe('C')
     })
 
+    it('opens a visited page in its stack: switched to, page reopened, or restored', () => {
+      const { call, state, visit, rowsOf, activeTitle, idOf, nav } = start()
+      const openVisited = (name: string) =>
+        call(channels.openVisited, `https://site.example/${name}`)
+      firstTab()
+      tabs.next = 2
+      for (const name of ['A', 'B', 'C']) visit(1, name)
+      const first = state().current!.id
+      call(channels.closeNode, idOf('C'))
+      nav(1, 'https://site.example/B', 'back')
+      call(channels.create)
+      visit(tabs.activeId!, 'Z')
+      const second = state().current!.id
+
+      expect(openVisited('A')).toBe(true)
+      expect(state().current!.id).toBe(first)
+      nav(1, 'https://site.example/A')
+      expect(activeTitle()).toBe('A')
+
+      call(channels.switch, second)
+      expect(openVisited('C')).toBe(true)
+      expect(state().current!.id).toBe(first)
+      expect(rowsOf()).toEqual(['A', '.B', '..C'])
+
+      call(channels.close, first)
+      expect(openVisited('B')).toBe(true)
+      expect(state().current!.id).toBe(first)
+      expect(rowsOf()).toEqual(['A', '.B', '..C'])
+      expect(activeTitle()).toBe('B')
+
+      const before = tabs.calls.length
+      expect(openVisited('never')).toBe(false)
+      expect(tabs.calls).toHaveLength(before)
+      expect(() => call(channels.openVisited, 1)).toThrow(TypeError)
+    })
+
     it('puts a closed page back into its open stack', () => {
       const { call, state, visit, rowsOf, idOf, nav } = start()
       firstTab()
