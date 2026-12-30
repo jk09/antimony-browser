@@ -1,54 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { answerRefs, linkRef, parseAnswer, splitMentions } from './answer'
-
-describe('answerRefs', () => {
-  it('finds stacks, open pages and web pages in reading order, each once', () => {
-    const text = [
-      'Two are open:',
-      '- **@howse-peak-search** has 2 pages',
-      '- [The Tragedy](@the-tragedy/on-howse-peak), also @the-tragedy/on-howse-peak',
-      '',
-      '| Page | Where |',
-      '|---|---|',
-      '| [Howse *Peak*](https://en.wikipedia.org/wiki/Howse_Peak_(Canada)) | `@howse-peak-search` |',
-      '',
-      '> See https://a.example/x.',
-    ].join('\n')
-    expect(answerRefs(text)).toEqual([
-      { kind: 'stack', stack: 'howse-peak-search' },
-      { kind: 'page', stack: 'the-tragedy', ref: 'on-howse-peak' },
-      {
-        kind: 'url',
-        url: 'https://en.wikipedia.org/wiki/Howse_Peak_(Canada)',
-        title: 'Howse Peak',
-      },
-      { kind: 'url', url: 'https://a.example/x', title: 'https://a.example/x' },
-    ])
-  })
-
-  it('ignores code, mail addresses, images and other schemes', () => {
-    const text = [
-      'Mail me@site.example or `run @a now`.',
-      '```',
-      '@b https://b.example/',
-      '```',
-      '![x](https://track.example/p.png) [y](javascript:alert(1)) [z](file:///etc/passwd)',
-      '/open @c',
-    ].join('\n')
-    expect(answerRefs(text)).toEqual([])
-  })
-})
+import { linkRef, parseAnswer, splitMentions } from './answer'
 
 describe('linkRef', () => {
   it('takes only names and whole http(s) addresses', () => {
-    expect(linkRef('@a/b', 'B')).toEqual({ kind: 'page', stack: 'a', ref: 'b' })
-    expect(linkRef('https://a.example', '')).toEqual({
+    expect(linkRef('@a/b')).toEqual({ kind: 'page', stack: 'a', ref: 'b' })
+    expect(linkRef('https://a.example')).toEqual({
       kind: 'url',
       url: 'https://a.example/',
-      title: 'https://a.example/',
     })
-    for (const href of ['/a', 'data:text/html,x', 'mailto:a@b.example', 'https://a.example/x…']) {
-      expect(linkRef(href, 'x')).toBeNull()
+    for (const href of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      '/a',
+      'data:text/html,x',
+      'mailto:a@b.example',
+      'https://a.example/x…',
+    ]) {
+      expect(linkRef(href)).toBeNull()
     }
   })
 })

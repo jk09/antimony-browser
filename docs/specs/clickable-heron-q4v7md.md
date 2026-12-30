@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 16:12 +00:00 |
-| **Last updated** | 2026-12-30 16:12 +00:00 |
+| **Last updated** | 2026-12-30 16:26 +00:00 |
 | **Affected features** | agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0043](../adr/0043-draw-answers-from-marked-tokens.md) |
@@ -28,7 +28,7 @@
 
 ## 5. Non-Goals
 
-- Non-goal 1: Moving the pages of an answer into a new stack, and pinning pages (specs of their own).
+- Non-goal 1: Grouping stacks into folders, which the same request asks for (a spec of its own).
 - Non-goal 2: Formatting help, notices and the user's own messages.
 
 ## 7. Functional Requirements
@@ -39,7 +39,6 @@
 4. Links wait while the assistant works.
 5. A line that is only a `/command` stays a button that puts it in the prompt.
 6. The model is told how to write pages, and to list pages one per line, link first.
-7. `answerRefs(text)` gives the stacks, pages and addresses an answer names, in reading order, each once.
 
 ## 8. Non-Functional Requirements
 

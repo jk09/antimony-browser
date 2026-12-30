@@ -200,7 +200,7 @@ function draw(token: AnswerToken, context: Context, inLink: boolean): ReactNode 
       const tokens = token.type === 'link' ? (token as Tokens.Link).tokens : []
       const label = tokens.length > 0 ? plainText(tokens) : text
       const words = tokens.length > 0 ? <Tokens tokens={tokens} context={context} inLink /> : label
-      const ref = inLink ? null : linkRef(href, label)
+      const ref = inLink ? null : linkRef(href)
       return ref ? (
         <RefLink target={ref} links={links} label={label}>
           {words || href}

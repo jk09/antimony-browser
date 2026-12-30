@@ -1,4 +1,4 @@
-import { Marked, type Token, type Tokens } from 'marked'
+import { Marked, type Token } from 'marked'
 
 /** What an answer points at: written by the model, so nobody has checked that it exists. */
 export type AnswerRef =
@@ -6,7 +6,7 @@ export type AnswerRef =
   /** `@stack/ref`, a page open in a stack. */
   | { kind: 'page'; stack: string; ref: string }
   /** A web address (http or https only). */
-  | { kind: 'url'; url: string; title: string }
+  | { kind: 'url'; url: string }
 
 /** A line that is only a command, such as `/note bread recipe`; its words are not Markdown. */
 export interface CommandToken {
@@ -80,7 +80,7 @@ export function splitMentions(text: string): (string | { text: string; ref: Answ
 }
 
 /** Where a link leads: a stack, a page or a web address; null for anything else. */
-export function linkRef(href: string, title: string): AnswerRef | null {
+export function linkRef(href: string): AnswerRef | null {
   const named = mentionIn(href)
   if (named) return named
   // The tools cut very long addresses short.
@@ -88,7 +88,7 @@ export function linkRef(href: string, title: string): AnswerRef | null {
   try {
     const url = new URL(href)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-    return { kind: 'url', url: url.href, title: title.trim() || url.href }
+    return { kind: 'url', url: url.href }
   } catch {
     return null
   }
@@ -102,40 +102,4 @@ export function plainText(tokens: AnswerToken[]): string {
       return inner && inner.length > 0 ? plainText(inner) : 'text' in token ? token.text : ''
     })
     .join('')
-}
-
-function* refsIn(tokens: AnswerToken[]): Generator<AnswerRef> {
-  for (const token of tokens) {
-    if (token.type === 'link') {
-      const link = token as Tokens.Link
-      const ref = linkRef(link.href, plainText(link.tokens))
-      if (ref) yield ref
-    } else if (token.type === 'codespan') {
-      const ref = mentionIn((token as Tokens.Codespan).text)
-      if (ref) yield ref
-    } else if (token.type === 'list') {
-      for (const item of (token as Tokens.List).items) yield* refsIn(item.tokens)
-    } else if (token.type === 'table') {
-      const table = token as Tokens.Table
-      for (const cell of [table.header, ...table.rows].flat()) yield* refsIn(cell.tokens)
-    } else if ('tokens' in token && token.tokens) {
-      yield* refsIn(token.tokens)
-    } else if (token.type === 'text') {
-      for (const part of splitMentions((token as Tokens.Text).text)) {
-        if (typeof part !== 'string') yield part.ref
-      }
-    }
-  }
-}
-
-const keyOf = (ref: AnswerRef) =>
-  ref.kind === 'url' ? ref.url : ref.kind === 'page' ? `@${ref.stack}/${ref.ref}` : `@${ref.stack}`
-
-/** The stacks, pages and web addresses an answer names, in reading order, each once. */
-export function answerRefs(text: string): AnswerRef[] {
-  const found = new Map<string, AnswerRef>()
-  for (const ref of refsIn(parseAnswer(text))) {
-    if (!found.has(keyOf(ref))) found.set(keyOf(ref), ref)
-  }
-  return [...found.values()]
 }
