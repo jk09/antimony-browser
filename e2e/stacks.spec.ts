@@ -386,6 +386,32 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
   }
 })
 
+test('an address typed in the prompt opens in a new stack; the one before keeps its pages', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const items = window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem')
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+    await expect(items).toHaveText([/Page A/, /Page B/])
+
+    await prompt.fill(`${origin}/other`)
+    await prompt.press('Enter')
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/other`)
+    await expect(items).toHaveText([/Other root/])
+    await expect.poll(async () => (await pageView(app)).focused).toBe(true)
+
+    await prompt.fill('@page-a')
+    await prompt.press('Enter')
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await expect(items).toHaveText([/Page A/, /Page B/])
+  } finally {
+    await app.close()
+  }
+})
+
 test('switching between two pages that link to each other adds no pages', async () => {
   const profile = newProfile()
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
@@ -797,12 +823,14 @@ test('a stack opens in a window of its own with its page, and comes back when it
       )
       .toEqual([true, 0, 400, true])
 
-    // Going back in its tree and typing an address act there, not in the browser window.
+    // Going back in its tree and typing an address act there, not in the browser window; the
+    // address gets a stack of its own.
     await own.getByRole('treeitem').filter({ hasText: 'Page A' }).click()
     await expect.poll(() => pageIn(true)).toBe(`${origin}/a`)
     await own.getByRole('textbox', { name: 'Prompt' }).fill(`${origin}/c2`)
     await own.keyboard.press('Enter')
     await expect.poll(() => pageIn(true)).toBe(`${origin}/c2`)
+    await expect.poll(() => titles(own)).toEqual(['Page C2'])
     expect(await pageIn(false)).toBe(`${origin}/other`)
 
     // What is the browser window's is refused.
@@ -815,7 +843,7 @@ test('a stack opens in a window of its own with its page, and comes back when it
     })
     for (const answer of refused) expect(answer).toContain('Rejected')
 
-    // Closed, its stack is among the others again, the page still loaded.
+    // Closed, its stacks are among the others again, the page still loaded.
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
         .find((candidate) => candidate.webContents.getURL().includes('view=stack'))!
@@ -824,15 +852,15 @@ test('a stack opens in a window of its own with its page, and comes back when it
     await expect.poll(() => ownWindow()).toBeUndefined()
     await prompt.fill('@page-a')
     await prompt.press('Enter')
-    await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/a`)
 
     // The button moves the current stack out, and the one in the window brings it back.
     await window.getByRole('button', { name: 'Open in a new window' }).click()
-    await expect.poll(() => pageIn(true)).toBe(`${origin}/c2`)
-    await expect.poll(() => pageIn(false)).toBe(`${origin}/other`)
+    await expect.poll(() => pageIn(true)).toBe(`${origin}/a`)
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
     await expect.poll(() => ownWindow()).toBeTruthy()
     await ownWindow()!.getByRole('button', { name: 'Move to the main window' }).click()
-    await expect.poll(() => pageIn(false)).toBe(`${origin}/c2`)
+    await expect.poll(() => pageIn(false)).toBe(`${origin}/a`)
     await expect.poll(() => ownWindow()).toBeUndefined()
   } finally {
     await app.close()

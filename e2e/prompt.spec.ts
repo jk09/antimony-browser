@@ -578,7 +578,9 @@ test('a question runs the assistant, which drives the browser and stores the act
 
     await prompt.fill(`${origin}/other`)
     await prompt.press('Enter')
-    await expect.poll(() => pageUrls(app)).toEqual([`${origin}/other`])
+    // In a stack of its own: the page before stays open.
+    const openPages = async () => (await pageUrls(app)).sort()
+    await expect.poll(openPages).toEqual([`${origin}/hello`, `${origin}/other`])
 
     // Typing the macro hints its argument and runs it without the model.
     await openPrompt(app, window)
@@ -588,7 +590,7 @@ test('a question runs the assistant, which drives the browser and stores the act
     await prompt.press('Escape')
     await prompt.fill('/testpage hello')
     await prompt.press('Enter')
-    await expect.poll(() => pageUrls(app)).toEqual([`${origin}/hello`])
+    await expect.poll(openPages).toEqual([`${origin}/hello`, `${origin}/hello`])
     expect(requests).toHaveLength(0)
   } finally {
     await app.close()
