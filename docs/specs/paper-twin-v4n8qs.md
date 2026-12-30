@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The translation as a page of its own |
 | **Spec ID** | paper-twin-v4n8qs |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 14:15 +00:00 |
-| **Last updated** | 2026-12-30 14:15 +00:00 |
+| **Last updated** | 2026-12-30 14:22 +00:00 |
 | **Affected features** | translate, stacks, history, agent, skills |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0040](../adr/0040-give-a-translation-a-page-of-its-own.md), [borrowed-tongue-r6k2wm](./borrowed-tongue-r6k2wm.md) |
@@ -84,3 +84,4 @@
 ## 14. Changes during implementation
 
 - Built before the spec was approved, since all of it can be undone.
+- Approved by merging [PR 169](https://github.com/jk09/antimony-browser/pull/169). Not yet tried with a real model.
