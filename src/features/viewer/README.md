@@ -6,7 +6,7 @@ Shows the open page simplified, its main text and pictures in one column with th
 - UI: `ui/ViewerButton.tsx` – beside the page's title in the assistant panel (`Assistant.tsx`); `ui/ViewerBar.tsx` – the settings, under `PageArea` in `App.tsx` and `StackWindow.tsx`, only while the viewer is on
 - IPC: `viewer:state|toggle` (UI → main, for each window), `viewer:update` (UI → main, any window), `viewer:state-changed` (main → UI) – `ipc.ts`
 - Main: `register` in `main.ts` – which pages it is on for, F9 (caught before the page sees it), File → Viewer Mode; `leaveSimplified` for features that act on the page
-- Page: `shared/page-scripts.ts` – `showViewer` finds the main content and draws a copy over the page
+- Page: `shared/page-scripts.ts` – `showViewer` copies what is visible, lets Mozilla's Readability find the article in the copy (else takes the page's main part) and draws it over the page
 
 ## Invariants
 - The page's own scripts can't reach the copy, and only listed elements and attributes are copied: no scripts, styles, forms, frames or handlers – `e2e/viewer.spec.ts`
@@ -18,15 +18,16 @@ Shows the open page simplified, its main text and pictures in one column with th
 ## Dependencies
 - Features: navigation (`onPageArea`, `focusedPageArea`); agent calls `leaveSimplified`
 - App: `createJsonStore`, `onWebPage` (`src/app/main/web-pages.ts`), `ctx.fileMenu` (ADR 0003), `src/shared/contrast.ts`
+- npm: `@mozilla/readability`, bundled as text (ADR 0042)
 - Electron: `executeJavaScriptInIsolatedWorld` (world 1005), `before-input-event`
 - Stored data: `userData/viewer-settings.json` (font, size, background, width)
 
 ## Security surface
-- IPC: the chrome UI turns the viewer on and off and sets four validated settings. Web content: a fixed isolated-world script adds one element with a closed shadow root to the page and makes its body `inert` meanwhile; a page can notice that (ADR 0037). Nothing is sent anywhere.
+- IPC: the chrome UI turns the viewer on and off and sets four validated settings. Web content: a fixed isolated-world script adds one element with a closed shadow root to the page and makes its body `inert` meanwhile; a page can notice that (ADR 0037); Readability runs in that world, on the cleaned copy only (ADR 0042). Nothing is sent anywhere.
 
 ## Feature flags
 | Flag | Default | Owner | Remove by |
 |---|---|---|---|
 | – | | | |
 
-Spec: quiet-column-v9k4tr · ADRs: 0037
+Specs: quiet-column-v9k4tr, borrowed-lens-k6r2wd · ADRs: 0037, 0042

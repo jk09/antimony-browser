@@ -36,7 +36,7 @@ class FakePage extends EventEmitter {
   executeJavaScriptInIsolatedWorld = vi.fn(
     async (world: number, [{ code }]: [{ code: string }]) => {
       expect(world).toBe(1005)
-      this.scripts.push(/function (\w+)/.exec(code)![1]!)
+      this.scripts.push(/\(function ((show|restyle|leave)Viewer)\b/.exec(code)![1]!)
       return this.content
     },
   )

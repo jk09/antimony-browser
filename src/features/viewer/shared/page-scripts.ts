@@ -3,6 +3,7 @@
 // Fixed scripts run in the page's isolated world 1005. Each is serialized with toString() and
 // called with JSON arguments, so it must not reference anything outside its own body.
 import type { ViewerStyle } from './settings'
+import type { Readability, isProbablyReaderable } from '@mozilla/readability'
 
 /** What the scripts keep in the isolated world while the page is simplified. */
 interface Viewer {
@@ -13,7 +14,14 @@ interface Viewer {
   refresh(): boolean
   leave(): void
 }
-type World = typeof globalThis & { antimonyViewer?: Viewer }
+type World = typeof globalThis & {
+  antimonyViewer?: Viewer
+  /** Mozilla's Readability; main puts it there before `showViewer` runs. */
+  antimonyReadability?: {
+    Readability: typeof Readability
+    isProbablyReaderable: typeof isProbablyReaderable
+  }
+}
 
 /**
  * Shows the page's main content in a plain column over the page, and keeps it up to date while the
@@ -21,8 +29,9 @@ type World = typeof globalThis & { antimonyViewer?: Viewer }
  * the keyboard nor find in page reaches it. Returns whether there was something to show; if not,
  * the page is shown as it is until it has something.
  *
- * Only a fixed list of elements and attributes is copied, into a closed shadow root: no scripts,
- * styles, forms or frames, and the page's own scripts can't reach the copy.
+ * Only a fixed list of elements and attributes is copied: no scripts, styles, forms or frames.
+ * Readability works on that copy, never on the page, and what it finds goes into a closed shadow
+ * root, which the page's own scripts can't reach.
  */
 export function showViewer(style: ViewerStyle): boolean {
   const world = globalThis as World
@@ -41,10 +50,10 @@ export function showViewer(style: ViewerStyle): boolean {
   const NEVER_ROLES =
     /^(navigation|banner|contentinfo|complementary|search|dialog|alertdialog|menu|menubar|toolbar|tablist|button|tooltip)$/
   const EXTRAS =
-    /(^|[\s_-])(comments?|disqus|sidebar|side-bar|related|recommend(ed|ations?)|share|sharing|social|promo|sponsor(ed)?|advert(isement)?s?|ads?|newsletter|subscribe|signup|cookies?|consent|gdpr|breadcrumbs?|popup|modal|overlay|toolbar|pagination|navbox|editsection|noprint|skip-link)($|[\s_-])/i
+    /(^|[\s_-])(sidebar|side-bar|related|recommend(ed|ations?)|share|sharing|social|promo|sponsor(ed)?|advert(isement)?s?|ads?|newsletter|subscribe|signup|cookies?|consent|gdpr|breadcrumbs?|popup|modal|overlay|toolbar|pagination|navbox|editsection|noprint|skip-link)($|[\s_-])/i
   const INLINE = /^(inline|contents|ruby)/
-  /** The least text of a block that counts as reading matter, not a label or a menu entry. */
-  const PROSE = 60
+  /** The least text that makes an article; for less, the page's whole main part is better. */
+  const ARTICLE = 250
 
   const tagOf = (element: Element) => element.localName.toLowerCase()
   const kids = (element: Element): Iterable<Node> => {
@@ -63,13 +72,6 @@ export function showViewer(style: ViewerStyle): boolean {
       if (!found) styles.set(element, (found = getComputedStyle(element)))
       return found
     }
-    const parents = new Map<Element, Element>()
-    const inside = (element: Element, tags: string[]) => {
-      for (let at = parents.get(element); at; at = parents.get(at)) {
-        if (tags.includes(tagOf(at))) return true
-      }
-      return false
-    }
     /** Not shown, or not part of any page's content. */
     const leftOut = (element: Element) => {
       const tag = tagOf(element)
@@ -77,7 +79,7 @@ export function showViewer(style: ViewerStyle): boolean {
       const role = element.getAttribute('role')
       if (role && NEVER_ROLES.test(role) && tag !== 'a') return true
       // The page's header; one of an article has its title.
-      if (tag === 'header' && !inside(element, ['article', 'main'])) return true
+      if (tag === 'header' && !element.closest('article, main')) return true
       if (tag === 'img' || tag === 'math') return false
       if (element.getAttribute('aria-hidden') === 'true') return true
       const { display, visibility, position, overflow } = styleOf(element)
@@ -85,75 +87,6 @@ export function showViewer(style: ViewerStyle): boolean {
       // Text only screen readers get.
       const html = element as HTMLElement
       return position === 'absolute' && overflow === 'hidden' && html.offsetWidth === 1
-    }
-
-    // ---- Where the reading matter is ----
-    let extra: (element: Element) => boolean = () => false
-    /** The characters of reading matter in each element, links not counted. */
-    const measure = () => {
-      const total = new Map<Element, number>()
-      const walk = (element: Element, block: { size: number }, linked: boolean): number => {
-        let sum = 0
-        for (const node of kids(element)) {
-          if (node instanceof Text) {
-            if (!linked) block.size += node.data.replace(/\s+/g, ' ').trim().length
-            continue
-          }
-          if (!(node instanceof Element)) continue
-          parents.set(node, element)
-          if (leftOut(node) || extra(node)) continue
-          const link = linked || tagOf(node) === 'a'
-          if (INLINE.test(styleOf(node).display)) sum += walk(node, block, link)
-          else {
-            const own = { size: 0 }
-            const within = walk(node, own, link)
-            const size = within + (own.size >= PROSE ? own.size : 0)
-            total.set(node, size)
-            sum += size
-          }
-        }
-        return sum
-      }
-      const own = { size: 0 }
-      const sum = walk(document.body, own, false)
-      total.set(document.body, sum + (own.size >= PROSE ? own.size : 0))
-      return total
-    }
-    const everything = measure()
-    const all = everything.get(document.body)!
-    // Named like an extra (comments, sharing), unless a good part of the text is in it.
-    extra = (element) => {
-      const names = `${element.getAttribute('class') ?? ''} ${element.id}`
-      return EXTRAS.test(names) && (everything.get(element) ?? 0) <= all * 0.3
-    }
-    const prose = measure()
-    const most = prose.get(document.body)!
-    let root: Element = document.body
-    if (most >= 400) {
-      // The smallest element with most of it: sections of one article stay together.
-      for (;;) {
-        const next: Element | undefined = [...prose.keys()].find(
-          (element) =>
-            element !== root &&
-            root === blockParent(element) &&
-            (prose.get(element) ?? 0) >= most * 0.75,
-        )
-        if (!next) break
-        root = next
-      }
-      // Its title and lead picture are often next to it.
-      for (let at: Element | undefined = root; at; at = parents.get(at)) {
-        if (tagOf(at) === 'article') root = at
-      }
-    } else {
-      root = document.querySelector('main, [role="main"]') ?? root
-      if (root !== document.body && leftOut(root)) root = document.body
-    }
-    /** The nearest element around that was measured. */
-    function blockParent(element: Element) {
-      let at = parents.get(element)
-      while (at && !prose.has(at)) at = parents.get(at)
-      return at
     }
 
     // ---- The copy ----
@@ -185,7 +118,24 @@ export function showViewer(style: ViewerStyle): boolean {
         targets.add(fragment)
       }
     }
-    const make = (tag: string) => document.createElement(tag)
+    /** Where the copy is made: a document nothing is loaded or run in. */
+    const draft = document.implementation.createHTMLDocument(document.title)
+    for (const meta of document.querySelectorAll('meta[content]')) {
+      const name = meta.getAttribute('property') ?? meta.getAttribute('name')
+      if (!name) continue
+      const copy = draft.createElement('meta')
+      copy.setAttribute(meta.hasAttribute('property') ? 'property' : 'name', name)
+      copy.content = (meta as HTMLMetaElement).content
+      draft.head.append(copy)
+    }
+    const make = (tag: string) => draft.createElement(tag)
+    /** What Readability and `withoutExtras` judge an element by; removed in the end. */
+    const label = (copy: Element, source: Element) => {
+      const names = source.getAttribute('class')
+      if (names) copy.setAttribute('class', names)
+      if (source.id) copy.id = source.id
+      if (source.matches('main, [role="main"]')) copy.setAttribute('data-main', '')
+    }
     /** A table that shows data, not one that lays out the page. */
     const isData = (table: Element) => {
       if (/^(presentation|none)$/.test(table.getAttribute('role') ?? '')) return false
@@ -219,7 +169,7 @@ export function showViewer(style: ViewerStyle): boolean {
       if (height > 0 && height <= 48) {
         copy.width = Math.round(width)
         copy.height = Math.round(height)
-        copy.className = 'small'
+        copy.dataset['small'] = ''
       }
       return copy
     }
@@ -235,7 +185,7 @@ export function showViewer(style: ViewerStyle): boolean {
       return copy
     }
     const formula = (source: Element): Element => {
-      const copy = document.createElementNS('http://www.w3.org/1998/Math/MathML', tagOf(source))
+      const copy = draft.createElementNS('http://www.w3.org/1998/Math/MathML', tagOf(source))
       for (const name of ['display', 'mathvariant', 'stretchy', 'columnalign']) {
         const value = source.getAttribute(name)
         if (value) copy.setAttribute(name, value)
@@ -250,7 +200,7 @@ export function showViewer(style: ViewerStyle): boolean {
     }
     const copyInto = (parent: Node, source: Element, layout: boolean) => {
       for (const node of kids(source)) {
-        if (node instanceof Text) parent.appendChild(document.createTextNode(node.data))
+        if (node instanceof Text) parent.appendChild(draft.createTextNode(node.data))
         else if (node instanceof Element) copyElement(parent, node, layout)
       }
     }
@@ -262,7 +212,7 @@ export function showViewer(style: ViewerStyle): boolean {
         const math = source.querySelector('math')
         if (math) return void parent.appendChild(formula(math))
       }
-      if (leftOut(source) || (source !== root && extra(source))) return
+      if (leftOut(source)) return
       if (tag === 'img') {
         const copy = picture(source as HTMLImageElement)
         if (copy) parent.appendChild(copy)
@@ -283,7 +233,7 @@ export function showViewer(style: ViewerStyle): boolean {
       const apart =
         laysOut ||
         (!/^(inline|contents)$/.test(display) && !styleOf(source).whiteSpace.startsWith('pre'))
-      if (apart) parent.appendChild(document.createTextNode(' '))
+      if (apart) parent.appendChild(draft.createTextNode(' '))
       const heading = source.getAttribute('role') === 'heading'
       let copy: HTMLElement | null = null
       if (tag === 'a') {
@@ -308,47 +258,73 @@ export function showViewer(style: ViewerStyle): boolean {
       } else if (heading) {
         const level = Number(source.getAttribute('aria-level'))
         copy = make(`h${level >= 1 && level <= 6 ? level : 2}`)
-      } else if (!inline && !(laysOut && /^t[dh]$/.test(tag))) copy = make('div')
+      } else if (!inline && !(laysOut && /^t[dh]$/.test(tag))) {
+        copy = make(tag === 'article' || tag === 'section' ? tag : 'div')
+      }
       if (!copy && targets.has(source.id)) copy = make('span')
 
       if (!copy) {
         copyInto(parent, source, laysOut)
-        if (apart) parent.appendChild(document.createTextNode(' '))
+        if (apart) parent.appendChild(draft.createTextNode(' '))
         return
       }
-      if (targets.has(source.id)) copy.id = source.id
+      label(copy, source)
       copyInto(copy, source, laysOut)
       const hasContent =
         copy.textContent!.trim() !== '' || copy.querySelector('img, video, audio, hr, math')
-      if (!hasContent && !copy.id) return
-      // A box around one other box adds nothing.
-      const only = copy.childNodes.length === 1 ? copy.firstChild : null
-      if (tag !== 'li' && copy.localName === 'div' && !copy.id && only?.nodeName === 'DIV') {
-        parent.appendChild(only)
-        return
-      }
-      if (copy.localName === 'table') {
-        // Wide tables scroll sideways by themselves.
-        const frame = make('div')
-        frame.className = 'table'
-        frame.append(copy)
-        parent.appendChild(frame)
-      } else parent.appendChild(copy)
+      if (!hasContent && !targets.has(copy.id)) return
+      parent.appendChild(copy)
     }
 
+    // ---- What of it to show ----
+    /** The page's main part, for pages that aren't articles: lists, front pages, tools. */
+    const mainPart = (): Element => {
+      const part = draft.querySelector('[data-main]') ?? draft.body
+      const whole = part.textContent!.length
+      // Named like an extra (sharing, adverts), unless a good part of the text is in it. Comments
+      // stay: a page that is no article may well be a discussion.
+      for (const element of part.querySelectorAll('[class], [id]')) {
+        const names = `${element.getAttribute('class') ?? ''} ${element.id}`
+        if (EXTRAS.test(names) && element.textContent!.length <= whole * 0.3) element.remove()
+      }
+      return part
+    }
+    const article = () => {
+      const library = world.antimonyReadability
+      if (!library?.isProbablyReaderable(draft)) return null
+      const found = new library.Readability(draft.cloneNode(true) as Document, {
+        serializer: (element) => element as Element,
+      }).parse()
+      return found?.content && found.content.textContent!.trim().length >= ARTICLE ? found : null
+    }
+
+    copyInto(draft.body, document.body, false)
+    const found = article()
     const content = document.createDocumentFragment()
-    copyInto(content, root, tagOf(root) === 'table' || TABLE.has(tagOf(root)))
-    const hasPicture = content.querySelector('img:not(.small), video, audio')
+    content.append(...(found?.content ?? mainPart()).childNodes)
+    for (const element of content.querySelectorAll('[class], [id]')) {
+      element.removeAttribute('class')
+      if (!targets.has(element.id)) element.removeAttribute('id')
+    }
+    // Wide tables scroll sideways by themselves.
+    for (const table of content.querySelectorAll('table')) {
+      if (table.parentElement?.closest('table')) continue
+      const frame = document.createElement('div')
+      frame.className = 'table'
+      table.replaceWith(frame)
+      frame.append(table)
+    }
+    const hasPicture = content.querySelector('img:not([data-small]), video, audio')
     if (content.textContent!.trim().length < 40 && !hasPicture) return null
-    if (most >= 400 && !content.querySelector('h1')) {
+    if (found && !content.querySelector('h1')) {
       // Not the site's own name in its header.
       const named = [...document.querySelectorAll('h1')].find(
         (heading) => !heading.closest('header, nav, footer, aside') && !leftOut(heading),
       )
-      const title = named?.textContent?.trim() || document.title.trim()
+      const title = named?.textContent?.trim() || found.title?.trim() || document.title.trim()
       const first = content.querySelector('h2, h3')?.textContent?.trim()
       if (title && !(first && title.startsWith(first))) {
-        const heading = make('h1')
+        const heading = document.createElement('h1')
         heading.textContent = title.replace(/\s+/g, ' ')
         content.prepend(heading)
       }
@@ -391,7 +367,7 @@ export function showViewer(style: ViewerStyle): boolean {
       background: var(--background); color: var(--text);
       font: var(--size)/1.6 var(--font); overflow-wrap: break-word;
     }
-    article > :first-child { margin-top: 0; }
+    main > article > :first-child { margin-top: 0; }
     h1, h2, h3, h4, h5, h6 { margin: 1.5em 0 0.5em; line-height: 1.25; }
     h1 { font-size: 1.7em; } h2 { font-size: 1.35em; } h3 { font-size: 1.15em; }
     h4, h5, h6 { font-size: 1em; }
@@ -401,8 +377,8 @@ export function showViewer(style: ViewerStyle): boolean {
     :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
     main:focus-visible { outline: none; }
     img, video { max-width: 100%; height: auto; }
-    img:not(.small), video { display: block; margin: 0.5em 0; }
-    img.small { vertical-align: middle; }
+    img:not([data-small]), video { display: block; margin: 0.5em 0; }
+    img[data-small] { vertical-align: middle; }
     audio { width: 100%; }
     figcaption, small { font-size: 0.85em; }
     blockquote { padding-left: 1em; border-left: 3px solid var(--line); }
@@ -567,6 +543,14 @@ export function leaveViewer(_args: null): void {
   const world = globalThis as World
   world.antimonyViewer?.leave()
   delete world.antimonyViewer
+}
+
+/** The JavaScript source that gives `showViewer` Readability, from the package's two files. */
+export function librarySource(readability: string, readerable: string): string {
+  return `globalThis.antimonyReadability ??= (() => {
+${readability}
+${readerable}
+return { Readability, isProbablyReaderable } })();`
 }
 
 /** The JavaScript source that calls `script` with `args` (JSON only), for executeJavaScript. */

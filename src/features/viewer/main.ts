@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import readability from '@mozilla/readability/Readability.js?raw'
+import readerable from '@mozilla/readability/Readability-readerable.js?raw'
 import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
@@ -6,7 +8,13 @@ import { onWebPage } from '../../app/main/web-pages'
 import { focusedPageArea, onPageArea, type PageAreaView } from '../navigation/main'
 import { channels, defaultSettings, type ViewerMode, type ViewerState } from './ipc'
 import { isViewerKey, VIEWER_SHORTCUT } from './shared/key'
-import { leaveViewer, restyleViewer, scriptSource, showViewer } from './shared/page-scripts'
+import {
+  leaveViewer,
+  librarySource,
+  restyleViewer,
+  scriptSource,
+  showViewer,
+} from './shared/page-scripts'
 import { parseSettings, parseUpdate, styleOf } from './shared/settings'
 
 /** Isolated world of the viewer's page scripts: the page's own scripts can't see or alter them. */
@@ -44,13 +52,16 @@ export function register({ browsingSession, everyWindow, fileMenu }: MainContext
       }
     }
   }
-  const run = <A>(contents: WebContents, script: (args: A) => unknown, args: A) =>
-    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: scriptSource(script, args) }])
+  const run = <A>(contents: WebContents, script: (args: A) => unknown, args: A, before = '') =>
+    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
+      { code: before + scriptSource(script, args) },
+    ])
+  const library = librarySource(readability, readerable)
 
   const show = async (contents: WebContents) => {
     let shown = false
     try {
-      shown = (await run(contents, showViewer, styleOf(store.get()))) === true
+      shown = (await run(contents, showViewer, styleOf(store.get()), library)) === true
     } catch (error) {
       // The page went away meanwhile, or can't run scripts: it is shown as it is.
       console.warn('Could not simplify the page', error)
