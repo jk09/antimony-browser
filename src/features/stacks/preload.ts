@@ -12,6 +12,7 @@ export const stacksBridge: StacksApi = {
   goToNode: (nodeId) => ipcRenderer.invoke(channels.goToNode, nodeId),
   switch: (stackId) => ipcRenderer.invoke(channels.switch, stackId),
   create: () => ipcRenderer.invoke(channels.create),
+  openAddress: (url) => ipcRenderer.invoke(channels.openAddress, url),
   close: (stackId) => ipcRenderer.invoke(channels.close, stackId),
   openWindow: (stackId) => ipcRenderer.invoke(channels.openWindow, stackId),
   toMainWindow: () => ipcRenderer.invoke(channels.toMainWindow),

@@ -415,6 +415,24 @@ describe('stacks main', () => {
       expect(() => extra.call(channels.switch, 'nope')).toThrow(TypeError)
     })
 
+    it('opens an address typed in the window’s prompt in a new stack there', () => {
+      const { state, own, extra, nav } = three()
+      const before = state().current!.name
+      extra.call(channels.openAddress, 'https://typed.example/')
+      const tab = tabs.next - 1
+      expect(tabs.calls.slice(-2)).toEqual([
+        `create ${tab} https://typed.example/`,
+        `window ${tab}`,
+      ])
+      nav(tab, 'https://typed.example/')
+      expect(own().current!.rows).toHaveLength(1)
+      expect(own().current!.rows[0]!.url).toBe('https://typed.example/')
+      // The stack shown there before is among the others again; the browser window stays as it was.
+      expect(state().stacks.find((s) => s.name === 'b')!.ownWindow).toBeUndefined()
+      expect(state().current!.name).toBe(before)
+      expect(() => extra.call(channels.openAddress, 'file:///etc/passwd')).toThrow(TypeError)
+    })
+
     it('leaves the System stack shown when another window’s assistant starts to work', () => {
       const { call, state, extra } = three()
       call(channels.openSystemPage, 'history')
@@ -552,7 +570,8 @@ describe('stacks main', () => {
         ['the stack behind it', () => call(channels.switch, id('b'))],
         ['another stack', () => call(channels.switch, id('a'))],
         ['a page of a stack', () => call(channels.openPage, { stackId: id('b'), nodeId: 1 })],
-        ['a typed address', () => fire({ tabId: tabs.activeId!, type: 'requested' })],
+        ['a page asked for in the tab', () => fire({ tabId: tabs.activeId!, type: 'requested' })],
+        ['a typed address', () => call(channels.openAddress, 'https://site.example/typed')],
         ['a run of the assistant', () => startRun!()],
         ['a new stack', () => call(channels.create)],
       ]
@@ -1138,6 +1157,55 @@ describe('stacks main', () => {
     expect(again.call(channels.home)).toBe('https://start.example/')
     again.call(channels.setHome, null)
     expect(again.call(channels.home)).toBeNull()
+  })
+
+  it('opens a typed address in a new stack and leaves the one shown as it was', () => {
+    const { call, state, nav, title, visit, rowsOf } = setup()
+    // The first address of all, with no stack yet.
+    call(channels.openAddress, 'https://site.example/a')
+    expect(tabs.calls).toEqual(['create 1 https://site.example/a active'])
+    visit(1, 'a')
+    call(channels.openAddress, 'https://site.example/b')
+    expect(tabs.calls.at(-1)).toBe('create 2 https://site.example/b active')
+    expect(tabs.focused.at(-1)).toBe(2)
+    nav(2, 'https://site.example/b')
+    title(2, 'b')
+    expect(rowsOf()).toEqual(['b'])
+    expect(state().stacks.map((stack) => stack.name)).toEqual(['b', 'a'])
+    // The address of the page shown opens a stack of its own too.
+    call(channels.openAddress, 'https://site.example/b')
+    expect(tabs.calls.at(-1)).toBe('create 3 https://site.example/b active')
+    for (const bad of ['file:///etc/passwd', 'not a url', 42]) {
+      expect(() => call(channels.openAddress, bad)).toThrow(TypeError)
+    }
+  })
+
+  it('opens a typed address in the stack shown while that has only the home page', () => {
+    const { call, state, nav, title, rowsOf } = setup(undefined, 'https://start.example/')
+    nav(1, 'https://start.example/')
+    title(1, 'Start')
+    call(channels.openAddress, 'https://site.example/a')
+    expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/a')
+    expect(tabs.focused.at(-1)).toBe(1)
+    nav(1, 'https://site.example/a')
+    title(1, 'a')
+    expect(rowsOf()).toEqual(['Start', '.a'])
+    // Used now, so the next address gets a stack of its own.
+    call(channels.openAddress, 'https://site.example/b')
+    expect(tabs.calls.at(-1)).toMatch(/^create \d https:\/\/site\.example\/b active$/)
+    expect(state().stacks).toHaveLength(2)
+  })
+
+  it('names a stack after the address typed before its home page arrived', () => {
+    const { call, state, nav, title } = setup(undefined, 'https://start.example/')
+    call(channels.openAddress, 'https://site.example/a')
+    expect(tabs.calls).toEqual([
+      'create 1 https://start.example/ active',
+      'load 1 https://site.example/a',
+    ])
+    nav(1, 'https://site.example/a')
+    title(1, 'a')
+    expect(state().current!.name).toBe('a')
   })
 
   it('shows the pages as breadcrumbs or as a list, also after a restart', () => {

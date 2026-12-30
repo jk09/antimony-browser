@@ -6,7 +6,7 @@ A minimal Chromium-based web browser, built on [Electron](https://www.electronjs
 
 ## What it is
 
-Antimony is a desktop web browser organised around an AI assistant instead of a toolbar. Where mainstream browsers add AI as a side feature on top of tabs, menus and settings pages, Antimony has a single prompt: type a URL to open a page, `/command` to run a command, or plain language to ask the assistant to do something.
+Antimony is a desktop web browser organised around an AI assistant instead of a toolbar. Where mainstream browsers add AI as a side feature on top of tabs, menus and settings pages, Antimony has a single prompt: type a URL to open a page in a new stack, `/command` to run a command, or plain language to ask the assistant to do something.
 
 **Who it is for:** people who spend their day in the browser and want to hand repetitive or multi-step web work to an assistant, without giving up control of what it does.
 

@@ -65,8 +65,11 @@ test('records visited pages, finds them by text, notes them as bookmarks', async
       await location.press('Enter')
       await pageView(app, `${origin}${path}`).toBeTruthy()
     }
+    // Each address has its own tab; the second /one is the one shown.
+    const ones = () => app.windows().filter((candidate) => candidate.url() === `${origin}/one`)
+    await expect.poll(() => ones().length).toBe(2)
     // A link click, and an in-page navigation of a single-page app after a click.
-    const first = app.windows().find((candidate) => candidate.url() === `${origin}/one`)!
+    const first = ones()[1]!
     await first.waitForLoadState('load')
     // History reads the page's text when it has loaded.
     await window.waitForTimeout(300)

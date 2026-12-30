@@ -451,7 +451,7 @@ export function Prompt({
           record('url', parsed.url)
           setText('')
           reset()
-          await api.navigation.go(parsed.url)
+          await api.stacks.openAddress(parsed.url)
           return
         case 'query': {
           if (running) {

@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 15:02 +00:00 |
-| **Last updated** | 2026-12-30 15:02 +00:00 |
+| **Last updated** | 2026-12-30 15:25 +00:00 |
 | **Affected features** | history, stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (the stack history), [ADR 0028](../adr/0028-keep-every-stacks-pages-in-a-database-of-their-own.md) |
@@ -31,7 +31,7 @@
 
 ## 5. Non-Goals
 
-- Addresses typed or suggested in the prompt, and what the assistant opens: they still open in the current stack.
+- Addresses typed or suggested in the prompt, and what the assistant opens: they open where they did.
 - Recording which stack visits from before the stack history belonged to.
 
 ## 6. User Stories
