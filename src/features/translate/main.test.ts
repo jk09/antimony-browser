@@ -4,7 +4,7 @@ import type { MainContext } from '../../app/main/features'
 import type { CompletionRequest, TranslatePage } from '../agent/main'
 
 const app = Object.assign(new EventEmitter(), { getLocale: () => 'sk' })
-vi.mock('electron', () => ({ app }))
+vi.mock('electron', () => ({ app, webContents: { getAllWebContents: () => [] } }))
 const tabs = {
   idOf: () => 1,
   entries: vi.fn(),

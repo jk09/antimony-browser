@@ -89,7 +89,8 @@ const chromeWindow = async (app: ElectronApplication): Promise<Page> => {
 }
 
 test('F9 shows the page simplified, with the chosen looks, and as it was again', async () => {
-  const profile = newProfile()
+  // The tab open at startup is there before the viewer is registered.
+  const profile = newProfile({ home: `${origin}/form` })
   let app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
   const visit = async (path: string) => {
     const window = await chromeWindow(app)
