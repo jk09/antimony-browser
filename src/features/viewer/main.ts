@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
+import { onWebPage } from '../../app/main/web-pages'
 import { focusedPageArea, onPageArea, type PageAreaView } from '../navigation/main'
 import { channels, defaultSettings, type ViewerMode, type ViewerState } from './ipc'
 import { isViewerKey, VIEWER_SHORTCUT } from './shared/key'
@@ -118,8 +119,7 @@ export function register({ browsingSession, everyWindow, fileMenu }: MainContext
     }
   })
 
-  app.on('web-contents-created', (_event, contents) => {
-    if (contents.session !== browsingSession) return
+  onWebPage(browsingSession, (contents) => {
     catchKey(contents)
     const again = () => {
       if (pages.has(contents)) void show(contents)

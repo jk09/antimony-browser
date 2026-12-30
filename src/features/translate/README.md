@@ -11,6 +11,7 @@ Opens a translation of the page as a new page after it, with its look and links 
 ## Invariants
 - Only the data of existing text nodes changes: no elements are added or moved, and an answer is never read as HTML – `shared/page-scripts.test.ts › puts translated text in as text…`, `e2e/translate.spec.ts`
 - Going back gives the page back as it was, without loading it; forward and reload show the translation again; none of it asks the model, and neither does a marked address some page links to – `main.test.ts › shows the text of the address…`, `e2e/translate.spec.ts`
+- Links and back, the tab list and a switch of stacks bring the translation back too, also in the tab open at startup – `e2e/translate.spec.ts › the translation is still there…`
 - A run that fails before its first text leaves no page – `main.test.ts › says why it stopped…`
 - Another language starts from the original text – `shared/page-scripts.test.ts`, `e2e/translate.spec.ts`
 - Text the page changed meanwhile, and a page loaded meanwhile, are left alone – `shared/page-scripts.test.ts › leaves alone…`, `main.test.ts › says why it stopped…`
@@ -20,7 +21,7 @@ Opens a translation of the page as a new page after it, with its look and links 
 
 ## Dependencies
 - Features: agent (`complete`, `provideTranslator` from `main.ts`), navigation (`getTabs`); stacks and history tell a translated address from its original; skills ships the `/translate` built-in
-- App: `browserLanguage` (`src/app/main/language.ts`)
+- App: `browserLanguage` (`src/app/main/language.ts`), `onWebPage` (`src/app/main/web-pages.ts`)
 - Electron: `executeJavaScriptInIsolatedWorld` (world 1006)
 - Stored data: – (translations in memory only; the marked address in stacks)
 
