@@ -174,9 +174,9 @@ export interface LinkSummaryPort {
   summarize(signal?: AbortSignal): Promise<LinkSummary[]>
 }
 
-/** Translates the page in place, provided by translate (provideTranslator in main.ts). */
+/** Opens a translation of the page, provided by translate (provideTranslator in main.ts). */
 export interface TranslatePort {
-  /** '' for the browser's language, 'original' for the original text; resolves with a line for the user. */
+  /** '' for the browser's language, 'original' for the original page; resolves with a line for the user. */
   translate(language: string, signal?: AbortSignal): Promise<string>
 }
 
@@ -301,7 +301,7 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return 'Summarise the linked pages'
     case 'translate_page': {
       const language = String(input['language'] ?? '').trim()
-      if (language.toLowerCase() === 'original') return 'Show the original text'
+      if (language.toLowerCase() === 'original') return 'Go to the original page'
       return `Translate the page${language ? ` into ${language.replace(/^(in)?to\s+/i, '')}` : ''}`
     }
     case 'read_page':

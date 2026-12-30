@@ -1,4 +1,5 @@
 // Pure operations on a stack's tree: no electron, Node or React imports.
+import { sameDocument, translationIn } from '../../../shared/translated-url'
 import type { Stack, StackNode, StackPageRow, StackRow } from '../ipc'
 
 export const MAX_STACKS = 50
@@ -9,10 +10,17 @@ export const NAME_MAX = 32
 /** How a navigation changed the tab's session history (navigation's `EntryChange`). */
 export type EntryChange = 'new' | 'replaced' | 'back' | 'forward'
 
-const withoutFragment = (url: string) => url.replace(/#.*$/, '')
+const languageOf = (url: string) => translationIn(url)?.toLowerCase()
 
-/** The same page: equal URLs ignoring the fragment. */
-export const samePage = (a: string, b: string) => withoutFragment(a) === withoutFragment(b)
+/** The same page: equal URLs ignoring the fragment. A page's translation is a page of its own. */
+export const samePage = (a: string, b: string) =>
+  sameDocument(a, b) && languageOf(a) === languageOf(b)
+
+/** A translated page has the title of its original; the language tells them apart. */
+const titleOf = (url: string, title: string) => {
+  const language = translationIn(url)
+  return language && title ? `${title} (${language})` : title
+}
 
 export function newStack(id: string, now: number): Stack {
   return { id, name: null, nodes: {}, rootId: null, activeId: null, nextNodeId: 1, lastUsedAt: now }
@@ -32,10 +40,12 @@ function activate(stack: Stack, node: StackNode, url: string | null, now: number
 /** Adds a child of the active node (or the root of an empty stack) and makes it active. */
 function addChild(stack: Stack, url: string, now: number): StackNode {
   const parent = activeNode(stack)
+  // The translation of a page is the same document, which won't tell its title again.
+  const original = parent && !translationIn(parent.url) && sameDocument(parent.url, url)
   const node: StackNode = {
     id: stack.nextNodeId++,
     url,
-    title: '',
+    title: original && translationIn(url) ? titleOf(url, parent.title) : '',
     parentId: parent?.id ?? null,
     children: [],
     lastVisitedAt: now,
@@ -90,7 +100,7 @@ function follow(stack: Stack, url: string, now: number, branch: boolean) {
  * Applies a committed navigation of the stack's tab. `target`: the node the navigation was started
  * from (a click in the tree, back/forward, a restore); it becomes active and the tree keeps its shape.
  * `branch`: the user typed the address or pressed Ctrl/Cmd+T, so the page goes under the active node
- * even if it's elsewhere in the stack.
+ * even if it's elsewhere in the stack. `inPage`: the document stayed (a fragment, pushState).
  */
 export function navigated(
   stack: Stack,
@@ -99,7 +109,14 @@ export function navigated(
     entry,
     target,
     branch = false,
-  }: { url: string; entry: EntryChange; target: number | null; branch?: boolean },
+    inPage = false,
+  }: {
+    url: string
+    entry: EntryChange
+    target: number | null
+    branch?: boolean
+    inPage?: boolean
+  },
   now: number,
 ): void {
   const targeted = target === null ? undefined : stack.nodes[target]
@@ -111,6 +128,14 @@ export function navigated(
   if (!current) {
     addChild(stack, url, now)
     return
+  }
+  // A link to a part of a translated page stays in the translation (translate marks it again).
+  const moved = entry === 'back' || entry === 'forward'
+  if (inPage && !moved && translationIn(current.url) && !translationIn(url)) {
+    if (sameDocument(current.url, url)) {
+      activate(stack, current, null, now)
+      return
+    }
   }
   switch (entry) {
     case 'replaced':
@@ -137,7 +162,7 @@ export function navigated(
 
 export function setTitle(stack: Stack, title: string): void {
   const node = activeNode(stack)
-  if (node) node.title = title
+  if (node) node.title = titleOf(node.url, title)
 }
 
 /** The node back goes to: the active node's parent. */

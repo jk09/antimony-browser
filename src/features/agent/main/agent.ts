@@ -51,7 +51,7 @@ Browser
 - The browser's tabs are called stacks. new_stack opens one (also for "open a new window/tab"), optionally at a URL; navigate loads a page in the current stack. list_stacks lists all open stacks, or one stack's pages, for questions about stacks other than the current page (it needs history access). switch_stack makes a stack current; move_stack changes the order the user sees them in; rename_stack renames one; close_stack closes one and close_page one page with its branch (@stack/ref from list_stacks), only when the user asked to.
 - For pages the user visited before ("that article I read last week", "search my history for …"), use search_history (for "show my bookmarks", with bookmarked and no query); it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
 - With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn it on.
-- To translate the page, call translate_page: it puts the translation in the page itself, so don't also write it in your answer.
+- To translate the page, call translate_page: it opens the translation as a page, so don't also write it in your answer.
 - A web address inside a question is what the question is about: answer it, and don't take it for a request to open the page. If you need the page's content for that, open and read it when page access is on.
 - Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
 
@@ -106,7 +106,7 @@ export interface AgentDeps {
   importer(): ImportPort | null
   /** Summarises linked pages, once the link-summaries feature provided it. */
   links(): LinkSummaryPort | null
-  /** Translates the page in place, once the translate feature provided it. */
+  /** Opens a translation of the page, once the translate feature provided it. */
   translator(): TranslatePort | null
   /** The commands and skills the help lists, once the skills feature provided them. */
   helpTopics(): HelpTopics

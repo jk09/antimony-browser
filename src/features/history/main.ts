@@ -2,6 +2,7 @@ import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, nativeImage, powerMonitor } from 'electron'
 import type { MainContext } from '../../app/main/features'
+import { translationIn } from '../../shared/translated-url'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import {
@@ -341,6 +342,8 @@ export function register({ window, ipc, everyWindow, fileMenu }: MainContext): v
   const readMeta = async (visit: Visit): Promise<PageMeta | null> => {
     const contents = getTabs()?.attended().contents
     if (!contents || recorder.visit()?.visitId !== visit.visitId) return null
+    // History knows a page by its own words, not by those of its translation.
+    if (translationIn(contents.getURL()) !== null) return null
     try {
       const meta = (await contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
         { code: scriptSource(readPageMeta, { maxText: MAX_TEXT, maxField: 1000 }) },

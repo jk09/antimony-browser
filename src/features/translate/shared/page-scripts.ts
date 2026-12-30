@@ -162,6 +162,22 @@ export function applyText(args: {
   return applied
 }
 
+/**
+ * Gives the document a second entry in the session history, `to`, for the translation: going back
+ * from it is going back to the original. False if the page is no longer the one of `run`.
+ */
+export function openTranslation(args: { run: string; from: string; to: string }): boolean {
+  const state = (globalThis as World).antimonyTranslation
+  if (state?.run !== args.run || location.href !== args.from) return false
+  history.pushState(history.state, '', args.to)
+  return true
+}
+
+/** Names the entry of a translated page again, after a link to a part of it dropped the mark. */
+export function markEntry(args: { from: string; to: string }): void {
+  if (location.href === args.from) history.replaceState(history.state, '', args.to)
+}
+
 /** Puts the original text back; how many text nodes that changed. */
 export function restoreText(_args: null): number {
   const state = (globalThis as World).antimonyTranslation
