@@ -785,6 +785,8 @@ textarea {
 }
 
 .crumbs {
+  /* What all crumbs are equally wide against. */
+  container-type: inline-size;
   flex: 1 1 260px;
   min-width: 0;
   overflow-x: auto;
@@ -853,11 +855,17 @@ textarea {
   content: '›';
 }
 
+/* All equally wide: as wide as fits them all beside their separators and branch buttons, within
+   limits; past them the row scrolls. */
 .crumb {
   position: relative;
   display: flex;
   align-items: center;
-  max-width: 180px;
+  width: clamp(
+    130px,
+    (100cqi - 12px * var(--crumbs) - 36px * var(--with-branches)) / var(--crumbs),
+    220px
+  );
   height: 24px;
   box-sizing: border-box;
   padding: 0 8px;
@@ -867,6 +875,8 @@ textarea {
 }
 
 .crumb .stack-row-title {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -878,7 +888,6 @@ textarea {
 }
 
 .crumb.active {
-  max-width: 280px;
   padding-right: 2px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--text);

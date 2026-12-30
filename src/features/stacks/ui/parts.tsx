@@ -1,7 +1,7 @@
 // What the tab list and the overview of all stacks share.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { StackCommand, StackSummary } from '../ipc'
-import { shortcutLabel } from '../shared/keys'
+import { pageStepKeys, shortcutLabel } from '../shared/keys'
 import { matchRanges } from '../shared/search'
 
 /** A value the bridge serves once and then reports changes of. */
@@ -34,6 +34,11 @@ const platform = () => (/Mac/.test(navigator.userAgent) ? 'darwin' : 'other')
 export const hint = (command: StackCommand) => shortcutLabel(command, platform())
 export const ariaShortcut = (command: StackCommand) =>
   hint(command).replace(/^Cmd/, 'Meta').replace(/^Ctrl/, 'Control')
+
+/** `Alt+← / Alt+→`, or `Cmd+[ / Cmd+]` on macOS. */
+export const pageStepHint = Object.values(pageStepKeys(platform()))
+  .map((keys) => keys.replace('Left', '←').replace('Right', '→'))
+  .join(' / ')
 
 /** A speaker, struck through while muted. */
 function SpeakerIcon({ muted }: { muted: boolean }) {

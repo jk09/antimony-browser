@@ -1274,6 +1274,8 @@ describe('stacks main', () => {
       ['Focus Stack', 'CmdOrCtrl+E'],
       ['Toggle Stacks', 'CmdOrCtrl+B'],
       ['Open Stack in New Window', undefined],
+      ['Previous Page', process.platform === 'darwin' ? 'Cmd+[' : 'Alt+Left'],
+      ['Next Page', process.platform === 'darwin' ? 'Cmd+]' : 'Alt+Right'],
       ['All Stacks…', 'Ctrl+Tab'],
     ])
     expect(press('r')).toBe(true)
@@ -1293,6 +1295,23 @@ describe('stacks main', () => {
       [channels.command, 'focus-tree'],
       [channels.command, 'toggle-panel'],
     ])
+  })
+
+  it('steps to the page beside with Alt+← and Alt+→ once per press, leaving the keyboard where it is', () => {
+    const { press, send, focusUi, call } = setup()
+    const mac = process.platform === 'darwin'
+    const held = { control: false, meta: mac, alt: !mac }
+    const [back, forward] = mac ? ['[', ']'] : ['ArrowLeft', 'ArrowRight']
+    const sent = () =>
+      send.mock.calls.filter(([channel]) => channel === channels.command).map(([, name]) => name)
+    expect(press(back!, held)).toBe(true)
+    expect(press(back!, { ...held, isAutoRepeat: true })).toBe(true)
+    expect(press(forward!, held)).toBe(true)
+    expect(sent()).toEqual(['page-back', 'page-forward'])
+    expect(focusUi).not.toHaveBeenCalled()
+    call(channels.overviewShown, true)
+    expect(press(back!, held)).toBe(true)
+    expect(sent()).toHaveLength(2)
   })
 
   describe('the overview of all stacks', () => {

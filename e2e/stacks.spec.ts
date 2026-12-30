@@ -246,6 +246,47 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await window.keyboard.press('Enter')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
 
+    // All crumbs are equally wide.
+    const widths = () =>
+      trail.locator('.crumb').evaluateAll((items) => items.map((item) => item.clientWidth))
+    expect(new Set(await widths()).size).toBe(1)
+
+    // Alt+← and Alt+→ in the page go along the row; the page keeps the keyboard, and the Alt key
+    // doesn't bring up the menu bar, whichever key goes up first.
+    if (process.platform !== 'darwin') {
+      const pressAlt = (keyCode: 'Left' | 'Right', altUpFirst: boolean) =>
+        app.evaluate(
+          ({ BrowserWindow }, { keyCode, altUpFirst }) => {
+            const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+            const { webContents } = view as Electron.WebContentsView
+            webContents.focus()
+            webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Alt', modifiers: ['alt'] })
+            webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers: ['alt'] })
+            const up = [
+              { type: 'keyUp', keyCode },
+              { type: 'keyUp', keyCode: 'Alt' },
+            ] as const
+            for (const event of altUpFirst ? [...up].reverse() : up) {
+              webContents.sendInputEvent(event)
+            }
+          },
+          { keyCode, altUpFirst },
+        )
+      const menuBar = () =>
+        app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMenuBarVisible())
+      await pressAlt('Left', false)
+      await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+      expect(await menuBar()).toBe(false)
+      expect((await pageView(app)).focused).toBe(true)
+      await pressAlt('Left', true)
+      await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+      expect(await menuBar()).toBe(false)
+      await expect.poll(crumbs).toEqual(['Page A*', 'Page B', 'Page C2'])
+      await pressAlt('Right', false)
+      await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+      await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
+    }
+
     // Closing B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)

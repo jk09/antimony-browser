@@ -296,11 +296,16 @@ export function TabList({
     }
   }
 
+  // Alt+← and Alt+→ in the list; the breadcrumbs go to the crumb beside the current one themselves.
+  const step = (direction: 'back' | 'forward') => {
+    if (!breadcrumbs && !onSystem) api.navigation[direction]().catch(report)
+  }
+
   // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI) do what the
   // buttons do.
-  const commands = useRef({ reload, newStack, newPage, openWindow, closeActive, focusTree })
+  const commands = useRef({ reload, newStack, newPage, openWindow, closeActive, focusTree, step })
   useEffect(() => {
-    commands.current = { reload, newStack, newPage, openWindow, closeActive, focusTree }
+    commands.current = { reload, newStack, newPage, openWindow, closeActive, focusTree, step }
   })
   useEffect(
     () =>
@@ -312,6 +317,8 @@ export function TabList({
         else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
         else if (command === 'focus-tree') run.focusTree()
+        else if (command === 'page-back') run.step('back')
+        else if (command === 'page-forward') run.step('forward')
       }),
     [api],
   )
