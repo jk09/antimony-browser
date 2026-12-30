@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The viewer finds a page's main content with Mozilla's Readability |
 | **Spec ID** | borrowed-lens-k6r2wd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 15:40 +00:00 |
-| **Last updated** | 2026-12-30 15:45 +00:00 |
+| **Last updated** | 2026-12-30 15:46 +00:00 |
 | **Affected features** | viewer |
 | **Target release** | 0.1.0 |
 | **Related links** | [quiet-column-v9k4tr](./quiet-column-v9k4tr.md), [ADR 0042](../adr/0042-find-a-pages-main-content-with-readability.md) |
@@ -59,4 +59,4 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved, since all of it can be undone.
+- Built before the spec was approved, since all of it can be undone; approved by merging [PR 181](https://github.com/jk09/antimony-browser/pull/181).
