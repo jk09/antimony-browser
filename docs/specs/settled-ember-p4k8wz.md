@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | The tab list shows only the page history, with the current page highlighted in it like the current breadcrumb |
 | **Spec ID** | settled-ember-p4k8wz |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
