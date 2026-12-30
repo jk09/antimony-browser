@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | All breadcrumbs have the same width; Alt+← and Alt+→ open the page before or after the current one |
 | **Spec ID** | even-stride-t3w7kb |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
