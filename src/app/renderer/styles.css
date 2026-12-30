@@ -244,12 +244,6 @@ textarea {
   white-space: nowrap;
 }
 
-.stack-switcher-count {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .stack-note {
   margin: 4px 8px;
   color: var(--muted);
@@ -270,6 +264,30 @@ textarea {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+}
+
+/* Over the list, as far down as its results go. */
+.stack-search-popup {
+  position: absolute;
+  top: 38px;
+  right: 6px;
+  left: 6px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 46px);
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+}
+
+.stack-search-popup .stack-search {
+  flex: none;
+  width: 100%;
+  height: 26px;
 }
 
 .stack-results-wrap {
@@ -775,11 +793,6 @@ textarea {
   max-width: 220px;
 }
 
-.breadcrumbs .stack-search {
-  flex: none;
-  width: 160px;
-}
-
 .breadcrumbs .stack-note {
   margin: 0;
 }
@@ -957,13 +970,25 @@ textarea {
   }
 }
 
-.crumb-list,
-.breadcrumbs .stack-results-wrap {
+.crumb-list {
   flex: 1 0 100%;
   order: 1;
   box-sizing: border-box;
   max-height: min(45vh, 360px);
   overflow-y: auto;
+}
+
+/* In the row's own flow: it pushes the page down, which would cover it. */
+.breadcrumbs .stack-search-popup {
+  --from: max(0px, min(var(--left), 100% - 480px));
+
+  position: static;
+  order: 1;
+  /* With its margins a full row, so it is always under the crumbs. */
+  flex: 0 0 min(480px, 100%);
+  max-height: min(45vh, 360px);
+  margin: 0 max(0px, 100% - 480px - var(--from)) 4px var(--from);
+  box-shadow: none;
 }
 
 /* Under the page the branches start at, as far as there's room. */

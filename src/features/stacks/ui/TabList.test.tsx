@@ -158,12 +158,6 @@ describe('TabList', () => {
     expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
     act(() => emit.stacks(state([row(1, 0)], 1)))
     expect(pinned().getByRole('button', { name: 'Page 1' })).toBeTruthy()
-    // It stays while the search takes the tree's place; a click brings the tree back.
-    const search = screen.getByRole('combobox', { name: 'Search page history in this stack' })
-    fireEvent.change(search, { target: { value: 'zebra' } })
-    expect(screen.queryByRole('tree')).toBeNull()
-    fireEvent.click(pinned().getByRole('button', { name: 'Page 1' }))
-    expect(document.activeElement?.getAttribute('data-row-id')).toBe('1')
   })
 
   it('walks the tree back, forward, to the root and the leaf, and says so under it', async () => {
@@ -203,7 +197,7 @@ describe('TabList', () => {
   it('names the current stack on a button that opens the overview; not while the assistant runs', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0)], 1))
     const switcher = screen.getByRole('button', { name: /^page-1/ }) as HTMLButtonElement
-    expect(switcher.textContent).toBe('page-12 stacks')
+    expect(switcher.textContent).toBe('page-1')
     fireEvent.click(switcher)
     expect(api.stacks.requestOverview).toHaveBeenCalledOnce()
     act(() => emit.state({ ...idleState, status: 'running' }))
@@ -465,6 +459,8 @@ describe('TabList', () => {
     const focused = () => document.activeElement?.getAttribute('data-row-id')
     const type = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
     const box = () => screen.getByRole('combobox', { name: 'Search page history in this stack' })
+    const glass = () => screen.getByRole('button', { name: 'Search page history' })
+    const popup = () => screen.queryByRole('dialog', { name: 'Search page history' })
     const results = () =>
       within(screen.getByRole('listbox', { name: 'Matching pages' }))
         .getAllByRole('option')
@@ -486,10 +482,41 @@ describe('TabList', () => {
       expect(api.prompt.focusPage).toHaveBeenCalledOnce()
     })
 
+    it('opens the search box from the magnifying glass and Ctrl+Shift+F, and closes it like a menu', async () => {
+      const { api, emit } = await renderHeader(state(rowsOf, 3))
+      expect(popup()).toBeNull()
+      expect(glass().title).toBe('Search page history (Ctrl+Shift+F)')
+      fireEvent.click(glass())
+      expect(document.activeElement).toBe(box())
+      expect(glass().getAttribute('aria-expanded')).toBe('true')
+      expect(results).toThrow()
+      fireEvent.click(glass())
+      expect(popup()).toBeNull()
+      expect(api.prompt.focusPage).toHaveBeenCalledOnce()
+
+      act(() => emit.stackCommand('search'))
+      fireEvent.change(box(), { target: { value: 'ho' } })
+      // Asked for again: the text is selected, to type another.
+      act(() => emit.stackCommand('search'))
+      const input = box() as HTMLInputElement
+      expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['ho', 0, 2])
+      fireEvent.pointerDown(document.body)
+      expect(popup()).toBeNull()
+      act(() => emit.stackCommand('search'))
+      expect((box() as HTMLInputElement).value).toBe('')
+      fireEvent.blur(window)
+      expect(popup()).toBeNull()
+      // Nothing to search in.
+      act(() => emit.stacks(state([], 0)))
+      act(() => emit.stackCommand('search'))
+      expect(popup()).toBeNull()
+      expect((glass() as HTMLButtonElement).disabled).toBe(true)
+    })
+
     it('finds pages by any words of the title or URL, with the matches marked', async () => {
       await renderHeader(state(rowsOf, 3))
+      fireEvent.click(glass())
       fireEvent.change(box(), { target: { value: 'ho' } })
-      expect(screen.queryByRole('tree')).toBeNull()
       expect(results()).toEqual([
         'Homehttps://site.example/1',
         'Hotel dealshttps://site.example/2',
@@ -507,6 +534,7 @@ describe('TabList', () => {
 
     it('moves the selection with the arrows and opens it with Enter or a click', async () => {
       const { api } = await renderHeader(state(rowsOf, 3))
+      fireEvent.click(glass())
       fireEvent.change(box(), { target: { value: 'ho' } })
       expect(selected()).toContain('Home')
       fireEvent.keyDown(box(), { key: 'ArrowUp' })
@@ -517,23 +545,26 @@ describe('TabList', () => {
       expect(box().getAttribute('aria-activedescendant')).toMatch(/-2$/)
       fireEvent.keyDown(box(), { key: 'Enter' })
       expect(api.stacks.goToNode).toHaveBeenCalledWith(2)
-      expect((box() as HTMLInputElement).value).toBe('')
-      expect(focused()).toBe('3')
+      expect(popup()).toBeNull()
+      expect(api.prompt.focusPage).toHaveBeenCalledOnce()
+      fireEvent.click(glass())
       fireEvent.change(box(), { target: { value: 'hock' } })
       fireEvent.click(screen.getByRole('option'))
       expect(api.stacks.goToNode).toHaveBeenLastCalledWith(4)
     })
 
-    it('clears with Escape and returns to the active row', async () => {
-      await renderHeader(state(rowsOf, 3))
-      box().focus()
-      fireEvent.change(box(), { target: { value: 'ho' } })
+    it('closes with Escape and returns to the active row or the page, where it was opened', async () => {
+      const { api } = await renderHeader(state(rowsOf, 3))
+      tree().getByText('Home').closest('li')!.focus()
+      type('h')
       fireEvent.keyDown(box(), { key: 'Escape' })
-      expect((box() as HTMLInputElement).value).toBe('')
+      expect(popup()).toBeNull()
       expect(focused()).toBe('3')
-      box().focus()
+      expect(api.prompt.focusPage).not.toHaveBeenCalled()
+      fireEvent.click(glass())
       fireEvent.keyDown(box(), { key: 'Escape' })
-      expect(focused()).toBe('3')
+      expect(popup()).toBeNull()
+      expect(api.prompt.focusPage).toHaveBeenCalledOnce()
     })
 
     it('moves typing in the tree into the search box; Space and Escape still work', async () => {

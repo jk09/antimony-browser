@@ -12,6 +12,7 @@ import { branchesAt, trailOf } from '../shared/trail'
 import { leadsTo } from '../shared/walk'
 import { Tree, treeKeys, type Leaving } from './PageTree'
 import { ariaShortcut, AudioButton, counted, hint } from './parts'
+import { useDismiss } from './useDismiss'
 
 /** How long a page that was asked for may take before a press counts from the current page again. */
 const ASKED_MS = 3000
@@ -84,23 +85,8 @@ export function Breadcrumbs({
   useEffect(() => {
     if (openId === null) return
     list.current?.querySelectorAll<HTMLElement>('[data-tree-item]')[1]?.focus()
-    const close = () => setOpened(null)
-    const elsewhere = (event: Event) => {
-      const target = event.target
-      if (!(target instanceof Element) || list.current?.contains(target)) return
-      // The button itself closes it with its click.
-      if (!target.closest('.crumb-branches[aria-expanded="true"]')) close()
-    }
-    document.addEventListener('pointerdown', elsewhere)
-    document.addEventListener('focusin', elsewhere)
-    // The web page took the keyboard.
-    window.addEventListener('blur', close)
-    return () => {
-      document.removeEventListener('pointerdown', elsewhere)
-      document.removeEventListener('focusin', elsewhere)
-      window.removeEventListener('blur', close)
-    }
   }, [openId])
+  useDismiss(list, openId !== null, () => setOpened(null), '.crumb-branches[aria-expanded="true"]')
 
   // The current page stays in view when the row gets narrower (Undo beside it, a smaller window).
   useEffect(() => {

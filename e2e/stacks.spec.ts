@@ -287,6 +287,22 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
       await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
     }
 
+    // Ctrl+Shift+F in the page opens the search under the row; Escape goes back to the page.
+    const search = window.getByRole('dialog', { name: 'Search page history' })
+    await pressCtrl(app, 'F', 'page', true)
+    await expect(search.getByRole('combobox')).toBeFocused()
+    await window.keyboard.type('page')
+    await expect(search.getByRole('option')).toHaveCount(4)
+    const found = (await search.boundingBox())!
+    expect(found.y).toBeGreaterThanOrEqual((await trail.boundingBox())!.y + 24)
+    await expect
+      .poll(async () => (await pageBox()).y)
+      .toBeGreaterThanOrEqual(Math.floor(found.y + found.height))
+    await window.keyboard.press('Escape')
+    await expect(search).toBeHidden()
+    await expect.poll(async () => (await pageView(app)).focused).toBe(true)
+    await expect.poll(async () => (await pageBox()).y).toBe(under.y)
+
     // Closing B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
@@ -340,18 +356,24 @@ test('switching between two pages that link to each other adds no pages', async 
  * Presses Ctrl+`key` as real input in the page (or the chrome UI): Playwright's keyboard goes
  * through DevTools and skips `before-input-event`, where the shortcuts are caught.
  */
-const pressCtrl = (app: ElectronApplication, keyCode: string, target: 'page' | 'ui') =>
+const pressCtrl = (
+  app: ElectronApplication,
+  keyCode: string,
+  target: 'page' | 'ui',
+  shift = false,
+) =>
   app.evaluate(
-    ({ BrowserWindow }, { keyCode, target }) => {
+    ({ BrowserWindow }, { keyCode, target, shift }) => {
+      const modifiers: ('control' | 'shift')[] = shift ? ['control', 'shift'] : ['control']
       const window = BrowserWindow.getAllWindows()[0]!
       const [view] = window.contentView.children
       const contents =
         target === 'page' ? (view as Electron.WebContentsView).webContents : window.webContents
       contents.focus()
-      contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers: ['control'] })
-      contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers: ['control'] })
+      contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+      contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
     },
-    { keyCode, target },
+    { keyCode, target, shift },
   )
 
 test('closes pages with × and Ctrl+W and opens new stacks at the home page with Ctrl+N', async () => {
@@ -616,6 +638,7 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     // The rows and the search switch between its pages.
     await tree.getByText('History').click()
     await expect(history).toBeVisible()
+    await window.getByRole('button', { name: 'Search page history' }).click()
     await window.getByRole('combobox', { name: 'Search page history in this stack' }).fill('skil')
     await window.keyboard.press('Enter')
     await expect(skills).toBeVisible()

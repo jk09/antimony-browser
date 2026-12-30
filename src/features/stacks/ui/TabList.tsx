@@ -1,23 +1,22 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
 import { SYSTEM_STACK, type StackRow, type StacksState, type StackSummary } from '../ipc'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
-import { searchPages, urlPrefixLength } from '../shared/search'
 import { Breadcrumbs } from './Breadcrumbs'
 import {
   ariaShortcut,
   AudioButton,
-  counted,
-  Highlight,
   hint,
   LayoutIcon,
   labelOf,
+  SearchIcon,
   useLive,
   WindowIcon,
 } from './parts'
 import { KeyHint, Tree, type Leaving } from './PageTree'
+import { SearchPopup } from './SearchPopup'
 import { StackBadge } from './StackBadge'
 import { UndoClose } from './UndoClose'
 
@@ -63,76 +62,6 @@ function CurrentPage({
   )
 }
 
-/** The pages of the stack the search found; `selected` is what Enter opens. */
-function Results({
-  id,
-  rows,
-  hits,
-  selected,
-  query,
-  activeId,
-  onPick,
-  onSelect,
-}: {
-  id: string
-  rows: StackRow[]
-  hits: number[]
-  selected: number
-  query: string
-  activeId: number | null
-  onPick: (row: StackRow) => void
-  onSelect: (index: number) => void
-}) {
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    list.current
-      ?.querySelector<HTMLElement>('[aria-selected="true"]')
-      ?.scrollIntoView?.({ block: 'nearest' })
-  }, [selected])
-  const count = `${hits.length} matching ${hits.length === 1 ? 'page' : 'pages'}`
-  return (
-    <div className="stack-results-wrap">
-      <span className="visually-hidden" role="status">
-        {count}
-      </span>
-      {hits.length === 0 ? (
-        <p className="stack-results-empty">No matching pages</p>
-      ) : (
-        <ul ref={list} id={id} role="listbox" aria-label="Matching pages" className="stack-results">
-          {hits.map((index, n) => {
-            const row = rows[index]!
-            return (
-              <li
-                key={row.id}
-                id={`${id}-${row.id}`}
-                role="option"
-                aria-selected={n === selected}
-                aria-current={row.id === activeId ? 'page' : undefined}
-                className={`stack-result${n === selected ? ' selected' : ''}`}
-                title={row.url}
-                // Keep focus in the search box.
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseMove={() => n !== selected && onSelect(n)}
-                onClick={() => onPick(row)}
-              >
-                <span className="stack-row-title">
-                  <Highlight text={row.title || row.url} query={query} />
-                </span>
-                {row.title && (
-                  <span className="stack-row-url">
-                    {row.url.slice(0, urlPrefixLength(row.url))}
-                    <Highlight text={row.url.slice(urlPrefixLength(row.url))} query={query} />
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
-  )
-}
-
 /**
  * The stacks panel's content: the current stack's name, which opens the overview of all stacks, and
  * the page on screen, and under it all its pages with guide lines from each page to the ones opened
@@ -157,13 +86,14 @@ export function TabList({
   const [navigation, setNavigation] = useState<NavigationState | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
-  const search = useRef<HTMLInputElement>(null)
-  const resultsId = useId()
   const keysId = useId()
-  const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState(0)
-  // Set when the search closes: the active row takes focus once the tree is back.
-  const refocusTree = useRef(false)
+  /** The open search: what it starts with, how often it was asked for, and where from. */
+  const [search, setSearch] = useState<{
+    text: string
+    asked: number
+    inTree: boolean
+    left: number
+  } | null>(null)
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
 
@@ -176,28 +106,28 @@ export function TabList({
   const loading = !onSystem && (navigation?.loading ?? false)
   const report = (reason: unknown) => console.error(reason)
 
-  const hits = useMemo(() => searchPages(current?.rows ?? [], query), [current, query])
-  const searching = query.trim() !== ''
-  const selectedHit = Math.min(selected, hits.length - 1)
   const focusActiveRow = () =>
     tree.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
-  const startSearch = (text: string) => {
-    setQuery(text)
-    setSelected(0)
-    search.current?.focus()
+  /** Opens the search, or gives an open one the keyboard; `text` was typed in the tree. */
+  const openSearch = (text?: string) => {
+    if (rows.length === 0) return
+    onReveal?.()
+    const glass = panel.current?.querySelector('.stack-search-button')?.getBoundingClientRect()
+    const edge = panel.current?.getBoundingClientRect()
+    const left = Math.max(0, (glass?.left ?? 0) - (edge?.left ?? 0))
+    setSearch((open) => ({
+      text: text ?? '',
+      asked: (open?.asked ?? 0) + 1,
+      inTree: text !== undefined,
+      left,
+    }))
   }
+  /** Closes the search and gives the keyboard back to where it came from. */
   const endSearch = () => {
-    setQuery('')
-    setSelected(0)
-    // With results shown the tree comes back on the next render; else it is there already.
-    if (searching) refocusTree.current = true
-    else focusActiveRow()
+    setSearch(null)
+    if (search?.inTree) focusActiveRow()
+    else void api.prompt.focusPage()
   }
-  useEffect(() => {
-    if (searching || !refocusTree.current) return
-    refocusTree.current = false
-    focusActiveRow()
-  })
   const currentStackId = current?.id
   const allStacks = stacks?.stacks ?? []
   const summary = allStacks.find((stack) => stack.id === currentStackId)
@@ -206,7 +136,7 @@ export function TabList({
     tree.current
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView?.({ block: 'nearest' })
-  }, [currentStackId, activeId, searching, leaving, breadcrumbs])
+  }, [currentStackId, activeId, leaving, breadcrumbs])
   const pick = (row: StackRow) => {
     if (row.id !== activeId) api.stacks.goToNode(row.id).catch(report)
   }
@@ -236,7 +166,7 @@ export function TabList({
   const close = (nodeId: number) => {
     const starts = leavingOrder(rows, nodeId, activeId)
     setLeaving(
-      current && starts.size > 1 && !searching && !reducedMotion()
+      current && starts.size > 1 && !reducedMotion()
         ? { current, summary, starts, whole: starts.size === rows.length }
         : null,
     )
@@ -262,8 +192,7 @@ export function TabList({
     if (!running && activeId !== null) close(activeId)
   }
 
-  // Ctrl/Cmd+E: into the tree on the active page (the search box while searching), also from another
-  // row; or back to the page when already there or elsewhere in the panel.
+  // Ctrl/Cmd+E: into the tree on the active page, also from another row; or back to the page when already there or elsewhere in the panel.
   const focusTree = () => {
     const focused = document.activeElement
     const onOtherRow =
@@ -273,27 +202,7 @@ export function TabList({
       return
     }
     onReveal?.()
-    if (searching) search.current?.focus()
-    else focusActiveRow()
-  }
-
-  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (step !== undefined) {
-      event.preventDefault()
-      if (hits.length > 0) setSelected((selectedHit + step + hits.length) % hits.length)
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const hit = hits[selectedHit]
-      if (hit === undefined) return
-      pick(rows[hit]!)
-      endSearch()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      endSearch()
-    }
+    focusActiveRow()
   }
 
   // Alt+← and Alt+→ in the list; the breadcrumbs go to the crumb beside the current one themselves.
@@ -303,9 +212,27 @@ export function TabList({
 
   // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI) do what the
   // buttons do.
-  const commands = useRef({ reload, newStack, newPage, openWindow, closeActive, focusTree, step })
+  const commands = useRef({
+    reload,
+    newStack,
+    newPage,
+    openWindow,
+    closeActive,
+    focusTree,
+    openSearch,
+    step,
+  })
   useEffect(() => {
-    commands.current = { reload, newStack, newPage, openWindow, closeActive, focusTree, step }
+    commands.current = {
+      reload,
+      newStack,
+      newPage,
+      openWindow,
+      closeActive,
+      focusTree,
+      openSearch,
+      step,
+    }
   })
   useEffect(
     () =>
@@ -317,6 +244,7 @@ export function TabList({
         else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
         else if (command === 'focus-tree') run.focusTree()
+        else if (command === 'search') run.openSearch()
         else if (command === 'page-back') run.step('back')
         else if (command === 'page-forward') run.step('forward')
       }),
@@ -325,9 +253,7 @@ export function TabList({
   /** Stacks out of sight that play sound (or are muted): their button is here, to silence them. */
   // Another stack than expected: the live tree at once.
   const departing =
-    leaving && (leaving.whole || leaving.current.id === currentStackId) && !searching
-      ? leaving
-      : null
+    leaving && (leaving.whole || leaving.current.id === currentStackId) ? leaving : null
   /** What the tree and the button over it show; a closed stack until its last page is gone. */
   const shown = departing?.current ?? current
   const shownSummary = departing?.whole ? departing.summary : summary
@@ -373,7 +299,6 @@ export function TabList({
             onClick={() => api.stacks.requestOverview().catch(report)}
           >
             {title}
-            <span className="stack-switcher-count">{counted(allStacks.length, 'stack')}</span>
           </button>
         )}
         {sounding.map((stack) => (
@@ -425,35 +350,19 @@ export function TabList({
             </button>
           </>
         )}
-      </div>
-      <div className="stack-toolbar">
-        {rows.length > 0 && (
-          <input
-            ref={search}
-            className="stack-search"
-            type="text"
-            role="combobox"
-            aria-label="Search page history in this stack"
-            aria-autocomplete="list"
-            aria-expanded={searching && hits.length > 0}
-            aria-controls={searching && hits.length > 0 ? resultsId : undefined}
-            aria-activedescendant={
-              searching && hits[selectedHit] !== undefined
-                ? `${resultsId}-${rows[hits[selectedHit]]!.id}`
-                : undefined
-            }
-            placeholder="Search page history"
-            title="Search this stack's pages by title or URL (or start typing in the tree)"
-            spellCheck={false}
-            autoComplete="off"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setSelected(0)
-            }}
-            onKeyDown={onSearchKey}
-          />
-        )}
+        <button
+          type="button"
+          className="stack-action stack-search-button"
+          aria-label="Search page history"
+          title={`Search page history (${hint('search')})`}
+          aria-keyshortcuts={ariaShortcut('search')}
+          aria-haspopup="dialog"
+          aria-expanded={search !== null}
+          disabled={rows.length === 0}
+          onClick={() => (search ? endSearch() : openSearch())}
+        >
+          <SearchIcon />
+        </button>
         <button
           type="button"
           className="stack-action"
@@ -479,31 +388,31 @@ export function TabList({
           <LayoutIcon breadcrumbs={!breadcrumbs} />
         </button>
       </div>
-      {currentRow && !breadcrumbs && (
-        <CurrentPage
-          row={currentRow}
-          loading={loading}
-          stack={shownSummary}
-          onFind={() => (searching ? endSearch() : focusActiveRow())}
-          onClose={departing?.whole ? undefined : closeRow}
-        />
-      )}
-      {rows.length === 0 && !departing && <p className="stack-note">No pages yet</p>}
-      {rows.length > 0 && searching && (
-        <Results
-          id={resultsId}
+      {search && rows.length > 0 && (
+        <SearchPopup
+          text={search.text}
+          asked={search.asked}
+          left={search.left}
           rows={rows}
-          hits={hits}
-          selected={selectedHit}
-          query={query}
           activeId={activeId}
           onPick={(row) => {
             pick(row)
             endSearch()
           }}
-          onSelect={setSelected}
+          onClose={endSearch}
+          onDismiss={() => setSearch(null)}
         />
       )}
+      {currentRow && !breadcrumbs && (
+        <CurrentPage
+          row={currentRow}
+          loading={loading}
+          stack={shownSummary}
+          onFind={focusActiveRow}
+          onClose={departing?.whole ? undefined : closeRow}
+        />
+      )}
+      {rows.length === 0 && !departing && <p className="stack-note">No pages yet</p>}
       {shown && shown.rows.length > 0 && breadcrumbs && (
         <Breadcrumbs
           // Another stack: another trail.
@@ -518,10 +427,10 @@ export function TabList({
           onPick={pick}
           onClose={departing?.whole ? undefined : closeRow}
           onLeave={() => void api.prompt.focusPage()}
-          onType={startSearch}
+          onType={openSearch}
         />
       )}
-      {shown && shown.rows.length > 0 && !breadcrumbs && !searching && (
+      {shown && shown.rows.length > 0 && !breadcrumbs && (
         <div ref={tree} className="stack-scroll">
           <Tree
             // Another stack: another trail.
@@ -534,11 +443,11 @@ export function TabList({
             onPick={pick}
             onClose={closeRow}
             onLeave={() => void api.prompt.focusPage()}
-            onType={startSearch}
+            onType={openSearch}
           />
         </div>
       )}
-      {shown && shown.rows.length > 0 && !searching && <KeyHint id={keysId} trail={breadcrumbs} />}
+      {shown && shown.rows.length > 0 && <KeyHint id={keysId} trail={breadcrumbs} />}
       <UndoClose closed={stacks?.closed} disabled={running} onUndo={undoClose} />
     </section>
   )

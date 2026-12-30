@@ -66,6 +66,15 @@ describe('stack shortcuts', () => {
     expect(pageStepFor(key(']', { control: false, meta: true }), 'darwin')).toBe('page-forward')
   })
 
+  it('maps Ctrl/Cmd+Shift+F to the search, and leaves Ctrl+F to find in page', () => {
+    expect(stackCommandFor(key('F', { shift: true }), 'win32')).toBe('search')
+    expect(stackCommandFor(key('f', { control: false, meta: true, shift: true }), 'darwin')).toBe(
+      'search',
+    )
+    expect(stackCommandFor(key('f'), 'win32')).toBeNull()
+    expect(shortcutLabel('search', 'win32')).toBe('Ctrl+Shift+F')
+  })
+
   it('labels the shortcuts per platform', () => {
     expect(shortcutLabel('reload', 'linux')).toBe('Ctrl+R')
     expect(shortcutLabel('new', 'darwin')).toBe('Cmd+N')
