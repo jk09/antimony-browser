@@ -111,10 +111,8 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await (await pageWindow(app, '/b')).getByRole('link', { name: 'to C2' }).click()
     await expect.poll(rows).toEqual(['1:Page A', '2:Page B', '3:Page C', '3:Page C2*'])
 
-    // The page on screen stays over the tree. Ctrl+E goes to it in the tree, ← → Home End along its
-    // branch, Ctrl+E from another page back to it, and Enter opens the page chosen.
-    const pinned = window.getByRole('group', { name: 'Current page' })
-    await expect(pinned).toContainText('Page C2')
+    // Ctrl+E goes to the page on screen in the tree, ← → Home End along its branch, Ctrl+E from
+    // another page back to it, and Enter opens the page chosen.
     const focused = tree.locator('.stack-row:focus .stack-row-title')
     await pressCtrl(app, 'E', 'page')
     await expect(focused).toHaveText('Page C2')
@@ -134,7 +132,7 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await window.keyboard.press('ArrowLeft')
     await window.keyboard.press('Enter')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
-    await expect(pinned).toContainText('Page B')
+    await expect.poll(rows).toEqual(['1:Page A', '2:Page B*', '3:Page C', '3:Page C2'])
 
     // A new-tab link starts a new stack; @name switches back to the first one.
     await tree.getByText('Page C', { exact: true }).click()
@@ -411,6 +409,51 @@ test('an address typed in the prompt opens in a new stack; the one before keeps 
     await app.close()
   }
 })
+
+for (const layout of ['list', 'breadcrumbs'] as const) {
+  test(`closing the last page of a stack removes it and shows another one (${layout})`, async () => {
+    const app = await electron.launch({
+      args: [...args, `--user-data-dir=${newProfile()}`],
+      env,
+    })
+    try {
+      const window = await app.firstWindow()
+      const prompt = window.getByRole('textbox', { name: 'Prompt' })
+      const pages = window
+        .getByRole('tree', { name: 'Navigation stack' })
+        .getByRole('treeitem')
+        .locator('.stack-row-title')
+      const close = async (title: string) => {
+        await pages.getByText(title, { exact: true }).hover()
+        await window.getByRole('button', { name: `Close ${title}`, exact: true }).click()
+      }
+      await prompt.fill(`${origin}/c`)
+      await prompt.press('Enter')
+      await expect(pages).toHaveText(['Page C'])
+      await prompt.fill(`${origin}/a`)
+      await prompt.press('Enter')
+      await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
+      await expect(pages).toHaveText(['Page A', 'Page B'])
+      if (layout === 'breadcrumbs') {
+        await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
+      }
+
+      // The page on screen stays when the one it was opened from closes.
+      await close('Page A')
+      await expect(pages).toHaveText(['Page B'])
+      expect(await shownUrl(app)).toBe(`${origin}/b`)
+
+      await close('Page B')
+      await expect.poll(() => shownUrl(app)).toBe(`${origin}/c`)
+      await expect(pages).toHaveText(['Page C'])
+      await expect(window.locator('.stack-switcher')).toHaveText(/^page-c/)
+      const overview = await openOverview(window)
+      await expect(overview.locator('.overview-card')).toHaveCount(1)
+    } finally {
+      await app.close()
+    }
+  })
+}
 
 test('switching between two pages that link to each other adds no pages', async () => {
   const profile = newProfile()

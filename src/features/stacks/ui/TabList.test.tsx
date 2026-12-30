@@ -53,7 +53,6 @@ async function renderHeader(stacks: StacksState) {
 }
 
 const tree = () => within(screen.getByRole('tree', { name: 'Navigation stack' }))
-const pinned = () => within(screen.getByRole('group', { name: 'Current page' }))
 const items = () =>
   tree()
     .getAllByRole('treeitem')
@@ -147,17 +146,25 @@ describe('TabList', () => {
     expect(api.stacks.goToNode).toHaveBeenLastCalledWith(2)
   })
 
-  it('keeps the current page over the tree, with its buttons there only', async () => {
+  it('shows the current page only in the tree, highlighted, with its × and loading sign', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1), row(3, 2)], 2))
-    expect(items()).toEqual(['1:Page 1', '2:Page 2', '3:Page 3'])
-    expect(tree().queryByRole('button', { name: 'Close Page 2' })).toBeNull()
-    fireEvent.click(pinned().getByRole('button', { name: 'Page 2' }))
-    expect(document.activeElement?.getAttribute('data-row-id')).toBe('2')
-    expect(api.stacks.goToNode).not.toHaveBeenCalled()
-    fireEvent.click(pinned().getByRole('button', { name: 'Close Page 2' }))
+    expect(screen.getAllByText('Page 2')).toHaveLength(1)
+    const active = () => [...document.querySelectorAll('.stack-row.active')]
+    expect(active().map((item) => item.getAttribute('data-row-id'))).toEqual(['2'])
+    expect(screen.queryByLabelText('Loading')).toBeNull()
+    act(() =>
+      emit.navigation({
+        url: 'https://site.example/2',
+        title: 'Page 2',
+        loading: true,
+        canGoBack: false,
+        canGoForward: false,
+      }),
+    )
+    expect(within(active()[0] as HTMLElement).getByLabelText('Loading')).toBeTruthy()
+    fireEvent.click(tree().getByRole('button', { name: 'Close Page 2' }))
     expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
-    act(() => emit.stacks(state([row(1, 0)], 1)))
-    expect(pinned().getByRole('button', { name: 'Page 1' })).toBeTruthy()
+    expect(api.stacks.goToNode).not.toHaveBeenCalled()
   })
 
   it('walks the tree back, forward, to the root and the leaf, and says so under it', async () => {
@@ -429,7 +436,7 @@ describe('TabList', () => {
       ],
     })
     const { api, emit } = await renderHeader(withAudio('playing'))
-    const buttons = () => pinned().queryAllByRole('button', { name: /mute/i })
+    const buttons = () => tree().queryAllByRole('button', { name: /mute/i })
     expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['Mute Page 2'])
     fireEvent.click(buttons()[0]!)
     expect(api.stacks.setMuted).toHaveBeenLastCalledWith('s1', true)

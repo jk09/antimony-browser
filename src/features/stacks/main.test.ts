@@ -983,6 +983,29 @@ describe('stacks main', () => {
     expect(state().stacks).toHaveLength(0)
   })
 
+  it('removes a stack with its last page and shows the one used before', () => {
+    const { call, visit, rowsOf, idOf, state } = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    visit(1, 'Home')
+    fire({ tabId: 2, type: 'opened', openerId: 1, active: true })
+    tabs.open.add(2)
+    tabs.activate(2)
+    visit(2, 'A')
+    visit(2, 'B')
+    expect(state().current!.name).toBe('a')
+
+    // The page on screen outlives the root it was opened from; closing it too empties the stack.
+    call(channels.closeNode, idOf('A'))
+    expect(rowsOf()).toEqual(['B'])
+    expect(state().stacks).toHaveLength(2)
+    call(channels.closeNode, idOf('B'))
+    expect(state().stacks.map((stack) => stack.name)).toEqual(['home'])
+    expect(state().current!.name).toBe('home')
+    expect(rowsOf()).toEqual(['Home'])
+    expect(tabs.activeId).toBe(1)
+  })
+
   describe('undoing a close', () => {
     /** A → (B → C, D) with `active` shown. */
     const withBranch = (active = 'B') => {

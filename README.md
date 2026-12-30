@@ -20,13 +20,13 @@ Antimony is a desktop web browser organised around an AI assistant instead of a 
 - **Passwords.** Sign in once and save the login, and Antimony fills it in next time. Logins stay on your computer, encrypted by Windows, and Windows Hello asks before the first one is filled. Passkeys work through Windows too. The assistant never gets a password.
 - **Macros.** Ask the assistant to store a sequence of browser actions as a `/name` command, then replay it instantly, without calling the model.
 - **Pages without the clutter.** **F9** shows any page simplified: its text and pictures in one column, in the font, background and column width you choose.
-- **Tabs as a tree.** Each tab's navigation is shown as a branching tree of breadcrumbs, so you can go back to any earlier page and follow a different link without losing the path you were on. The current page stays above the tree; **Ctrl+E** and the arrow keys walk it. **Ctrl+Tab** opens an overview of all tabs and stays open until you pick one; type part of a word to find one by its name, its pages or what they are about.
+- **Tabs as a tree.** Each tab's navigation is shown as a branching tree of breadcrumbs, so you can go back to any earlier page and follow a different link without losing the path you were on. The current page is highlighted in it; **Ctrl+E** and the arrow keys walk it. **Ctrl+Tab** opens an overview of all tabs and stays open until you pick one; type part of a word to find one by its name, its pages or what they are about.
 
 The assistant works in the open: it says what it is doing, and every action on a page waits for your approval.
 
 ![The assistant reading a page and asking permission to type a search into it, with Allow, Allow for this run and Deny buttons](docs/images/assistant.png)
 
-![A stack of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is shown above the tree, with the keys to walk it below](docs/images/stack-tree.png)
+![A stack of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is highlighted, with the keys to walk the tree below](docs/images/stack-tree.png)
 
 ![The overview of all stacks: cards with a picture, name, colour and icon, and a search field above them](docs/images/stack-overview.png)
 
