@@ -1,6 +1,6 @@
 # 0043. Draw the assistant's answers from the tokens of marked
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Features: agent
 - Spec: clickable-heron-q4v7md
