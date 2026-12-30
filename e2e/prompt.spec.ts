@@ -10,7 +10,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test'
-import { newProfile } from './profile'
+import { MENU_BAR, newProfile } from './profile'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -296,7 +296,7 @@ test('Ctrl+mouse wheel zooms what is under the pointer, and Actual Size resets b
   }
 })
 
-test('the menu bar is hidden; its shortcuts work and /menu runs its items', async () => {
+test('the native menu bar is hidden, on Alt too; its shortcuts work and /menu runs its items', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -340,24 +340,14 @@ test('the menu bar is hidden; its shortcuts work and /menu runs its items', asyn
     await expect(assistant).toBeVisible()
     await expect(prompt).toBeFocused()
 
-    // Alt shows the menu bar (Windows, Linux); the page view shrinks with the window's content.
-    const layout = () =>
-      app.evaluate(({ BrowserWindow }) => {
-        const window = BrowserWindow.getAllWindows()[0]!
-        const [view] = window.contentView.children
-        return {
-          menuBar: window.isMenuBarVisible(),
-          fits: view!.getBounds().y + view!.getBounds().height === window.getContentSize()[1],
-        }
-      })
+    // Alt doesn't bring the native menu bar out: it belongs to shortcuts such as Alt+→.
     if (process.platform !== 'darwin') {
+      const nativeBar = () =>
+        app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isMenuBarVisible())
       await pressInPage([{ keyCode: 'Alt' }])
-      await expect.poll(layout).toEqual({ menuBar: true, fits: true })
-      // Alt again or a click hides it, but the shown menu bar takes the keys sendInputEvent sends.
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0]!.setMenuBarVisibility(false),
-      )
-      await expect.poll(layout).toEqual({ menuBar: false, fits: true })
+      await window.waitForTimeout(300)
+      expect(await nativeBar()).toBe(false)
+      expect((await pageBounds(app))!.y).toBe(MENU_BAR)
       await openPrompt(app, window)
     }
 
@@ -547,7 +537,7 @@ test('a question runs the assistant, which drives the browser and stores the act
     // The page sits between the stacks and the assistant panel and keeps its size while the conversation grows.
     await expect(window.getByRole('status')).toHaveCount(0)
     // The page view follows the acting frame's removal a moment after the status line goes.
-    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: 0 })
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: MENU_BAR })
     const before = (await pageBounds(app))!
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')

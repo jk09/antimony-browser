@@ -28,6 +28,13 @@ function chromeUiUrl(): string {
   return pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
 }
 
+/**
+ * The chrome UI draws the menu bar (features/menu, ADR 0045). The native one stays hidden, its
+ * accelerators working; not `autoHideMenuBar`, with which Alt would show it. No effect on a window
+ * that has no menu yet.
+ */
+const hideNativeMenuBar = (window: BrowserWindow) => window.setMenuBarVisibility(false)
+
 /** A window with the chrome UI, locked to `url`. */
 function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): BrowserWindow {
   const window = new BrowserWindow({
@@ -36,10 +43,6 @@ function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): Brow
     minHeight: 320,
     title: windowTitle,
     show: false,
-    // No menu bar on Windows and Linux, so the page gets the space; `/menu` in the prompt reaches
-    // every item (features/menu). Auto-hide, not setMenuBarVisibility(false): a hidden menu bar
-    // drops its accelerators on Linux. Alt still shows it until the next Alt or a click.
-    autoHideMenuBar: true,
     webPreferences: {
       ...secureWebPreferences,
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -49,6 +52,7 @@ function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): Brow
       backgroundThrottling: false,
     },
   })
+  hideNativeMenuBar(window)
   applyAppIcon(window)
   window.once('ready-to-show', () => window.show())
   hardenChromeUi(window.webContents, url)
@@ -111,6 +115,7 @@ async function createWindow(): Promise<void> {
   }
   window.once('show', () => void tellDamaged(window))
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(fileMenu, process.platform, zoom)))
+  hideNativeMenuBar(window)
 
   await window.loadURL(url)
 }

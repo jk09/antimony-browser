@@ -2,6 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+/** The height of the menu bar over the page (macOS has its own). */
+export const MENU_BAR = process.platform === 'darwin' ? 0 : 28
+
 /**
  * A fresh user data directory without a home page, so the tests never reach the default one
  * (bing.com) and start without a stack. The welcome page counts as seen unless `welcome` is set,

@@ -12,7 +12,7 @@ import { branchesAt, trailOf } from '../shared/trail'
 import { leadsTo } from '../shared/walk'
 import { Tree, treeKeys, type Leaving } from './PageTree'
 import { ariaShortcut, AudioButton, counted, hint } from './parts'
-import { useDismiss } from './useDismiss'
+import { useDismiss } from '../../../app/renderer/useDismiss'
 
 /** How long a page that was asked for may take before a press counts from the current page again. */
 const ASKED_MS = 3000

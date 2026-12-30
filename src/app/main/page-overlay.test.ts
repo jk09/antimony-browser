@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, WebContents } from 'electron'
-import { channels, SEARCH_POPUP } from '../ipc'
 
 class FakeContents {
   listeners = new Map<string, (event?: unknown) => void>()
@@ -35,7 +34,10 @@ vi.mock('electron', () => ({
   webContents: { getFocusedWebContents: () => null },
   app: {},
 }))
-const { provideSearchPopup } = await import('./search-popup')
+const { providePageOverlay } = await import('./page-overlay')
+
+const SEARCH_POPUP = 'search'
+const PLACE = 'test:place'
 
 type Asked = { url: string; frameName: string }
 type Answer = { action: string; createWindow?: (options: object) => WebContents }
@@ -62,31 +64,35 @@ function setUp() {
   } as unknown as BrowserWindow
   const ipc = {
     handle: (channel: string, handler: typeof place) => {
-      if (channel === channels.placeSearch) place = handler
+      if (channel === PLACE) place = handler
     },
     send: () => {},
   }
   const opened = vi.fn()
-  provideSearchPopup(window, ipc, opened)
+  providePageOverlay(window, ipc, { name: SEARCH_POPUP, place: PLACE }, opened)
+  const other = vi.fn()
+  providePageOverlay(window, ipc, { name: 'menu', place: 'test:place-menu' }, other)
   const open = () => {
     ask({ url: 'about:blank', frameName: SEARCH_POPUP }).createWindow!({
       webPreferences: { preload: 'preload.cjs', sandbox: false },
     })
     return views.at(-1)!
   }
-  return { ask, place, children, chromeUi, opened, open }
+  return { ask, place, children, chromeUi, opened, other, open }
 }
 
-describe('the search popup over the page', () => {
+describe('a popup over the page', () => {
   beforeEach(() => void (views.length = 0))
 
-  it('is the only window the chrome UI may open, without a preload and locked', () => {
-    const { ask, open, opened } = setUp()
+  it('is the only kind of window the chrome UI may open, without a preload and locked', () => {
+    const { ask, open, opened, other } = setUp()
     expect(ask({ url: 'https://site.example', frameName: SEARCH_POPUP }).action).toBe('deny')
-    expect(ask({ url: 'about:blank', frameName: 'other' }).action).toBe('deny')
+    expect(ask({ url: 'about:blank', frameName: 'unknown' }).action).toBe('deny')
     const view = open()
     expect(view.options.webPreferences).toMatchObject({ preload: undefined, sandbox: true })
     expect(opened).toHaveBeenCalledWith(view.webContents)
+    expect(other).not.toHaveBeenCalled()
+    expect(ask({ url: 'about:blank', frameName: 'menu' }).action).toBe('allow')
     const event = { preventDefault: vi.fn() }
     view.webContents.listeners.get('will-navigate')!(event)
     expect(event.preventDefault).toHaveBeenCalled()

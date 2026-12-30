@@ -1,3 +1,5 @@
+import type { OverlayBox } from '../../shared/overlay'
+
 export const channels = {
   state: 'stacks:state',
   goToNode: 'stacks:go-to-node',
@@ -69,14 +71,6 @@ export type StackCommand =
 
 /** The name the chrome UI opens the search popup's own view with (`window.open`). */
 export const SEARCH_POPUP = 'stack-search'
-
-/** Where a popup goes in the window, in the chrome UI's CSS pixels. */
-export interface PopupBox {
-  x: number
-  y: number
-  width: number
-  height: number
-}
 
 /** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
 export const stackColors = [
@@ -375,7 +369,7 @@ export interface StacksApi {
   /** Shows the pages as breadcrumbs over the page, or as a list beside it; kept after a restart. */
   setBreadcrumbs(breadcrumbs: boolean): Promise<void>
   /** Shows the search popup's view (the window opened as `SEARCH_POPUP`) there, over the page. */
-  placeSearch(box: PopupBox): Promise<void>
+  placeSearch(box: OverlayBox): Promise<void>
   /**
    * The stack's outline as text for the model, or, for `name/ref`, that page; null if no stack
    * (or page) has that name.

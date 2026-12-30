@@ -43,31 +43,53 @@ const menu = {
   ],
 }
 
-let pageContents: object | null = null
+class FakeContents {
+  session = 'browsing'
+  listeners = new Map<string, () => void>()
+  id: string
+  constructor(id: string) {
+    this.id = id
+  }
+  on = (name: string, listener: () => void) => this.listeners.set(name, listener)
+  focus = vi.fn(() => this.listeners.get('focus')?.())
+}
+
+const page = new FakeContents('page')
+let pageContents: FakeContents | null = null
 let onArea: (area: unknown) => void = () => {}
-vi.mock('electron', () => ({ Menu: { getApplicationMenu: () => menu } }))
+let area: unknown = null
+vi.mock('electron', () => ({
+  Menu: { getApplicationMenu: () => menu },
+  app: { on: () => {} },
+  webContents: { getAllWebContents: () => [page] },
+}))
 vi.mock('../navigation/main', () => ({
   onPageArea: (listener: typeof onArea) => (onArea = listener),
+  pageAreaOf: () => area,
 }))
+const providePageOverlay = vi.fn()
+vi.mock('../../app/main/page-overlay', () => ({ providePageOverlay }))
 
-const { register } = await import('./main')
-const { channels } = await import('./ipc')
+const { followKeyboard, register } = await import('./main')
+const { channels, MENU_POPUP } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const ipc = { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() }
   const ctx = {
-    window: { webContents: { id: 'chrome-ui' } },
+    window: { webContents: new FakeContents('chrome-ui') },
     everyWindow: ipc,
+    browsingSession: 'browsing',
   }
   register(ctx as unknown as MainContext)
   // The window whose prompt runs the item.
-  onArea({ window: ctx.window, ipc, contents: () => pageContents })
+  area = { window: ctx.window, ipc, contents: () => pageContents }
+  onArea(area)
   return { ctx, call: (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args) }
 }
 
 describe('menu main', () => {
-  it('lists visible items as a named tree without separators or Electron objects', () => {
+  it('lists visible items as a named tree without Electron objects, separators as a mark on the next', () => {
     const { call } = setup()
     const platformKey = process.platform === 'darwin' ? 'Cmd' : 'Ctrl'
     expect(call(channels.items)).toEqual([
@@ -77,7 +99,7 @@ describe('menu main', () => {
         enabled: true,
         children: [
           { name: 'open-location', label: 'Open Location…', enabled: true },
-          { name: 'quit', label: 'Quit', enabled: true },
+          { name: 'quit', label: 'Quit', enabled: true, separated: true },
         ],
       },
       {
@@ -111,7 +133,7 @@ describe('menu main', () => {
     expect(call(channels.run, ['view', 'zoom-in'])).toEqual({ ok: true })
     expect(zoomIn.click).toHaveBeenCalledWith({}, ctx.window, ctx.window.webContents)
 
-    pageContents = { id: 'page' }
+    pageContents = page
     expect(call(channels.run, ['edit', 'copy'])).toEqual({ ok: true })
     expect(copy.click).toHaveBeenCalledWith({}, ctx.window, pageContents)
     pageContents = null
@@ -141,6 +163,74 @@ describe('menu main', () => {
     })
   })
 
+  it('runs a menu bar item on what had the keyboard before the bar was pressed', () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, call } = setup()
+      const ui = ctx.window.webContents
+      pageContents = page
+      page.focus()
+      vi.advanceTimersByTime(5000)
+      // The press takes the keyboard from the page just before the bar is heard of.
+      ui.focus()
+      call(channels.barOpening)
+      vi.advanceTimersByTime(5000)
+      page.focus.mockClear()
+      expect(call(channels.barPick, ['edit', 'copy'])).toEqual({ ok: true })
+      expect(copy.click).toHaveBeenLastCalledWith({}, ctx.window, page)
+      expect(page.focus).toHaveBeenCalled()
+
+      // Now the prompt has it.
+      ui.focus()
+      vi.advanceTimersByTime(5000)
+      call(channels.barOpening)
+      call(channels.barPick, ['edit', 'copy'])
+      expect(copy.click).toHaveBeenLastCalledWith({}, ctx.window, ui)
+      ui.focus.mockClear()
+      call(channels.barLeave)
+      expect(ui.focus).toHaveBeenCalled()
+
+      // A page that is gone can't take it back.
+      page.focus()
+      call(channels.barOpening)
+      pageContents = null
+      call(channels.barPick, ['edit', 'copy'])
+      expect(copy.click).toHaveBeenLastCalledWith({}, ctx.window, ui)
+    } finally {
+      pageContents = null
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes a return to the chrome UI for what it is, not for a press on the bar', () => {
+    let now = 0
+    const keyboard = followKeyboard(() => now)
+    keyboard.focused('ui')
+    expect(keyboard.origin()).toBe('ui')
+    keyboard.focused('page')
+    now = 1000
+    keyboard.focused('ui')
+    expect(keyboard.origin()).toBe('page')
+    // Back from another app, with the prompt in use.
+    now = 5000
+    keyboard.focused('ui')
+    expect(keyboard.origin()).toBe('ui')
+  })
+
+  it('draws the open menu over the page, where shortcuts wait', () => {
+    providePageOverlay.mockClear()
+    const { ctx } = setup()
+    expect(providePageOverlay).toHaveBeenCalledWith(
+      ctx.window,
+      expect.anything(),
+      { name: MENU_POPUP, place: channels.barPlace },
+      expect.any(Function),
+    )
+    const contents = { setIgnoreMenuShortcuts: vi.fn() }
+    providePageOverlay.mock.calls[0]![3](contents)
+    expect(contents.setIgnoreMenuShortcuts).toHaveBeenCalledWith(true)
+  })
+
   it('rejects malformed paths', () => {
     const { call } = setup()
     for (const bad of [
@@ -153,6 +243,7 @@ describe('menu main', () => {
       Array(9).fill('view'),
     ]) {
       expect(() => call(channels.run, bad)).toThrow(TypeError)
+      expect(() => call(channels.barPick, bad)).toThrow(TypeError)
     }
   })
 })

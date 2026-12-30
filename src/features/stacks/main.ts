@@ -4,6 +4,7 @@ import { app } from 'electron'
 import type { BrowserWindow, WebContents } from 'electron'
 import type { ExtraWindow, MainContext } from '../../app/main/features'
 import { openOrSetAside } from '../../app/main/damaged-files'
+import { providePageOverlay } from '../../app/main/page-overlay'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import { complete, onRunStart, provideStacks, type StackInfo } from '../agent/main'
@@ -28,6 +29,7 @@ import {
   channels,
   DEFAULT_HOME,
   MAX_STACK_QUERY,
+  SEARCH_POPUP,
   SYSTEM_STACK,
   MAX_SUMMARIZED_STACKS,
   type ClosedBranch,
@@ -46,7 +48,6 @@ import {
 } from './ipc'
 import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
-import { provideSearchPopup } from './main/search-popup'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import {
@@ -139,6 +140,8 @@ let systemPageFocus: (() => boolean) | null = null
 export function focusSystemPage(): boolean {
   return systemPageFocus?.() ?? false
 }
+
+const searchPopup = { name: SEARCH_POPUP, place: channels.placeSearch }
 
 export function register({
   window,
@@ -1047,7 +1050,9 @@ export function register({
       raise(window)
     })
     catchKeys(own.window.webContents)
-    provideSearchPopup(own.window, own.ipc, (contents) => catchKeys(contents, () => own))
+    providePageOverlay(own.window, own.ipc, searchPopup, (contents) =>
+      catchKeys(contents, () => own),
+    )
     // Closed by the user: the stack goes back to the others, its page as it is. Before the window
     // is gone, or it would take the page view with it.
     own.window.on('close', () => {
@@ -1355,7 +1360,7 @@ export function register({
       command(name, owner())
     })
   catchKeys(window.webContents)
-  provideSearchPopup(window, ipc, catchKeys)
+  providePageOverlay(window, ipc, searchPopup, catchKeys)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === browsingSession) catchKeys(contents)
   })

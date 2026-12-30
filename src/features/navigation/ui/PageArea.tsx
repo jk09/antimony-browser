@@ -24,7 +24,7 @@ export function PageArea({ children }: { children?: ReactNode }) {
       }
       // A zoom of the chrome UI changes devicePixelRatio but not always the insets; main scales
       // them by the zoom factor, so it needs them again. The same goes for a change of the
-      // window's content size without a window resize (the menu bar shown with Alt).
+      // window's content size without a window resize.
       const key = JSON.stringify([
         insets,
         window.devicePixelRatio,

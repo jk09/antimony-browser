@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { PageOverlay } from '../../../app/renderer/PageOverlay'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
-import { SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
+import { SEARCH_POPUP, SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { Breadcrumbs } from './Breadcrumbs'
@@ -16,7 +17,6 @@ import {
   WindowIcon,
 } from './parts'
 import { KeyHint, Tree, type Leaving } from './PageTree'
-import { PageOverlay } from './PageOverlay'
 import { SearchPopup } from './SearchPopup'
 import { StackBadge } from './StackBadge'
 import { UndoClose } from './UndoClose'
@@ -390,7 +390,12 @@ export function TabList({
       {!breadcrumbs && searchPopup}
       {searchPopup && breadcrumbs && (
         // The page would cover it, or it would push the page down.
-        <PageOverlay opener={glass} width={searchWidth}>
+        <PageOverlay
+          name={SEARCH_POPUP}
+          place={api.stacks.placeSearch}
+          opener={glass}
+          width={searchWidth}
+        >
           {searchPopup}
         </PageOverlay>
       )}
