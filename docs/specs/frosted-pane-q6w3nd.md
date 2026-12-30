@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The overview of all stacks is semi-transparent, like Alt+Tab on Windows |
 | **Spec ID** | frosted-pane-q6w3nd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 14:14 +00:00 |
-| **Last updated** | 2026-12-30 14:14 +00:00 |
+| **Last updated** | 2026-12-30 14:56 +00:00 |
 | **Affected features** | stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [lofty-gallery-m7r2xd](./lofty-gallery-m7r2xd.md) (the overview), [ADR 0038](../adr/0038-draw-the-page-search-over-the-page-in-a-view-of-its-own.md) |

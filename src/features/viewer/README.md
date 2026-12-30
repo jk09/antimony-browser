@@ -12,12 +12,12 @@ Shows the open page simplified, its main text and pictures in one column with th
 - The page's own scripts can't reach the copy, and only listed elements and attributes are copied: no scripts, styles, forms, frames or handlers – `e2e/viewer.spec.ts`
 - Leaving gives the page back as it was: scroll position, `inert`, `overflow` – `e2e/viewer.spec.ts`
 - Text and links have at least 4.5:1 on any background – `shared/settings.test.ts`
-- Stays on for the next pages of the tab; a page without text is shown as it is, and the bar says so – `main.test.ts › stays on…`
+- Stays on for the next pages of the tab, also of the one open at startup; a page without text is shown as it is, and the bar says so – `main.test.ts › stays on…`, `e2e/viewer.spec.ts`
 - Find in page finds the copy only; the assistant reads the page underneath, and its clicks and typing turn the viewer off first – `e2e/viewer.spec.ts`, `e2e/prompt.spec.ts › with page access…`
 
 ## Dependencies
 - Features: navigation (`onPageArea`, `focusedPageArea`); agent calls `leaveSimplified`
-- App: `createJsonStore`, `ctx.fileMenu` (ADR 0003), `src/shared/contrast.ts`
+- App: `createJsonStore`, `onWebPage` (`src/app/main/web-pages.ts`), `ctx.fileMenu` (ADR 0003), `src/shared/contrast.ts`
 - Electron: `executeJavaScriptInIsolatedWorld` (world 1005), `before-input-event`
 - Stored data: `userData/viewer-settings.json` (font, size, background, width)
 
