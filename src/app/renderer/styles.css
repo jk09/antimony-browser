@@ -398,7 +398,7 @@ textarea {
   outline-offset: -2px;
 }
 
-/* A row's × shows on its hover or focus; the current page's, over the tree, always. */
+/* A row's × shows on its hover or focus; the current page's always. */
 .stack-row-close {
   flex-shrink: 0;
   align-self: flex-start;
@@ -407,7 +407,7 @@ textarea {
   margin: 1px 2px 0 auto;
 }
 
-.stack-row:not(:hover, :focus-within) .stack-row-close {
+.stack-row:not(:hover, :focus-within, .active) .stack-row-close {
   visibility: hidden;
 }
 
@@ -544,36 +544,6 @@ textarea {
   font-weight: 600;
 }
 
-/* The page on screen: over the tree, which scrolls beneath it. */
-.stack-current {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.stack-current-title {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.stack-current .stack-row-close {
-  align-self: center;
-  margin-top: 0;
-}
-
 .stack-keys {
   display: flex;
   flex-shrink: 0;
@@ -595,7 +565,7 @@ textarea {
   font: inherit;
 }
 
-/* Quieter than the current page over it; the row pointed at or focused is in full colour. */
+/* Quieter than the current page in it; the row pointed at or focused is in full colour. */
 .stack-tree {
   margin: 2px 0 0;
   padding: 0;
@@ -617,8 +587,20 @@ textarea {
   background: var(--hover);
 }
 
-.stack-row:is(:hover, :focus, .active) {
+.stack-row:is(:hover, :focus) {
   color: var(--text);
+}
+
+/* The page on screen, as in the breadcrumbs (.crumb.active). */
+.stack-row.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stack-row > .stack-loading {
+  flex-shrink: 0;
+  align-self: center;
 }
 
 .stack-row:focus-visible {
@@ -767,6 +749,7 @@ textarea {
 
 .stack-row-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   padding: 3px 6px 3px 2px;

@@ -68,7 +68,7 @@ describe.each([
     }
   })
 
-  it('has muted and normal text of at least 4.5:1 on the current page over the stack’s tree', () => {
+  it('has muted and normal text of at least 4.5:1 on the current page’s row and crumb', () => {
     const tint = mix(theme.colors.accent, theme.colors['panel-bg'], 0.18)
     expect(contrast(theme.colors.muted, tint)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(theme.colors.text, tint)).toBeGreaterThanOrEqual(4.5)
