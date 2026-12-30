@@ -41,6 +41,7 @@ export const stacksBridge: StacksApi = {
   summarizeHistory: (stackIds) => ipcRenderer.invoke(channels.summarizeHistory, stackIds),
   restore: (stackId) => ipcRenderer.invoke(channels.restore, stackId),
   restorePage: (stackId, pageId) => ipcRenderer.invoke(channels.restorePage, { stackId, pageId }),
+  openVisited: (url) => ipcRenderer.invoke(channels.openVisited, url),
   deleteRecord: (stackId) => ipcRenderer.invoke(channels.deleteRecord, stackId),
   requestHistory: (query) => ipcRenderer.invoke(channels.requestHistory, query),
   onOpenHistory: (listener) => {

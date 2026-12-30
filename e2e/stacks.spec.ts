@@ -705,6 +705,26 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     await window.keyboard.press('Escape')
     await expect(overview).toBeHidden()
 
+    // A page picked in the history brings its stack back, at that page.
+    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    await prompt.fill('/history')
+    await prompt.press('Enter')
+    const visited = window.getByRole('list', { name: 'History results' })
+    await visited.getByRole('button', { name: 'Page A', exact: true }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await expect(visited).toBeHidden()
+    await expect(tree.getByRole('treeitem')).toHaveCount(2)
+    // Its other page goes to that node, adding none.
+    await prompt.fill('/history')
+    await prompt.press('Enter')
+    await visited.getByRole('button', { name: 'Page B', exact: true }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
+    await expect(tree.getByRole('treeitem')).toHaveCount(2)
+    await (await openOverview(window)).getByRole('button', { name: 'Close page-a' }).click()
+    await expect.poll(() => shownUrl(app)).not.toBe(`${origin}/b`)
+    await window.keyboard.press('Escape')
+    await expect(overview).toBeHidden()
+
     // From the pages view of /history to its stacks view.
     await prompt.fill('/history')
     await prompt.press('Enter')

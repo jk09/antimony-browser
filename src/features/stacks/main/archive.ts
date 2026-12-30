@@ -1,6 +1,7 @@
 // The stack history: every stack and every page that was ever in its tree, open or closed.
 // node:sqlite is built into Electron's Node (no native module).
 import { DatabaseSync } from 'node:sqlite'
+import { translationIn } from '../../../shared/translated-url'
 import type { RecordedPage, RecordedStack, Stack, StackNode } from '../ipc'
 import { isStackColor, isStackIcon } from '../shared/look'
 import { propsOf, type RecordedNode } from '../shared/recorded'
@@ -296,6 +297,28 @@ export class StackArchive {
       .prepare('SELECT page_key FROM pages WHERE stack_id = ? AND node_id = ?')
       .get(stackId, nodeId) as Row | undefined
     return row ? String(row['page_key']) : null
+  }
+
+  /**
+   * Where to open the page history knows by this key: a stack that still has it open first, then
+   * the one where it was visited last. The page itself comes before a translation of it.
+   */
+  findPage(key: string): { stackId: string; pageId: number } | null {
+    const rows = this.db
+      .prepare(
+        `SELECT p.stack_id, p.node_id, p.url,
+           p.closed_at IS NULL AND s.closed_at IS NULL AS open
+         FROM pages p JOIN stacks s ON s.id = p.stack_id WHERE p.page_key = ?
+         ORDER BY open DESC, p.last_visited_at DESC, p.node_id DESC`,
+      )
+      .all(key) as Row[]
+    const best = rows[0]
+    if (!best) return null
+    const alike = rows.filter(
+      (row) => row['stack_id'] === best['stack_id'] && row['open'] === best['open'],
+    )
+    const page = alike.find((row) => translationIn(String(row['url'])) === null) ?? best
+    return { stackId: String(page['stack_id']), pageId: Number(page['node_id']) }
   }
 
   /** The history keys of a stack's pages, each once, last visited first. */

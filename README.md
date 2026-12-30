@@ -30,7 +30,7 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![The overview of all stacks: cards with a picture, name, colour and icon, and a search field above them](docs/images/stack-overview.png)
 
-`/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; a note turns a page into a bookmark.
+`/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; picking a page opens it in the stack it belongs to, which is brought back if you closed it, and a note turns a page into a bookmark.
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
 

@@ -107,7 +107,7 @@ describe('RecallView', () => {
         .map((b) => b.textContent),
     ).toEqual(['Lions of the Serengetiexample.com/1'])
     fireEvent.click(within(list).getByRole('button'))
-    expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/1')
+    await waitFor(() => expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/1'))
     act(() => emit.leaveSystem())
     expect(screen.queryByRole('region', { name: 'Recall' })).toBeNull()
     expect(document.querySelector('.recall-view')!.textContent).toContain('savanna')
@@ -128,7 +128,7 @@ describe('RecallView', () => {
     const width = (button: HTMLElement) => parseFloat(button.parentElement!.style.width)
     expect(width(lions)).toBeGreaterThan(width(zoo))
     fireEvent.click(zoo)
-    expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/2')
+    await waitFor(() => expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/2'))
   })
 
   it('sends a sketch, says screenshots go to the model, and follows the suggested view', async () => {
