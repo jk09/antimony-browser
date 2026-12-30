@@ -1,6 +1,6 @@
 # 0040. Give a translation a page of its own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Features: translate, stacks, history
 - Spec: paper-twin-v4n8qs
