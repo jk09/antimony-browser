@@ -11,3 +11,4 @@
 - `kind: 'import'` tools read local files: the model-called form is always approved (never covered by `allowAll`), and the result goes back as one line, never the file's content (ADR 0017).
 - Macros are data – replayable tool calls checked with `checkStep` – never code. `kind: 'macro'` tools touch neither the page nor the browser; keep their approval-after-reading rule (`steeredMacro`) when adding new ones.
 - The CLI is the only backend (ADR 0015): don't add another model client or store an API key without a new ADR.
+- Answers can carry text of web pages: never use marked's HTML output or `dangerouslySetInnerHTML` for them; a new kind of token gets a case in `ui/Answer.tsx` (ADR 0043).

@@ -387,6 +387,8 @@ export async function inspect(browser: BrowserPort, selector: string, focus = fa
 
 export const MAX_HISTORY_QUERY = 500
 const MAX_HISTORY_RESULTS = 20
+/** Long enough for nearly every address: a cut one can't be a link in the answer. */
+const MAX_HISTORY_URL = 1000
 
 const clip = (value: string, max: number) =>
   value.length > max ? `${value.slice(0, max)}…` : value
@@ -399,7 +401,7 @@ export function formatHistory(pages: HistoryHit[], notice?: string): string {
     const date = new Date(page.lastVisitAt).toISOString().slice(0, 10)
     const about = page.summary ?? page.description
     return [
-      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, 300)}`,
+      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, MAX_HISTORY_URL)}`,
       `last visited ${date}, ${visits}`,
       ...(page.note ? [`note: ${oneLine(clip(page.note, 500))}`] : []),
       ...(about ? [`about: ${oneLine(clip(about, 400))}`] : []),
@@ -436,7 +438,7 @@ export function formatRecall(result: HistoryRecall, shown: boolean): string {
   const lines = result.pages.slice(0, MAX_HISTORY_RESULTS).map((page, index) => {
     const date = new Date(page.lastVisitAt).toISOString().slice(0, 10)
     return [
-      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, 300)}`,
+      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, MAX_HISTORY_URL)}`,
       `score ${page.score.toFixed(2)}`,
       `last visited ${date}`,
       ...(page.keywords.length > 0 ? [`keywords: ${page.keywords.join(', ')}`] : []),
