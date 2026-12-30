@@ -100,6 +100,27 @@ export function WindowIcon({ back = false }: { back?: boolean }) {
   )
 }
 
+/** What the button switches to: a row of breadcrumbs over the page, or a list beside it. */
+export function LayoutIcon({ breadcrumbs }: { breadcrumbs: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+      <path d={breadcrumbs ? 'M2 6.5h12' : 'M6.5 2.5v11'} />
+    </svg>
+  )
+}
+
 /** `text` with the query's words marked. */
 export function Highlight({ text, query }: { text: string; query: string }) {
   const parts: ReactNode[] = []

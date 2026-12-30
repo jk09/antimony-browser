@@ -15,6 +15,8 @@ export interface StoredStacks {
   current: string | null
   stacks: Stack[]
   home: string | null
+  /** The pages are shown as breadcrumbs, not as a list. */
+  breadcrumbs?: true
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -117,5 +119,6 @@ export function parseStoredStacks(raw: unknown): StoredStacks {
     current: stacks.some((stack) => stack.id === current) ? current : null,
     stacks,
     home,
+    ...(raw['breadcrumbs'] === true && { breadcrumbs: true as const }),
   }
 }

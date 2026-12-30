@@ -27,17 +27,19 @@ export function StackWindow() {
     <div className="shell">
       <ThemeApplier />
       <StacksPanel ownWindow />
-      <div className="workspace">
-        <ActingFrame>
-          <div className="page-column">
-            <PageArea />
-            <ViewerBar />
-            <FindBar />
-          </div>
-        </ActingFrame>
-        <DebugPanel />
+      <div className="shell-main">
+        <div className="workspace">
+          <ActingFrame>
+            <div className="page-column">
+              <PageArea />
+              <ViewerBar />
+              <FindBar />
+            </div>
+          </ActingFrame>
+          <DebugPanel />
+        </div>
+        <Assistant />
       </div>
-      <Assistant />
     </div>
   )
 }

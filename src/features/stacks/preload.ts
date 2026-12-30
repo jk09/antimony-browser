@@ -29,6 +29,7 @@ export const stacksBridge: StacksApi = {
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
   setMuted: (stackId, muted) => ipcRenderer.invoke(channels.setMuted, { stackId, muted }),
+  setBreadcrumbs: (breadcrumbs) => ipcRenderer.invoke(channels.setBreadcrumbs, breadcrumbs),
   history: (query) => ipcRenderer.invoke(channels.history, query),
   historyPages: (stackId) => ipcRenderer.invoke(channels.historyPages, stackId),
   historyPicture: (stackId, pageId) =>

@@ -1113,6 +1113,20 @@ describe('stacks main', () => {
     expect(again.call(channels.home)).toBeNull()
   })
 
+  it('shows the pages as breadcrumbs or as a list, also after a restart', () => {
+    const first = setup()
+    expect(first.state()).not.toHaveProperty('breadcrumbs')
+    expect(() => first.call(channels.setBreadcrumbs, 'yes')).toThrow(TypeError)
+    first.call(channels.setBreadcrumbs, true)
+    expect(first.state().breadcrumbs).toBe(true)
+    quitListeners.forEach((listener) => listener())
+
+    const again = setup(first.dir)
+    expect(again.state().breadcrumbs).toBe(true)
+    again.call(channels.setBreadcrumbs, false)
+    expect(again.state()).not.toHaveProperty('breadcrumbs')
+  })
+
   it('loads the home page in an empty current stack instead of opening another', () => {
     const { call } = setup()
     call(channels.create)
