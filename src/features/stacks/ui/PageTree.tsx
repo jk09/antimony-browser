@@ -3,7 +3,7 @@ import { useMemo, useRef, type CSSProperties, type FocusEvent, type KeyboardEven
 import type { StackRow, StacksState, StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { leadsTo, walk, type Step } from '../shared/walk'
-import { hint, pageStepHint } from './parts'
+import { ariaShortcut, AudioButton, hint, pageStepHint } from './parts'
 
 const LANE_PX = 12
 /** Deeper branches share the last lane, so titles keep their room. */
@@ -43,14 +43,19 @@ function Row({
   row,
   guide,
   active,
+  loading,
+  stack,
   leavesAt,
   onPick,
   onClose,
 }: {
   row: StackRow
   guide: Guide
-  /** The current page: its × and sound button are over the tree (`CurrentPage`). */
+  /** The page on screen: highlighted, with its × always there. */
   active: boolean
+  loading: boolean
+  /** The stack in the list: its tab shows the active page, so only that row can have sound. */
+  stack: StackSummary | undefined
   /** Set on a page that is closed already: when it starts to disappear, in milliseconds. */
   leavesAt: number | undefined
   onPick: (row: StackRow) => void
@@ -100,22 +105,23 @@ function Row({
       <span className="stack-row-text">
         <span className="stack-row-title">{label}</span>
       </span>
-      {!active && (
-        <button
-          type="button"
-          className="stack-row-close"
-          aria-label={`Close ${label}`}
-          title="Close page"
-          tabIndex={-1}
-          disabled={!onClose}
-          onClick={(event) => {
-            event.stopPropagation()
-            onClose?.(row)
-          }}
-        >
-          ×
-        </button>
-      )}
+      {active && loading && <span className="stack-loading" aria-label="Loading" />}
+      {active && stack && <AudioButton stack={stack} label={label} />}
+      <button
+        type="button"
+        className="stack-row-close"
+        aria-label={`Close ${label}`}
+        title={active ? `Close page (${hint('close-page')})` : 'Close page'}
+        aria-keyshortcuts={active ? ariaShortcut('close-page') : undefined}
+        tabIndex={active ? 0 : -1}
+        disabled={!onClose}
+        onClick={(event) => {
+          event.stopPropagation()
+          onClose?.(row)
+        }}
+      >
+        ×
+      </button>
     </li>
   )
 }
@@ -188,6 +194,8 @@ export function Tree({
   rows,
   activeId,
   leaving,
+  loading = false,
+  stack,
   onPick,
   onClose,
   onLeave,
@@ -199,6 +207,9 @@ export function Tree({
   rows: StackRow[]
   activeId: number | null
   leaving: Leaving | null
+  /** Whether the page on screen loads, and its stack for the sound; the breadcrumbs show both. */
+  loading?: boolean
+  stack?: StackSummary | undefined
   onPick: (row: StackRow) => void
   onClose: ((row: StackRow) => void) | undefined
   /** Escape in the tree. */
@@ -253,6 +264,8 @@ export function Tree({
           row={row}
           guide={lines[index]!}
           active={row.id === activeId}
+          loading={loading}
+          stack={stack}
           leavesAt={leaving?.starts.get(row.id)}
           onPick={onPick}
           onClose={onClose}

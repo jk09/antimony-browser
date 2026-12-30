@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
-import { SYSTEM_STACK, type StackRow, type StacksState, type StackSummary } from '../ipc'
+import { SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { Breadcrumbs } from './Breadcrumbs'
@@ -25,48 +25,11 @@ const reducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The page on screen, over the tree and always in view; a click finds it in the tree. */
-function CurrentPage({
-  row,
-  loading,
-  stack,
-  onFind,
-  onClose,
-}: {
-  row: StackRow
-  loading: boolean
-  /** The stack in the list: its tab shows this page, so its sound is this page's. */
-  stack: StackSummary | undefined
-  onFind: () => void
-  onClose: ((row: StackRow) => void) | undefined
-}) {
-  const label = row.title || row.url
-  return (
-    <div className="stack-current" role="group" aria-label="Current page">
-      <button type="button" className="stack-current-title" title={row.url} onClick={onFind}>
-        <span className="stack-row-title">{label}</span>
-        {loading && <span className="stack-loading" aria-label="Loading" />}
-      </button>
-      {stack && <AudioButton stack={stack} label={label} />}
-      <button
-        type="button"
-        className="stack-row-close"
-        aria-label={`Close ${label}`}
-        title={`Close page (${hint('close-page')})`}
-        aria-keyshortcuts={ariaShortcut('close-page')}
-        disabled={!onClose}
-        onClick={() => onClose?.(row)}
-      >
-        ×
-      </button>
-    </div>
-  )
-}
-
 /**
  * The stacks panel's content: the current stack's name, which opens the overview of all stacks, and
- * the page on screen, and under it all its pages with guide lines from each page to the ones opened
- * from it. Clicking a page goes to it and leaves the tree as it is. `onReveal` shows the panel, before Ctrl/Cmd+E focuses something in it.
+ * its pages with guide lines from each page to the ones opened from it, the one on screen
+ * highlighted. Clicking a page goes to it and leaves the tree as it is. `onReveal` shows the panel,
+ * before Ctrl/Cmd+E focuses something in it.
  * With `breadcrumbs` the same is one row over the page: the way to the page on screen, and the other
  * branches in lists that open under it.
  * In a window of its own (`ownWindow`) a stack has no others to switch to, only the way back.
@@ -147,6 +110,17 @@ export function TabList({
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView?.({ block: 'nearest' })
   }, [currentStackId, activeId, leaving, breadcrumbs])
+  // Also when the list gets shorter: a smaller window, Undo or more lines of keys under it.
+  const listed = !breadcrumbs && rows.length > 0
+  useEffect(() => {
+    const list = tree.current
+    if (!listed || !list) return
+    const observer = new ResizeObserver(() =>
+      list.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' }),
+    )
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [listed])
   const pick = (row: StackRow) => {
     if (row.id !== activeId) api.stacks.goToNode(row.id).catch(report)
   }
@@ -271,10 +245,6 @@ export function TabList({
   const shown = departing?.current ?? current
   const shownSummary = departing?.whole ? departing.summary : summary
   const shownActiveId = departing?.whole ? departing.current.activeId : activeId
-  // A page just closed is no longer the current one, though its row is still on its way out.
-  const currentRow = (departing?.whole ? departing.current.rows : rows).find(
-    (row) => row.id === shownActiveId,
-  )
   const sounding = ownWindow
     ? []
     : allStacks.filter((stack) => stack.audio !== null && stack !== summary)
@@ -424,15 +394,6 @@ export function TabList({
           {searchPopup}
         </PageOverlay>
       )}
-      {currentRow && !breadcrumbs && (
-        <CurrentPage
-          row={currentRow}
-          loading={loading}
-          stack={shownSummary}
-          onFind={focusActiveRow}
-          onClose={departing?.whole ? undefined : closeRow}
-        />
-      )}
       {rows.length === 0 && !departing && <p className="stack-note">No pages yet</p>}
       {shown && shown.rows.length > 0 && breadcrumbs && (
         <Breadcrumbs
@@ -461,6 +422,8 @@ export function TabList({
             rows={shown.rows}
             activeId={shownActiveId}
             leaving={departing}
+            loading={loading}
+            stack={shownSummary}
             onPick={pick}
             onClose={closeRow}
             onLeave={() => void api.prompt.focusPage()}
