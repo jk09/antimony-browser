@@ -123,7 +123,7 @@ function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAc
   })
   return [
     'You can type three things in the prompt.',
-    section('1. A web address opens the page.', [indent('wikipedia.org')]),
+    section('1. A web address opens the page in a new stack.', [indent('wikipedia.org')]),
     section('2. A command starts with / and runs at once.', [
       ...starters.filter((line) => names.has(line.split(' ')[0]!)).map((line) => indent(line)),
       indent('Type / alone to see all of them. The list marks each one:'),

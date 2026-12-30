@@ -64,7 +64,7 @@ describe('Prompt', () => {
     const { api, box } = await openPrompt()
     type(box, 'example.com')
     press(box, 'Enter')
-    await waitFor(() => expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/'))
+    await waitFor(() => expect(api.stacks.openAddress).toHaveBeenCalledWith('https://example.com/'))
     expect(api.agent.run).not.toHaveBeenCalled()
     expect(api.prompt.record).toHaveBeenCalledWith({ kind: 'url', text: 'https://example.com/' })
     expect(box.value).toBe('')
@@ -390,7 +390,7 @@ describe('Prompt', () => {
     expect(options[0]!.getAttribute('aria-selected')).toBe('true')
     press(box, 'Enter')
     await waitFor(() =>
-      expect(api.navigation.go).toHaveBeenCalledWith('https://www.github.com/jk09'),
+      expect(api.stacks.openAddress).toHaveBeenCalledWith('https://www.github.com/jk09'),
     )
   })
 
@@ -407,7 +407,7 @@ describe('Prompt', () => {
     ])
     fireEvent.click(options[0]!)
     await waitFor(() =>
-      expect(api.navigation.go).toHaveBeenCalledWith('https://en.wikipedia.org/wiki/SQLite'),
+      expect(api.stacks.openAddress).toHaveBeenCalledWith('https://en.wikipedia.org/wiki/SQLite'),
     )
     api.history.suggest.mockClear()
     type(box, '/hist')
@@ -664,7 +664,7 @@ describe('Prompt', () => {
         ],
       },
     ])
-    expect(api.navigation.go).not.toHaveBeenCalled()
+    expect(api.stacks.openAddress).not.toHaveBeenCalled()
   })
 
   it('turns long pasted text into a chip and rejects unsupported files', async () => {

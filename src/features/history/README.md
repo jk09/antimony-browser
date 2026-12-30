@@ -38,7 +38,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Stacks button calls `stacks.requestHistory`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
 - App: `createJsonStore`, `ctx.fileMenu` (ADR 0003)
 - Electron: `powerMonitor`, `executeJavaScriptInIsolatedWorld` (world 1002), `capturePage`, `nativeImage` (scaling screenshots for Recall); `node:sqlite` with FTS5
-- Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`) A damaged file is set aside and announced when the window shows (`openOrSetAside`, `createJsonStore`, `src/app/main/tell-damaged.ts`).
+- Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`). A damaged file is set aside and announced when the window shows (`openOrSetAside`, `createJsonStore`, `src/app/main/tell-damaged.ts`).
 
 ## Security surface
 - The prompt of every window may suggest pages, write notes, clear history, change its settings and open its pages (they show in the browser window; a note is written in the window of its page). Searching, the map and Recall are answered for the browser window only.
@@ -50,4 +50,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs, sturdy-lifeline-k3v8qd · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040

@@ -128,7 +128,9 @@ test('saves a login once it worked, and fills it without a click after a restart
   let app = await launch(userData)
   try {
     await encrypt(app)
-    const { window, page } = await openPage(app)
+    const opened = await openPage(app)
+    const { window } = opened
+    let { page } = opened
     const signIn = async (password: string) => {
       await page.locator('#u').fill('ann')
       await page.locator('#p').fill(password)
@@ -145,7 +147,7 @@ test('saves a login once it worked, and fills it without a click after a restart
     await saveBar(window).getByRole('button', { name: 'Save' }).click()
     await expect(saveBar(window)).toBeHidden()
     // Known now: no offer again. The page is filled in the same run too.
-    await openPage(app)
+    ;({ page } = await openPage(app))
     await expect(page.locator('#p')).toHaveValue('right-pw')
     await page.locator('#p').press('Enter')
     await expect(page.locator('body')).toContainText('Welcome')
@@ -162,19 +164,19 @@ test('saves a login once it worked, and fills it without a click after a restart
   app = await launch(userData)
   try {
     await encrypt(app)
-    const { page } = await openPage(app)
+    let { page } = await openPage(app)
     await expect(page.locator('#u')).toHaveValue('ann')
     await expect(page.locator('#p')).toHaveValue('right-pw')
     await expect(page.frameLocator('iframe').locator('#f')).toHaveValue('')
     // The page can't see the marker its password field got in the isolated world.
     expect(await page.evaluate(() => 'antimonyFilled' in globalThis)).toBe(false)
 
-    await openPage(app, '/two')
+    ;({ page } = await openPage(app, '/two'))
     await expect(page.locator('#u')).toHaveValue('ann')
     await page.locator('#u').press('Enter')
     await expect(page.locator('#p')).toHaveValue('right-pw')
 
-    await openPage(app, '/script')
+    ;({ page } = await openPage(app, '/script'))
     await expect(page.locator('#u')).toHaveValue('ann')
     await expect(page.locator('#p')).toHaveValue('right-pw')
 
@@ -196,7 +198,9 @@ test('offers a login of a two-page sign-in and of one sent by script', async () 
   const app = await launch(newProfile())
   try {
     await encrypt(app)
-    const { window, page } = await openPage(app, '/two')
+    const opened = await openPage(app, '/two')
+    const { window } = opened
+    let { page } = opened
     await page.locator('#u').fill('bob')
     await page.locator('#u').press('Enter')
     await page.locator('#p').fill('right-pw')
@@ -205,7 +209,7 @@ test('offers a login of a two-page sign-in and of one sent by script', async () 
     await saveBar(window).getByRole('button', { name: 'Not now' }).click()
     await expect(saveBar(window)).toBeHidden()
 
-    await openPage(app, '/script')
+    ;({ page } = await openPage(app, '/script'))
     await page.locator('#u').fill('cat@example.com')
     await page.locator('#p').fill('wrong-pw')
     await page.getByRole('button', { name: 'Go' }).click()

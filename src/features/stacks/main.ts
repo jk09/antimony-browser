@@ -847,6 +847,37 @@ export function register({
     changed()
   }
   ipc.handle(channels.create, openNewStack)
+
+  const parseAddress = (value: unknown): string => {
+    const url = parseHome(value)
+    if (url === null) throw new TypeError(`${channels.openAddress} expects an http(s) URL`)
+    return url
+  }
+  /**
+   * Loads a typed address in the stack a window shows while that is still new: without a page, or
+   * with only the home page it opened at. Returns whether it did.
+   */
+  const openInUnused = (stack: Stack | null, url: string): boolean => {
+    const tabId = stack && tabOfStack.get(stack.id)
+    if (!stack || typeof tabId !== 'number') return false
+    if (stack.rootId !== null && !(stack.startRoot && nodeCount(stack) === 1)) return false
+    // The home page hasn't arrived yet: the address is the root in its place.
+    if (stack.rootId === null) delete stack.startRoot
+    tabs.load(tabId, url, 'typed')
+    tabs.focus(tabId)
+    return true
+  }
+  ipc.handle(channels.openAddress, (value) => {
+    const url = parseAddress(value)
+    leaveSystem()
+    if (openInUnused(current(), url)) return
+    const stack = addStack()
+    makeCurrent(stack)
+    const tabId = tabs.create({ activate: true, url, transition: 'typed' })
+    bind(stack, tabId)
+    tabs.focus(tabId)
+    changed()
+  })
   // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
   // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
   // close_page act like the overview's cards and × and the tree's ×.
@@ -981,6 +1012,13 @@ export function register({
     showIn(own, stack)
 
     own.ipc.handle(channels.state, () => windowState(own.stack!))
+    own.ipc.handle(channels.openAddress, (value) => {
+      const url = parseAddress(value)
+      if (openInUnused(own.stack, url)) return
+      const added = addStack()
+      bind(added, tabs.create({ activate: false, url, transition: 'typed' }))
+      showIn(own, added)
+    })
     own.ipc.handle(channels.goToNode, (value) => goToNodeOf(own.stack, value))
     own.ipc.handle(channels.closeNode, (value) => closeNodeOf(own.stack, value))
     own.ipc.handle(channels.setMuted, (value) => setMuted(value, own.stack!))
