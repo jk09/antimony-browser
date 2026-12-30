@@ -66,13 +66,13 @@ test('the feedback icon sends feedback; a crashed page offers a crash report', a
 
     await window.getByRole('button', { name: 'Send feedback' }).click()
     await expect(prompt).toHaveValue('/feedback ')
-    await prompt.pressSequentially('The stacks are handy')
+    await prompt.pressSequentially('The tabs are handy')
     await prompt.press('Escape')
     await prompt.press('Enter')
     await expect(window.getByText('new issue form opened')).toBeVisible()
     const feedbackForm = new URL((await recorded()).opened[0]!)
     expect(feedbackForm.pathname).toBe('/jk09/antimony-browser/issues/new')
-    expect(feedbackForm.searchParams.get('title')).toBe('Feedback: The stacks are handy')
+    expect(feedbackForm.searchParams.get('title')).toBe('Feedback: The tabs are handy')
 
     await prompt.fill(`${origin}/`)
     await prompt.press('Enter')

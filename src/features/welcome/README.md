@@ -12,7 +12,7 @@ Walks new users through setup on a welcome page over the page area: asks whether
 - The test runs only when the user reaches it or asks again, and shows each check with the CLI's message and a fix – `ui/WelcomeView.test.tsx › tests a working CLI…`, `› says what failed…`, `› shows the install steps…`
 - The Theme step appears only with a slot, after Model, and Next skips it – `ui/WelcomeView.test.tsx › has a Theme step…`, `e2e/prompt.spec.ts › a fresh profile…`
 - The Import step appears only with a slot, after Theme, never imports by itself and Next skips it – `ui/WelcomeView.test.tsx › has an Import step…`, `e2e/prompt.spec.ts › a fresh profile…`
-- The Skills step explains the Script and AI tags the prompt shows (`src/shared/result-kind.ts`); its text is written out, so rename it along with them; so are the shortcuts and what it says of the stacks panel (list or breadcrumbs)
+- The Skills step explains the Script and AI tags the prompt shows (`src/shared/result-kind.ts`); its text is written out, so rename it along with them; so are the shortcuts and what it says of tabs and the page list (list or breadcrumbs)
 - The Prompt step names Ctrl+Tab (stacks' overview), `/history-topics off` and what is never sent (history, ADR 0032); its text is written out, so change it along with them
 - The model step changes the same setting as the prompt's picker – `ui/WelcomeView.test.tsx › picks the model strength`, `e2e/prompt.spec.ts › a fresh profile…`
 

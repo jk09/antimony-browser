@@ -45,7 +45,7 @@ export function insideOf(folder: StackFolder, folders: StackFolder[], stacks: St
 
 /** `Open 3 stacks side by side`, or, when not all fit on the screen, `Open 12 of 14 stacks…`. */
 export const openLabel = ({ windows, showable }: { windows: number; showable: number }) =>
-  `Open ${windows < showable ? `${windows} of ` : ''}${counted(showable, 'stack')} side by side`
+  `Open ${windows < showable ? `${windows} of ` : ''}${counted(showable, 'tab')} side by side`
 
 /** The inside of a folder's card; the overview draws the card itself, like a stack's. */
 export function FolderCard({
@@ -94,7 +94,7 @@ export function FolderCard({
               {query && above.length > 0 && `${above.map((f) => f.name).join(' › ')} · `}
               {[
                 inside.folders > 0 && counted(inside.folders, 'folder'),
-                (inside.stacks > 0 || inside.folders === 0) && counted(inside.stacks, 'stack'),
+                (inside.stacks > 0 || inside.folders === 0) && counted(inside.stacks, 'tab'),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -127,7 +127,7 @@ export function FolderCard({
               type="button"
               className="stack-action overview-more"
               aria-label={`Remove folder ${folder.name}`}
-              title="Remove the folder; its stacks stay open"
+              title="Remove the folder; its tabs stay open"
               onClick={onRemove}
             >
               ×
@@ -161,7 +161,7 @@ export function FolderPath({
   onDrop: (event: DragEvent) => void
 }) {
   const steps: { id: string | null; name: string }[] = [
-    { id: null, name: 'All stacks' },
+    { id: null, name: 'All tabs' },
     ...folderPath(folders, here),
   ]
   return (

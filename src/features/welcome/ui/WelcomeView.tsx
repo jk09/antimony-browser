@@ -383,10 +383,10 @@ export function WelcomeView({
             <h3 id="welcome-import">Bring your history from Edge</h3>
             <p>
               In Edge open <em>Settings → Profiles → Export browsing data</em> and save the file,
-              then choose it here. Its pages are added to your history and grouped into stacks by
-              site and, when the assistant can tell, by topic. You can skip this and do it later
-              with <code>/import-edge</code>, which opens a file dialog, or{' '}
-              <code>/import-edge</code> and the path of the file.
+              then choose it here. Its pages are added to your history and grouped into tabs by site
+              and, when the assistant can tell, by topic. You can skip this and do it later with{' '}
+              <code>/import-edge</code>, which opens a file dialog, or <code>/import-edge</code> and
+              the path of the file.
             </p>
             {importStep}
             {nav()}
@@ -411,10 +411,10 @@ export function WelcomeView({
                 read about lions last week&rdquo;.
               </li>
               <li>
-                Stacks are your tabs. The panel on the left shows the pages of one (
-                <kbd>{key}+B</kbd> shows or hides it, a button in it turns it into breadcrumbs above
-                the page), <kbd>Ctrl+Tab</kbd> all of them to pick from. <code>@name</code> refers
-                to a stack (or a page in it) in a request or as an argument.
+                A tab holds the pages you visited in it. The panel on the left shows the pages of
+                one (<kbd>{key}+B</kbd> shows or hides it, a button in it turns it into breadcrumbs
+                above the page), <kbd>Ctrl+Tab</kbd> all of them to pick from. <code>@name</code>{' '}
+                refers to a tab (or a page in it) in a request or as an argument.
               </li>
               <li>
                 The assistant sees only the page address and title until you turn on{' '}

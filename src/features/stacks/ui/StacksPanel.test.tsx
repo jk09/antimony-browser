@@ -35,7 +35,7 @@ async function renderPanel() {
   return fake
 }
 
-const panel = () => screen.queryByRole('complementary', { name: 'Stacks' })
+const panel = () => screen.queryByRole('complementary', { name: 'Page list' })
 
 describe('StacksPanel', () => {
   it('toggles with Ctrl/Cmd+B every time, even when toggles arrive before a render', async () => {
@@ -75,7 +75,7 @@ describe('StacksPanel', () => {
 
   it('resizes with the arrow keys on its edge, within the limits', async () => {
     await renderPanel()
-    const edge = screen.getByRole('separator', { name: 'Resize stacks panel' })
+    const edge = screen.getByRole('separator', { name: 'Resize page list' })
     fireEvent.keyDown(edge, { key: 'ArrowRight' })
     expect(panel()!.style.flexBasis).toBe(`${DEFAULT_WIDTH + 16}px`)
     for (let i = 0; i < 40; i++) fireEvent.keyDown(edge, { key: 'ArrowLeft' })

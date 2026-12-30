@@ -55,7 +55,7 @@ export function StacksPanel({
     <aside
       ref={panel}
       className={`stacks-panel${breadcrumbs ? ' breadcrumbs' : ''}`}
-      aria-label="Stacks"
+      aria-label="Page list"
       hidden={!shown}
       style={breadcrumbs ? undefined : { flexBasis: width }}
     >
@@ -68,7 +68,7 @@ export function StacksPanel({
       />
       {!breadcrumbs && (
         <ResizeEdge
-          label="Resize stacks panel"
+          label="Resize page list"
           width={width}
           limits={PANEL_WIDTH}
           onResize={setWidth}

@@ -471,7 +471,7 @@ describe('stacks main', () => {
         'climbing/Howse Peak',
         'climbing/Howse Peak',
       ])
-      expect(() => folders.group(['a', 'nope'], 'other')).toThrow('No stack is named @nope')
+      expect(() => folders.group(['a', 'nope'], 'other')).toThrow('No tab is named @nope')
       expect(() => folders.move('climbing', 'Climbing/Howse Peak/x')).toThrow('into itself')
       expect(() => folders.remove('nope')).toThrow('no folder nope')
       expect(names()).toEqual(['climbing', 'Howse Peak'])
@@ -772,13 +772,13 @@ describe('stacks main', () => {
     it('shows the web page again for anything opened in another stack, and stays open', () => {
       const { call, id, shown, state, nav } = withPages()
       const ways: [string, () => void][] = [
-        ['the stack behind it', () => call(channels.switch, id('b'))],
-        ['another stack', () => call(channels.switch, id('a'))],
-        ['a page of a stack', () => call(channels.openPage, { stackId: id('b'), nodeId: 1 })],
+        ['the tab behind it', () => call(channels.switch, id('b'))],
+        ['another tab', () => call(channels.switch, id('a'))],
+        ['a page of a tab', () => call(channels.openPage, { stackId: id('b'), nodeId: 1 })],
         ['a page asked for in the tab', () => fire({ tabId: tabs.activeId!, type: 'requested' })],
         ['a typed address', () => call(channels.openAddress, 'https://site.example/typed')],
         ['a run of the assistant', () => startRun!()],
-        ['a new stack', () => call(channels.create)],
+        ['a new tab', () => call(channels.create)],
       ]
       for (const [way, go] of ways) {
         call(channels.openSystemPage, 'history')
@@ -1568,16 +1568,15 @@ describe('stacks main', () => {
     const { press, send, fileMenu } = setup()
     expect(fileMenu.map((item) => [item.label, item.accelerator])).toEqual([
       ['Reload Page', 'CmdOrCtrl+R'],
-      ['New Stack', 'CmdOrCtrl+N'],
-      ['New Page', 'CmdOrCtrl+T'],
+      ['New Tab', 'CmdOrCtrl+T'],
       ['Close Page', 'CmdOrCtrl+W'],
-      ['Focus Stack', 'CmdOrCtrl+E'],
+      ['Focus Page List', 'CmdOrCtrl+E'],
       ['Search Page History', 'CmdOrCtrl+Shift+F'],
-      ['Toggle Stacks', 'CmdOrCtrl+B'],
-      ['Open Stack in New Window', undefined],
+      ['Toggle Page List', 'CmdOrCtrl+B'],
+      ['Open Tab in New Window', undefined],
       ['Previous Page', process.platform === 'darwin' ? 'Cmd+[' : 'Alt+Left'],
       ['Next Page', process.platform === 'darwin' ? 'Cmd+]' : 'Alt+Right'],
-      ['All Stacks…', 'Ctrl+Tab'],
+      ['All Tabs…', 'Ctrl+Tab'],
     ])
     expect(press('r')).toBe(true)
     expect(press('n')).toBe(true)
@@ -1591,7 +1590,7 @@ describe('stacks main', () => {
     expect(send.mock.calls.filter(([channel]) => channel === channels.command)).toEqual([
       [channels.command, 'reload'],
       [channels.command, 'new'],
-      [channels.command, 'new-page'],
+      [channels.command, 'new'],
       [channels.command, 'close-page'],
       [channels.command, 'focus-tree'],
       [channels.command, 'toggle-panel'],
@@ -1631,7 +1630,7 @@ describe('stacks main', () => {
       expect(focusUi).toHaveBeenCalled()
 
       // The menu only shows the keys: registered, they'd also run its click.
-      const item = fileMenu.find((entry) => entry.label === 'All Stacks…')!
+      const item = fileMenu.find((entry) => entry.label === 'All Tabs…')!
       expect(item.registerAccelerator).toBe(false)
       ;(item.click as () => void)()
       call(channels.requestOverview)
@@ -1776,7 +1775,7 @@ describe('stacks main', () => {
     const home = pages[1]!
     expect(home.activeId).toBe(home.rows[1]!.id)
     expect(call(channels.outline, '@home/page')).toBe(
-      'Page @home/page in navigation stack @home (the stack’s current page):\nPage — https://site.example/Page',
+      'Page @home/page in tab @home (the tab’s current page):\nPage — https://site.example/Page',
     )
     expect(call(channels.outline, 'home/nope')).toBeNull()
 
@@ -2102,7 +2101,7 @@ describe('stacks main', () => {
       expect(() => call(channels.restorePage, { stackId: 1 })).toThrow(TypeError)
       expect(() => call(channels.restore, 'nope')).toThrow(TypeError)
       expect(() => call(channels.history, 'x'.repeat(501))).toThrow(TypeError)
-      expect(() => call(channels.deleteRecord, stackId)).toThrow('closed stack')
+      expect(() => call(channels.deleteRecord, stackId)).toThrow('closed tab')
       call(channels.close, stackId)
       call(channels.deleteRecord, stackId)
       expect(list()).toEqual([])

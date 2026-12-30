@@ -62,7 +62,6 @@ export const channels = {
 export type StackCommand =
   | 'reload'
   | 'new'
-  | 'new-page'
   | 'close-page'
   | 'focus-tree'
   | 'search'
@@ -337,7 +336,7 @@ export interface ClosedBranch {
 export interface StacksState {
   /** The current stack; null with no stack at all ("New tab"). */
   current: { id: string; name: string; rows: StackRow[]; activeId: number | null } | null
-  /** All stacks in the user's order (new ones on top; the assistant's move_stack changes it). */
+  /** All stacks in the user's order (new ones on top; the assistant's move_tab changes it). */
   stacks: StackSummary[]
   /** The stack ids, most recently used first (Ctrl+Tab in the overview). */
   recent: string[]
@@ -473,7 +472,7 @@ export interface StacksApi {
   openVisited(url: string): Promise<boolean>
   /** Deletes a closed stack from the stack history; browsing history keeps its pages. */
   deleteRecord(stackId: string): Promise<void>
-  /** Opens the stack history (/history-stacks); main answers with an `openHistory` event. */
+  /** Opens the stack history (/history-tabs); main answers with an `openHistory` event. */
   requestHistory(query: string): Promise<void>
   onOpenHistory(listener: (query: string) => void): () => void
   /** The browser's own pages now, for UI that starts after they were opened. */

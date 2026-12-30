@@ -19,7 +19,7 @@ describe('App', () => {
       screen.getByTestId('content').compareDocumentPosition(panel) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    const stacks = screen.getByRole('complementary', { name: 'Stacks' })
+    const stacks = screen.getByRole('complementary', { name: 'Page list' })
     expect(
       stacks.compareDocumentPosition(screen.getByTestId('content')) &
         Node.DOCUMENT_POSITION_FOLLOWING,

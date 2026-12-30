@@ -288,7 +288,7 @@ export function fakeApi(
       close: vi.fn(async (_stackId: string) => {}),
       openWindow: vi.fn(async (_stackId: string) => {}),
       toMainWindow: vi.fn(async () => {}),
-      outline: vi.fn(async (name: string) => `Navigation stack @${name}`),
+      outline: vi.fn(async (name: string) => `Tab @${name}`),
       pages: vi.fn(async () => options.stackPages ?? []),
       openPage: vi.fn(async (_stackId: string, _nodeId: number) => {}),
       searchIndex: vi.fn(async () => options.stackIndex ?? []),

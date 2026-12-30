@@ -4,7 +4,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 
 ## Entry points
 
-- UI: `ui/HistoryView.tsx` – mounted in the workspace (`App.tsx`), a page of the System stack (stacks) over the page area: one search (matching words as you type; Enter also asks the model for related pages and merges them in), Pages / Stacks switch (Stacks opens the stack history of stacks), Bookmarks filter, results with thumbnail (the site's first letter if there is none), snippet, note editor, delete
+- UI: `ui/HistoryView.tsx` – mounted in the workspace (`App.tsx`), a page of the System stack (stacks) over the page area: one search (matching words as you type; Enter also asks the model for related pages and merges them in), Pages / Tabs switch (Tabs opens the stack history of stacks), Bookmarks filter, results with thumbnail (the site's first letter if there is none), snippet, note editor, delete
 - UI: `ui/NoteView.tsx` – the current page's note editor on Ctrl/Cmd+D or `/note`, above the conversation in the assistant panel (`notice` slot), so the page stays in view (left empty, it bookmarks the page with the note "Bookmark"); Escape closes it
 
 
@@ -36,7 +36,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - The map is built locally from the 300 most recent matching pages: pages of one domain or with keyword overlap ≥ 0.3 form a group, link edges come from `visits.referrer_page_id`, keyword edges need ≥ 2 shared keywords and no link, and each page keeps at most 3 of them (strongest first); its layout never overlaps and a routed link never runs over a page or another group – `main/map.test.ts`, `shared/map-layout.test.ts`, `shared/map-routing.test.ts`, `main.test.ts › relays /history-map…`
 
 ## Dependencies
-- Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Stacks button calls `stacks.requestHistory`, a picked page `stacks.openVisited`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
+- Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Tabs button calls `stacks.requestHistory`, a picked page `stacks.openVisited`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
 - App: `createJsonStore`, `ctx.fileMenu` (ADR 0003)
 - Electron: `powerMonitor`, `executeJavaScriptInIsolatedWorld` (world 1002), `capturePage`, `nativeImage` (scaling screenshots for Recall); `node:sqlite` with FTS5
 - Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`). A damaged file is set aside and announced when the window shows (`openOrSetAside`, `createJsonStore`, `src/app/main/tell-damaged.ts`).

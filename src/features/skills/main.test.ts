@@ -24,7 +24,9 @@ const replayable = [
   'reload',
   'go_forward',
   'stop',
-  'new_stack',
+  'new_tab',
+  'switch_tab',
+  'move_tab',
 ]
 let onArea: (area: unknown) => void = () => {}
 vi.mock('../navigation/main', () => ({
@@ -96,6 +98,8 @@ describe('skills main', () => {
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.open, null)
     expect(() => macros.save({ ...macro, name: 'skills' })).toThrow('built-in command')
     expect(() => macros.save({ ...macro, name: 'history-map' })).toThrow('built-in command')
+    // A former name of /history-tabs, which still runs it.
+    expect(() => macros.save({ ...macro, name: 'history-stacks' })).toThrow('built-in command')
   })
 
   it('saves macros from the assistant with parameters and hints, persists them and tells the UI', () => {
@@ -144,6 +148,25 @@ describe('skills main', () => {
     ])
     port.delete('old')
     quitListeners.forEach((flush) => flush())
+  })
+
+  it('loads macros saved when tabs were called stacks', async () => {
+    const steps = [
+      { tool: 'new_stack', input: { url: 'https://a.example/' } },
+      { tool: 'switch_stack', input: { stack: '{{which}}' } },
+      { tool: 'move_stack', input: { stack: '@news', position: 1 } },
+    ]
+    writeFileSync(
+      join(userData, 'skills.json'),
+      JSON.stringify({ skills: [{ name: 'old', description: '', steps }] }),
+    )
+    const { call } = setup()
+    expect(await call(channels.run, 'old', '@docs')).toEqual({ ok: true })
+    expect(replay).toHaveBeenCalledWith(window, expect.anything(), [
+      { tool: 'new_tab', input: { url: 'https://a.example/' } },
+      { tool: 'switch_tab', input: { tab: '@docs' } },
+      { tool: 'move_tab', input: { tab: '@news', position: 1 } },
+    ])
   })
 
   it('keeps a macro saved as /help, now a command, as /help-macro, and the others', () => {
@@ -233,7 +256,7 @@ describe('skills main', () => {
     port.save(macro)
     call(channels.delete, 'dash')
     expect((call(channels.list) as { name: string }[]).some((s) => s.name === 'dash')).toBe(false)
-    port.save({ ...macro, name: 'ns', params: [], steps: [{ tool: 'new_stack', input: {} }] })
+    port.save({ ...macro, name: 'ns', params: [], steps: [{ tool: 'new_tab', input: {} }] })
     port.delete('ns')
     expect(port.list()).toEqual([])
     expect(() => call(channels.delete, 'reload')).toThrow(TypeError)

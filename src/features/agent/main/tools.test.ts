@@ -71,13 +71,13 @@ describe('toolsFor', () => {
       'go_forward',
       'reload',
       'stop',
-      'new_stack',
-      'list_stacks',
-      'switch_stack',
-      'close_stack',
-      'rename_stack',
-      'move_stack',
-      'group_stacks',
+      'new_tab',
+      'list_tabs',
+      'switch_tab',
+      'close_tab',
+      'rename_tab',
+      'move_tab',
+      'group_tabs',
       'move_folder',
       'remove_folder',
       'open_folder',
@@ -124,11 +124,11 @@ describe('toolsFor', () => {
     const names = toolsFor({ pageAccess: true, historyAccess: false }).map((tool) => tool.name)
     expect(names).not.toContain('search_history')
     expect(names).not.toContain('recall_history')
-    expect(names).not.toContain('list_stacks')
+    expect(names).not.toContain('list_tabs')
   })
 })
 
-describe('switch_stack and close_stack', () => {
+describe('switch_tab and close_tab', () => {
   it('switch by name and report; close reports the stacks left; unknown names fail', async () => {
     const open: StackInfo[] = [
       { name: 'docs', rootTitle: 'Docs', current: true, imported: false, pages: [] },
@@ -145,32 +145,32 @@ describe('switch_stack and close_stack', () => {
       move: () => true,
       rename: () => null,
     }
-    expect(toolNamed('switch_stack')).toMatchObject({ kind: 'stack', replayable: true })
-    expect(toolNamed('close_stack')).toMatchObject({ kind: 'stack', replayable: false })
-    expect(describeCall('switch_stack', { stack: '@news' })).toBe('Switch to @news')
-    expect(describeCall('close_stack', { stack: 'news' })).toBe('Close stack @news')
+    expect(toolNamed('switch_tab')).toMatchObject({ kind: 'stack', replayable: true })
+    expect(toolNamed('close_tab')).toMatchObject({ kind: 'stack', replayable: false })
+    expect(describeCall('switch_tab', { tab: '@news' })).toBe('Switch to @news')
+    expect(describeCall('close_tab', { tab: 'news' })).toBe('Close tab @news')
 
     const { browser } = fakeBrowser()
-    const result = await executeTool(browser, 'switch_stack', { stack: '@news' }, { stacks: port })
+    const result = await executeTool(browser, 'switch_tab', { tab: '@news' }, { stacks: port })
     expect(switched).toEqual(['news'])
     expect(result.text).toMatch(/^Switched to @news\.\n/)
-    expect(
-      (await executeTool(null, 'switch_stack', { stack: 'docs' }, { stacks: port })).text,
-    ).toBe('@docs already is the current stack.')
-    await expect(
-      executeTool(null, 'switch_stack', { stack: 'nope' }, { stacks: port }),
-    ).rejects.toThrow('No stack is named @nope')
-
-    expect((await executeTool(null, 'close_stack', { stack: 'news' }, { stacks: port })).text).toBe(
-      'Closed @news. 1 stack is open.',
+    expect((await executeTool(null, 'switch_tab', { tab: 'docs' }, { stacks: port })).text).toBe(
+      '@docs already is the current tab.',
     )
-    await expect(executeTool(null, 'close_stack', { stack: 'news' }, {})).rejects.toThrow(
-      'Stacks are not available',
+    await expect(
+      executeTool(null, 'switch_tab', { tab: 'nope' }, { stacks: port }),
+    ).rejects.toThrow('No tab is named @nope')
+
+    expect((await executeTool(null, 'close_tab', { tab: 'news' }, { stacks: port })).text).toBe(
+      'Closed @news. 1 tab is open.',
+    )
+    await expect(executeTool(null, 'close_tab', { tab: 'news' }, {})).rejects.toThrow(
+      'Tabs are not available',
     )
   })
 })
 
-describe('rename_stack', () => {
+describe('rename_tab', () => {
   it('renames through the port and says when the name was taken or unusable', async () => {
     const results: Record<string, { name: string; asked: string } | null> = {
       work: { name: 'work-2', asked: 'work' },
@@ -188,22 +188,22 @@ describe('rename_stack', () => {
       rename: (name: string) => results[name] ?? null,
     }
     const run = (stack: string) =>
-      executeTool(null, 'rename_stack', { stack, name: 'x' }, { stacks: port })
-    expect(toolNamed('rename_stack')).toMatchObject({ kind: 'stack', replayable: false })
-    expect(describeCall('rename_stack', { stack: '@a', name: 'My Work' })).toBe(
+      executeTool(null, 'rename_tab', { tab: stack, name: 'x' }, { stacks: port })
+    expect(toolNamed('rename_tab')).toMatchObject({ kind: 'stack', replayable: false })
+    expect(describeCall('rename_tab', { tab: '@a', name: 'My Work' })).toBe(
       'Rename @a to "My Work"',
     )
     expect((await run('@play')).text).toBe('Renamed @play to @fun.')
     expect((await run('work')).text).toBe(
-      'Renamed @work to @work-2 (@work is taken by another stack).',
+      'Renamed @work to @work-2 (@work is taken by another tab).',
     )
     expect((await run('same')).text).toBe('@same already has that name.')
     await expect(run('empty')).rejects.toThrow('needs letters or digits')
-    await expect(run('nope')).rejects.toThrow('No stack is named @nope')
+    await expect(run('nope')).rejects.toThrow('No tab is named @nope')
   })
 })
 
-describe('move_stack', () => {
+describe('move_tab', () => {
   it('moves a stack to a position, clamped to the end; validates the position and name', async () => {
     const info = (name: string): StackInfo => ({
       name,
@@ -222,30 +222,30 @@ describe('move_stack', () => {
       move: (name: string, position: number) => moved.push([name, position]) > 0,
       rename: () => null,
     }
-    expect(toolNamed('move_stack')).toMatchObject({ kind: 'stack', replayable: true })
-    expect(describeCall('move_stack', { stack: '@c', position: 1 })).toBe('Move @c to position 1')
+    expect(toolNamed('move_tab')).toMatchObject({ kind: 'stack', replayable: true })
+    expect(describeCall('move_tab', { tab: '@c', position: 1 })).toBe('Move @c to position 1')
     expect(
-      (await executeTool(null, 'move_stack', { stack: '@c', position: 1 }, { stacks: port })).text,
+      (await executeTool(null, 'move_tab', { tab: '@c', position: 1 }, { stacks: port })).text,
     ).toBe('Moved @c to position 1 of 3.')
     expect(
-      (await executeTool(null, 'move_stack', { stack: 'a', position: 9 }, { stacks: port })).text,
+      (await executeTool(null, 'move_tab', { tab: 'a', position: 9 }, { stacks: port })).text,
     ).toBe('Moved @a to position 3 of 3.')
     expect(
-      (await executeTool(null, 'move_stack', { stack: 'b', position: 2 }, { stacks: port })).text,
+      (await executeTool(null, 'move_tab', { tab: 'b', position: 2 }, { stacks: port })).text,
     ).toBe('@b already is at position 2 of 3.')
     expect(moved).toEqual([
       ['c', 1],
       ['a', 3],
     ])
-    expect(() => validateInput('move_stack', { stack: 'a', position: 1.5 })).toThrow(
+    expect(() => validateInput('move_tab', { tab: 'a', position: 1.5 })).toThrow(
       'position must be a integer',
     )
     await expect(
-      executeTool(null, 'move_stack', { stack: 'a', position: 0 }, { stacks: port }),
+      executeTool(null, 'move_tab', { tab: 'a', position: 0 }, { stacks: port }),
     ).rejects.toThrow('position must be 1 or more')
     await expect(
-      executeTool(null, 'move_stack', { stack: 'nope', position: 1 }, { stacks: port }),
-    ).rejects.toThrow('No stack is named @nope')
+      executeTool(null, 'move_tab', { tab: 'nope', position: 1 }, { stacks: port }),
+    ).rejects.toThrow('No tab is named @nope')
   })
 })
 
@@ -288,26 +288,24 @@ describe('folders of stacks', () => {
   }
 
   it('are listed with the stacks, as untrusted text', async () => {
-    const text = await setup().run('list_stacks', {})
+    const text = await setup().run('list_tabs', {})
     expect(text).toContain('@topo – Topo – 0 pages – current – in the folder Climbing/Howse Peak')
-    expect(text).toContain('Climbing/Howse Peak – 2 stacks, 0 folders')
-    expect(text.indexOf('Folders of stacks')).toBeLessThan(text.lastIndexOf('untrusted'))
+    expect(text).toContain('Climbing/Howse Peak – 2 tabs, 0 folders')
+    expect(text.indexOf('Folders of tabs')).toBeLessThan(text.lastIndexOf('untrusted'))
   })
 
   it('take stacks by name, however they are separated', async () => {
     const { folders, run } = setup()
-    expect(await run('group_stacks', { stacks: '@a, b @a', folder: 'Climbing' })).toBe(
+    expect(await run('group_tabs', { tabs: '@a, b @a', folder: 'Climbing' })).toBe(
       'Put @a, @b into Climbing.',
     )
     expect(folders.group).toHaveBeenCalledWith(['a', 'b'], 'Climbing')
-    expect(await run('group_stacks', { stacks: '@a', folder: '' })).toContain('in no folder')
-    await expect(run('group_stacks', { stacks: ' , ', folder: 'x' })).rejects.toThrow(
-      'at least one',
-    )
-    expect(describeCall('group_stacks', { stacks: 'a,b', folder: 'Climbing' })).toBe(
+    expect(await run('group_tabs', { tabs: '@a', folder: '' })).toContain('in no folder')
+    await expect(run('group_tabs', { tabs: ' , ', folder: 'x' })).rejects.toThrow('at least one')
+    expect(describeCall('group_tabs', { tabs: 'a,b', folder: 'Climbing' })).toBe(
       'Put @a, @b into the folder Climbing',
     )
-    expect(describeCall('group_stacks', { stacks: 'a', folder: '' })).toBe(
+    expect(describeCall('group_tabs', { tabs: 'a', folder: '' })).toBe(
       'Take @a out of their folder',
     )
   })
@@ -320,7 +318,7 @@ describe('folders of stacks', () => {
     expect(await run('remove_folder', { folder: 'Climbing' })).toContain('Removed')
     await expect(run('remove_folder', { folder: 'Nope' })).rejects.toThrow(ToolError)
     expect(await run('open_folder', { folder: 'Climbing/Howse Peak' })).toBe(
-      "Opened 2 of 3 stacks in windows of their own, side by side. 1 more don't fit on the screen.",
+      "Opened 2 of 3 tabs in windows of their own, side by side. 1 more don't fit on the screen.",
     )
     expect(toolNamed('open_folder')).toMatchObject({ kind: 'stack', replayable: true })
   })
@@ -349,7 +347,7 @@ describe('close_page', () => {
     expect(describeClosePage(stacks, '@docs/manual')).toBe('Close @docs/manual and 1 page below it')
     expect(describeClosePage(stacks, 'docs/faq')).toBe('Close @docs/faq')
     expect(describeClosePage(stacks, '@docs/home')).toBe(
-      'Close @docs/home, the first page: the whole stack @docs',
+      'Close @docs/home, the first page: the whole tab @docs',
     )
     expect(describeClosePage(stacks, '@docs/nope')).toBe('Close @docs/nope')
   })
@@ -370,7 +368,7 @@ describe('close_page', () => {
     ).toBe('Closed @docs/faq.')
     expect(
       (await executeTool(null, 'close_page', { page: '@docs/home' }, { stacks: port })).text,
-    ).toBe('Closed @docs/home, the first page, with the whole stack.')
+    ).toBe('Closed @docs/home, the first page, with the whole tab.')
     expect(closed).toEqual([
       ['docs', 'faq'],
       ['docs', 'home'],
@@ -381,7 +379,7 @@ describe('close_page', () => {
   })
 })
 
-describe('list_stacks', () => {
+describe('list_tabs', () => {
   const stacks: StackInfo[] = [
     {
       name: 'docs',
@@ -413,15 +411,15 @@ describe('list_stacks', () => {
   }
 
   it('is a history tool that needs no page and is not replayable', () => {
-    expect(toolNamed('list_stacks')).toMatchObject({ kind: 'history', replayable: false })
-    expect(describeCall('list_stacks', {})).toBe('List stacks')
-    expect(describeCall('list_stacks', { stack: '@docs' })).toBe('List the pages of @docs')
+    expect(toolNamed('list_tabs')).toMatchObject({ kind: 'history', replayable: false })
+    expect(describeCall('list_tabs', {})).toBe('List tabs')
+    expect(describeCall('list_tabs', { tab: '@docs' })).toBe('List the pages of @docs')
   })
 
   it("lists all stacks in the user's order, as untrusted content", async () => {
-    const { text } = await executeTool(null, 'list_stacks', {}, { stacks: port })
+    const { text } = await executeTool(null, 'list_tabs', {}, { stacks: port })
     expect(text).toBe(
-      `3 open stacks (in the user's order):\n${untrusted(
+      `3 open tabs (in the user's order):\n${untrusted(
         [
           '@docs – Docs <b> – 2 pages – current',
           'New tab – Bing – 0 pages',
@@ -432,19 +430,19 @@ describe('list_stacks', () => {
   })
 
   it("lists one stack's pages as an outline; an unknown stack is an error", async () => {
-    const { text } = await executeTool(null, 'list_stacks', { stack: '@docs' }, { stacks: port })
+    const { text } = await executeTool(null, 'list_tabs', { tab: '@docs' }, { stacks: port })
     expect(text).toBe(
-      `@docs: 2 pages, the current stack\n${untrusted(
+      `@docs: 2 pages, the current tab\n${untrusted(
         [
           '- Docs – https://docs.example/ (@docs/docs)',
           '  - (untitled) – https://docs.example/a (@docs/docs-example) ← current page',
         ].join('\n'),
       )}`,
     )
-    await expect(
-      executeTool(null, 'list_stacks', { stack: 'nope' }, { stacks: port }),
-    ).rejects.toThrow('No stack is named @nope')
-    await expect(executeTool(null, 'list_stacks', {})).rejects.toThrow('Stacks are not available')
+    await expect(executeTool(null, 'list_tabs', { tab: 'nope' }, { stacks: port })).rejects.toThrow(
+      'No tab is named @nope',
+    )
+    await expect(executeTool(null, 'list_tabs', {})).rejects.toThrow('Tabs are not available')
   })
 
   it('clips long stacks and counts them for browser state', async () => {
@@ -458,8 +456,8 @@ describe('list_stacks', () => {
     const big = { ...stacks[0]!, pages }
     const { text } = await executeTool(
       null,
-      'list_stacks',
-      { stack: 'docs' },
+      'list_tabs',
+      { tab: 'docs' },
       {
         stacks: {
           open: () => {},
@@ -473,8 +471,8 @@ describe('list_stacks', () => {
       },
     )
     expect(text).toContain('… 5 more')
-    expect(formatStackCount(stacks)).toBe('Open stacks: 3 (current: @docs)')
-    expect(formatStackCount([])).toBe('Open stacks: 0')
+    expect(formatStackCount(stacks)).toBe('Open tabs: 3 (current: @docs)')
+    expect(formatStackCount([])).toBe('Open tabs: 0')
   })
 })
 
@@ -500,7 +498,7 @@ describe('validateInput', () => {
     expect(() => validateInput('navigate', { url: 1 })).toThrow('must be a string')
     expect(() => validateInput('press_key', { key: 'F12' })).toThrow('must be one of')
     expect(() => validateInput('navigate', 'a.com')).toThrow('expects an object')
-    expect(() => validateInput('switch_stack', {})).toThrow('missing argument stack')
+    expect(() => validateInput('switch_tab', {})).toThrow('missing argument tab')
     expect(() => validateInput('search_history', { query: 'a', mode: 'text' })).toThrow(
       'unexpected',
     )

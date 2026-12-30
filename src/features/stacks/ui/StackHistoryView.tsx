@@ -101,7 +101,7 @@ function Picture({ stackId, page }: { stackId: string; page: RecordedPage }) {
 /**
  * The stack history, the other view of /history: a square for every stack ever open, and pictures
  * of all pages of the one picked. Restores closed stacks and pages. Shown over the page area (the page view
- * is hidden meanwhile); opened by /history-stacks or Stacks in /history, closed with × or Escape
+ * is hidden meanwhile); opened by /history-tabs or Tabs in /history, closed with × or Escape
  * (which first goes back from a stack to the squares).
  */
 export function StackHistoryView() {
@@ -238,13 +238,13 @@ export function StackHistoryView() {
       .catch(fail)
       .finally(() => setWriting(false))
   }
-  const blocked = running ? 'Stop the assistant first to open a stack' : undefined
+  const blocked = running ? 'Stop the assistant first to open a tab' : undefined
 
   return (
     <section
       className="system-page recall-view stack-history"
       hidden={!page.shown}
-      aria-label="Stack history"
+      aria-label="Tab history"
       onKeyDown={onKeyDown}
     >
       <header className="recall-header">
@@ -259,14 +259,14 @@ export function StackHistoryView() {
             Pages
           </button>
           <button type="button" aria-pressed="true">
-            Stacks
+            Tabs
           </button>
         </div>
         <button
           type="button"
           className="assistant-hide"
-          aria-label="Close stack history"
-          title="Close stack history (Esc)"
+          aria-label="Close tab history"
+          title="Close tab history (Esc)"
           onClick={close}
         >
           ×
@@ -275,8 +275,8 @@ export function StackHistoryView() {
       <input
         ref={field}
         type="search"
-        aria-label="Search stack history"
-        placeholder="Search stacks and their pages"
+        aria-label="Search tab history"
+        placeholder="Search tabs and their pages"
         value={query}
         maxLength={MAX_STACK_QUERY}
         onChange={(event) => {
@@ -290,9 +290,7 @@ export function StackHistoryView() {
         </p>
       )}
       {stacks?.length === 0 && (
-        <p className="recall-notice">
-          {query.trim() ? 'No stack or page matches.' : 'No stacks yet.'}
-        </p>
+        <p className="recall-notice">{query.trim() ? 'No tab or page matches.' : 'No tabs yet.'}</p>
       )}
       {!selected && (unwritten.length > 0 || writing) && (
         <div className="stack-history-write">
@@ -301,14 +299,14 @@ export function StackHistoryView() {
           </button>
           {!writing && (
             <span className="recall-hint">
-              Sends the names, page titles and sites of {counted(unwritten.length, 'stack')} to the
+              Sends the names, page titles and sites of {counted(unwritten.length, 'tab')} to the
               selected model.
             </span>
           )}
         </div>
       )}
       <div className="stack-history-body">
-        <ul className="stack-squares" aria-label="Stacks" hidden={selected !== null}>
+        <ul className="stack-squares" aria-label="Tabs" hidden={selected !== null}>
           {stacks?.map((stack) => (
             <li key={stack.id}>
               <button
@@ -327,7 +325,7 @@ export function StackHistoryView() {
                   <span className="stack-history-name">{nameOf(stack)}</span>
                 </span>
                 <span className="stack-history-meta">
-                  {counted(stack.pages, 'tab')} · {stateOf(stack)}
+                  {counted(stack.pages, 'page')} · {stateOf(stack)}
                 </span>
                 <span className="stack-square-summary">{stack.summary}</span>
               </button>
@@ -338,7 +336,7 @@ export function StackHistoryView() {
           <div className="stack-history-detail">
             <div className="stack-history-title">
               <button type="button" ref={back} onClick={() => setSelectedId(null)}>
-                ‹ All stacks
+                ‹ All tabs
               </button>
               {badgeOf(selected)}
               <h3>{nameOf(selected)}</h3>
@@ -349,13 +347,13 @@ export function StackHistoryView() {
                 title={blocked}
                 onClick={() => go(api.stacks.restore(selected.id))}
               >
-                {selected.closedAt === null ? 'Switch to stack' : 'Restore stack'}
+                {selected.closedAt === null ? 'Switch to tab' : 'Restore tab'}
               </button>
               {selected.closedAt !== null && (
                 <button
                   type="button"
                   className="stack-history-delete"
-                  title="Delete this stack from the stack history; its pages stay in history"
+                  title="Delete this tab from the tab history; its pages stay in history"
                   onClick={() => void api.stacks.deleteRecord(selected.id).catch(fail)}
                 >
                   Delete
@@ -363,12 +361,12 @@ export function StackHistoryView() {
               )}
               {all && shown && shown.length < all.length && (
                 <span className="recall-hint">
-                  {shown.length} of {counted(all.length, 'tab')} match
+                  {shown.length} of {counted(all.length, 'page')} match
                 </span>
               )}
             </div>
             <p className="recall-hint">
-              {counted(selected.pages, 'tab')} · {stateOf(selected)} · {selected.summary}
+              {counted(selected.pages, 'page')} · {stateOf(selected)} · {selected.summary}
             </p>
             <ul className="stack-pages" aria-label={`Pages of ${nameOf(selected)}`}>
               {shown?.map((page) => (

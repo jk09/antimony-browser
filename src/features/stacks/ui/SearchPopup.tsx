@@ -142,7 +142,7 @@ export function SearchPopup({
         className="stack-search"
         type="text"
         role="combobox"
-        aria-label="Search page history in this stack"
+        aria-label="Search page history in this tab"
         aria-autocomplete="list"
         aria-expanded={searching && hits.length > 0}
         aria-controls={searching && hits.length > 0 ? resultsId : undefined}
@@ -152,7 +152,7 @@ export function SearchPopup({
             : undefined
         }
         placeholder="Search page history"
-        title="Search this stack's pages by title or URL"
+        title="Search this tab's pages by title or URL"
         spellCheck={false}
         autoComplete="off"
         value={query}

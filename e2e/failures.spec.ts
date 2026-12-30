@@ -202,7 +202,7 @@ test('damaged stacks are announced with the place of the file', async () => {
     env,
   })
   try {
-    await expect.poll(async () => (await popups(app))?.[0]).toContain('your open stacks')
+    await expect.poll(async () => (await popups(app))?.[0]).toContain('your open tabs')
     expect((await popups(app))[0]).toContain('stacks.corrupt-')
   } finally {
     await app.close()

@@ -44,7 +44,7 @@ const env = { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cl
 /** Opens the overview of all stacks from the button over the tab list. */
 const openOverview = async (window: Page) => {
   await window.locator('.stack-switcher').click()
-  const overview = window.getByRole('dialog', { name: 'All stacks' })
+  const overview = window.getByRole('dialog', { name: 'All tabs' })
   await expect(overview).toBeVisible()
   return overview
 }
@@ -89,7 +89,7 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    const tree = window.getByRole('tree', { name: 'Visited pages' })
     const rows = () =>
       tree
         .getByRole('treeitem')
@@ -200,7 +200,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const trail = window.getByRole('tree', { name: 'Navigation stack' })
+    const trail = window.getByRole('tree', { name: 'Visited pages' })
     const crumbs = () =>
       trail
         .getByRole('treeitem')
@@ -401,7 +401,7 @@ test('an address typed in the prompt opens in a new stack; the one before keeps 
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const items = window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem')
+    const items = window.getByRole('tree', { name: 'Visited pages' }).getByRole('treeitem')
     await prompt.fill(`${origin}/a`)
     await prompt.press('Enter')
     await (await pageWindow(app, '/a')).getByRole('link', { name: 'to B' }).click()
@@ -432,7 +432,7 @@ for (const layout of ['list', 'breadcrumbs'] as const) {
       const window = await app.firstWindow()
       const prompt = window.getByRole('textbox', { name: 'Prompt' })
       const pages = window
-        .getByRole('tree', { name: 'Navigation stack' })
+        .getByRole('tree', { name: 'Visited pages' })
         .getByRole('treeitem')
         .locator('.stack-row-title')
       const close = async (title: string) => {
@@ -473,7 +473,7 @@ test('switching between two pages that link to each other adds no pages', async 
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const items = window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem')
+    const items = window.getByRole('tree', { name: 'Visited pages' }).getByRole('treeitem')
     await prompt.fill(`${origin}/v?v=1`)
     await prompt.press('Enter')
     for (const to of ['2', '1', '2', '1']) {
@@ -518,7 +518,7 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    const tree = window.getByRole('tree', { name: 'Visited pages' })
     const titles = () =>
       tree.locator('.stack-row-title').evaluateAll((items) => items.map((item) => item.textContent))
 
@@ -582,13 +582,13 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
 
-    // Ctrl+T adds the home page to the current stack as a branch of its active page.
+    // Ctrl+T does the same, and leaves the tab shown before as it was.
     await prompt.fill(`${origin}/a`)
     await prompt.press('Enter')
     await expect.poll(titles).toEqual(['Page C2', 'Page A'])
     await pressCtrl(app, 'T', 'page')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
-    await expect.poll(titles).toEqual(['Page C2', 'Page A', 'Page C2'])
+    await expect.poll(titles).toEqual(['Page C2'])
 
     // A second later a spare tab waits at the home page: the next Ctrl+N shows it, focused.
     await window.waitForTimeout(1500)
@@ -613,7 +613,7 @@ test('Ctrl+Tab opens the overview, which stays until a stack is chosen or Escape
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const overview = window.getByRole('dialog', { name: 'All stacks' })
+    const overview = window.getByRole('dialog', { name: 'All tabs' })
     const selected = overview.locator('.overview-card.selected')
 
     // Two stacks: A → B → C, and the page C opens in a new tab.
@@ -670,7 +670,7 @@ test('Ctrl+Tab opens the overview, which stays until a stack is chosen or Escape
 
     // Page C says "new tab" only in its text: part of a word finds its stack.
     await ctrlTab()
-    await window.getByRole('button', { name: 'Open a new stack' }).waitFor()
+    await window.getByRole('button', { name: 'Open a new tab' }).waitFor()
     await window.keyboard.type('ew ta')
     await expect(overview.locator('.overview-card')).toHaveCount(1)
     await expect(overview.getByRole('button', { name: /^Page C/ })).toBeVisible()
@@ -718,7 +718,7 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     await expect(overview).toBeHidden()
 
     // A page picked in the history brings its stack back, at that page.
-    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    const tree = window.getByRole('tree', { name: 'Visited pages' })
     await prompt.fill('/history')
     await prompt.press('Enter')
     const visited = window.getByRole('list', { name: 'History results' })
@@ -740,9 +740,9 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     // From the pages view of /history to its stacks view.
     await prompt.fill('/history')
     await prompt.press('Enter')
-    await window.getByRole('button', { name: 'Stacks', exact: true }).click()
-    const view = window.getByRole('region', { name: 'Stack history' })
-    const square = view.getByRole('button', { name: /^page-a.*2 tabs · closed/ })
+    await window.getByRole('button', { name: 'Tabs', exact: true }).click()
+    const view = window.getByRole('region', { name: 'Tab history' })
+    const square = view.getByRole('button', { name: /^page-a.*2 pages · closed/ })
     await expect(square.locator('img')).toHaveCount(2)
     const box = (await square.boundingBox())!
     expect(Math.abs(box.width - box.height)).toBeLessThan(2)
@@ -753,11 +753,11 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     const cards = view.getByRole('list', { name: 'Pages of page-a' })
     await expect(cards.getByRole('listitem')).toHaveCount(2)
     await expect(cards.locator('img')).toHaveCount(2)
-    await view.getByRole('button', { name: 'Restore stack' }).click()
+    await view.getByRole('button', { name: 'Restore tab' }).click()
     await expect(view).toBeHidden()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
     await expect(
-      window.getByRole('tree', { name: 'Navigation stack' }).getByRole('treeitem'),
+      window.getByRole('tree', { name: 'Visited pages' }).getByRole('treeitem'),
     ).toHaveCount(2)
   } finally {
     await app.close()
@@ -769,7 +769,7 @@ test('the browser’s own pages open in the System stack; a tab always shows its
   try {
     const window = await app.firstWindow()
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    const tree = window.getByRole('tree', { name: 'Navigation stack' })
+    const tree = window.getByRole('tree', { name: 'Visited pages' })
     const history = window.getByRole('region', { name: 'History', exact: true })
     const skills = window.getByRole('region', { name: 'Skills', exact: true })
     const width = () =>
@@ -799,7 +799,7 @@ test('the browser’s own pages open in the System stack; a tab always shows its
     await tree.getByText('History').click()
     await expect(history).toBeVisible()
     await window.getByRole('button', { name: 'Search page history' }).click()
-    await window.getByRole('combobox', { name: 'Search page history in this stack' }).fill('skil')
+    await window.getByRole('combobox', { name: 'Search page history in this tab' }).fill('skil')
     await window.keyboard.press('Enter')
     await expect(skills).toBeVisible()
 
@@ -1121,11 +1121,11 @@ test('stacks are grouped in folders, shown by folder and opened side by side in 
     await card('Reading').click()
     await expect(cards()).toHaveText(['Later', 'page-b', 'page-a'])
     await expect(overview.getByRole('button', { name: /side by side/ })).toHaveCount(0)
-    await card('Later').dragTo(overview.getByRole('button', { name: 'All stacks' }))
+    await card('Later').dragTo(overview.getByRole('button', { name: 'All tabs' }))
     await expect(cards()).toHaveText(['page-b', 'page-a'])
 
     // Side by side over the whole screen, the first one with the keyboard.
-    await overview.getByRole('button', { name: 'Open 2 stacks side by side' }).click()
+    await overview.getByRole('button', { name: 'Open 2 tabs side by side' }).click()
     await expect.poll(async () => (await own()).windows.length).toBe(2)
     const { area, windows } = await own()
     expect(windows.map(({ url }) => url)).toEqual([`${origin}/b`, `${origin}/a`])

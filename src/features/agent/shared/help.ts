@@ -96,8 +96,8 @@ const words: { names: string[]; text: string }[] = [
     text: 'Macro: a skill you made yourself. Ask “go to wikipedia.org and save it as /wiki”; from then on /wiki repeats exactly that.',
   },
   {
-    names: ['stack', 'tab'],
-    text: 'Stack: a tab, together with the pages you visited in it. They are listed on the left, or above the page as breadcrumbs; click one to go to it.',
+    names: ['tab', 'stack'],
+    text: 'Tab: what you visit goes into the current tab, which keeps all its pages. They are listed on the left, or above the page as breadcrumbs; click one to go to it.',
   },
   {
     names: ['page access', 'page-access'],
@@ -109,7 +109,7 @@ const wordNamed = (name: string) =>
 
 /** What the overview suggests typing, if these exist. */
 const starters = ['/back', '/reload', '/history bread', '/settings']
-const requests = ['go_back', 'new_stack', 'search_history', 'read_page']
+const requests = ['go_back', 'new_tab', 'search_history', 'read_page']
 
 /** /help: the three things one can type, with examples, and the words on the screen. */
 function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {
@@ -123,7 +123,7 @@ function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAc
   })
   return [
     'You can type three things in the prompt.',
-    section('1. A web address opens the page in a new stack.', [indent('wikipedia.org')]),
+    section('1. A web address opens the page in a new tab.', [indent('wikipedia.org')]),
     section('2. A command starts with / and runs at once.', [
       ...starters.filter((line) => names.has(line.split(' ')[0]!)).map((line) => indent(line)),
       indent('Type / alone to see all of them. The list marks each one:'),

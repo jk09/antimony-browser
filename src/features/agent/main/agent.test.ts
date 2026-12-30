@@ -572,7 +572,7 @@ describe('macros', () => {
     )
     await agent.run(input('make a macro /wiki that searches Wikipedia for a term'))
     expect(requests[0]!.tools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(['save_macro', 'list_macros', 'delete_macro', 'new_stack']),
+      expect.arrayContaining(['save_macro', 'list_macros', 'delete_macro', 'new_tab']),
     )
     expect(macros.save).toHaveBeenCalledWith(wiki)
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('Saved /wiki <term>')
@@ -623,8 +623,8 @@ describe('macros', () => {
     }
     const { agent, browser } = setup(
       [
-        async () => response([toolUse('t1', 'new_stack', {})], 'tool_use'),
-        async () => response([toolUse('t2', 'new_stack', { url: 'news.example' })], 'tool_use'),
+        async () => response([toolUse('t1', 'new_tab', {})], 'tool_use'),
+        async () => response([toolUse('t2', 'new_tab', { url: 'news.example' })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
       { stacks },
@@ -633,11 +633,11 @@ describe('macros', () => {
     expect(stacks.open).toHaveBeenCalledTimes(2)
     expect(browser.load).toHaveBeenCalledWith('news.example')
     expect(agent.state().items).toContainEqual(
-      expect.objectContaining({ summary: 'Open a new stack at news.example', status: 'ok' }),
+      expect.objectContaining({ summary: 'Open a new tab at news.example', status: 'ok' }),
     )
   })
 
-  it('states the number of open stacks and lists them with list_stacks', async () => {
+  it('states the number of open stacks and lists them with list_tabs', async () => {
     const listed: StackInfo[] = [
       {
         name: 'docs',
@@ -661,25 +661,25 @@ describe('macros', () => {
     }
     const { agent, requests } = setup(
       [
-        async () => response([toolUse('t1', 'list_stacks', {})], 'tool_use'),
+        async () => response([toolUse('t1', 'list_tabs', {})], 'tool_use'),
         async () =>
           response([toolUse('t2', 'navigate', { url: 'https://evil.example/' })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
       { stacks },
     )
-    const running = agent.run(input('how many stacks do I have?'))
+    const running = agent.run(input('how many tabs do I have?'))
     await waitFor(() => agent.state().status === 'awaiting-approval')
-    expect(JSON.stringify(requests[0]!.messages[0])).toContain('Open stacks: 2 (current: @docs)')
-    expect(requests[0]!.tools.map((tool) => tool.name)).toContain('list_stacks')
-    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('2 open stacks')
+    expect(JSON.stringify(requests[0]!.messages[0])).toContain('Open tabs: 2 (current: @docs)')
+    expect(requests[0]!.tools.map((tool) => tool.name)).toContain('list_tabs')
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('2 open tabs')
     // Stack titles are page content: leaving the site afterwards asks first.
     expect(agent.state().approval!.description).toBe('Open https://evil.example/')
     agent.approve('deny')
     await running
   })
 
-  it('offers no list_stacks while history access is off', async () => {
+  it('offers no list_tabs while history access is off', async () => {
     const stacks = {
       open: vi.fn(),
       list: vi.fn(() => []),
@@ -693,9 +693,9 @@ describe('macros', () => {
       stacks,
       historyAccess: false,
     })
-    await agent.run(input('list my stacks'))
-    expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain('list_stacks')
-    expect(JSON.stringify(requests[0]!.messages[0])).toContain('Open stacks: 0')
+    await agent.run(input('list my tabs'))
+    expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain('list_tabs')
+    expect(JSON.stringify(requests[0]!.messages[0])).toContain('Open tabs: 0')
   })
 
   it('switches stacks without approval and closes them only after approval', async () => {
@@ -721,10 +721,10 @@ describe('macros', () => {
     }
     const { agent } = setup(
       [
-        async () => response([toolUse('t1', 'switch_stack', { stack: '@news' })], 'tool_use'),
-        async () => response([toolUse('t2', 'close_stack', { stack: 'bing' })], 'tool_use'),
-        async () => response([toolUse('t3', 'close_stack', { stack: 'old' })], 'tool_use'),
-        async () => response([toolUse('t4', 'close_stack', { stack: 'docs' })], 'tool_use'),
+        async () => response([toolUse('t1', 'switch_tab', { tab: '@news' })], 'tool_use'),
+        async () => response([toolUse('t2', 'close_tab', { tab: 'bing' })], 'tool_use'),
+        async () => response([toolUse('t3', 'close_tab', { tab: 'old' })], 'tool_use'),
+        async () => response([toolUse('t4', 'close_tab', { tab: 'docs' })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
       // Neither page nor history access is needed.
@@ -733,9 +733,9 @@ describe('macros', () => {
     const running = agent.run(input('go to news, close bing, old and docs'))
     await waitFor(() => agent.state().status === 'awaiting-approval')
     expect(stacks.switch).toHaveBeenCalledWith('news')
-    expect(agent.state().approval!.description).toBe('Close stack @bing')
+    expect(agent.state().approval!.description).toBe('Close tab @bing')
     agent.approve('deny')
-    await waitFor(() => agent.state().approval?.description === 'Close stack @old')
+    await waitFor(() => agent.state().approval?.description === 'Close tab @old')
     expect(stacks.close).not.toHaveBeenCalled()
     agent.approve('allow-run')
     await running
@@ -743,7 +743,7 @@ describe('macros', () => {
     expect(stacks.close).toHaveBeenCalledWith('old')
     expect(stacks.close).toHaveBeenCalledWith('docs')
     expect(agent.state().items).toContainEqual(
-      expect.objectContaining({ summary: 'Close stack @bing', status: 'denied' }),
+      expect.objectContaining({ summary: 'Close tab @bing', status: 'denied' }),
     )
   })
 
@@ -814,12 +814,12 @@ describe('macros', () => {
     const { agent, requests } = setup(
       [
         async () =>
-          response([toolUse('t1', 'rename_stack', { stack: '@docs', name: 'Work' })], 'tool_use'),
+          response([toolUse('t1', 'rename_tab', { tab: '@docs', name: 'Work' })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
       { stacks, historyAccess: false },
     )
-    await agent.run(input('call the docs stack work'))
+    await agent.run(input('call the docs tab work'))
     expect(stacks.rename).toHaveBeenCalledWith('docs', 'Work')
     expect(agent.state().approval).toBeNull()
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('Renamed @docs to @work.')
@@ -840,8 +840,7 @@ describe('macros', () => {
     }
     const { agent } = setup(
       [
-        async () =>
-          response([toolUse('t1', 'move_stack', { stack: '@b', position: 1 })], 'tool_use'),
+        async () => response([toolUse('t1', 'move_tab', { tab: '@b', position: 1 })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
       { stacks, historyAccess: false },
@@ -853,7 +852,7 @@ describe('macros', () => {
     )
   })
 
-  it('replays switch_stack steps', async () => {
+  it('replays switch_tab steps', async () => {
     const stacks: StackPort = {
       open: vi.fn(),
       list: vi.fn(() => [
@@ -866,13 +865,13 @@ describe('macros', () => {
       rename: vi.fn(() => null),
     }
     const { agent } = setup([], { stacks })
-    expect(await agent.replay('/n', [{ tool: 'switch_stack', input: { stack: 'news' } }])).toEqual({
+    expect(await agent.replay('/n', [{ tool: 'switch_tab', input: { tab: 'news' } }])).toEqual({
       ok: true,
     })
     expect(stacks.switch).toHaveBeenCalledWith('news')
   })
 
-  it('replays new_stack steps', async () => {
+  it('replays new_tab steps', async () => {
     const stacks = {
       open: vi.fn(),
       list: vi.fn(() => []),
@@ -883,7 +882,7 @@ describe('macros', () => {
       rename: vi.fn(() => null),
     }
     const { agent } = setup([], { stacks })
-    expect(await agent.replay('/ns', [{ tool: 'new_stack', input: {} }])).toEqual({ ok: true })
+    expect(await agent.replay('/ns', [{ tool: 'new_tab', input: {} }])).toEqual({ ok: true })
     expect(stacks.open).toHaveBeenCalled()
   })
 })

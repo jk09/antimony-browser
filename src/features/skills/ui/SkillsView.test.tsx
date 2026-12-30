@@ -11,7 +11,7 @@ const macro: Skill = {
   description: 'Team dashboard',
   params: [{ name: 'team', hint: 'team name' }],
   steps: [
-    { tool: 'new_stack', input: {} },
+    { tool: 'new_tab', input: {} },
     { tool: 'navigate', input: { url: 'https://dash.example/{{team}}' } },
   ],
   builtin: false,
@@ -48,7 +48,7 @@ describe('SkillsView', () => {
       'listitem',
     )
     expect(steps.map((step) => step.textContent)).toEqual([
-      'new_stack',
+      'new_tab',
       'navigate {"url":"https://dash.example/{{team}}"}',
     ])
     expect(within(steps[1]!).getByText('{{team}}').tagName).toBe('MARK')

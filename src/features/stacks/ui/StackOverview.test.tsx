@@ -52,8 +52,8 @@ async function setup(stacks = three) {
     act(async () => fake.emit.stackCommand(name))
   return { ...fake, command }
 }
-const dialog = () => screen.queryByRole('dialog', { name: 'All stacks' })
-const box = () => screen.getByRole('combobox', { name: 'Search all stacks' }) as HTMLInputElement
+const dialog = () => screen.queryByRole('dialog', { name: 'All tabs' })
+const box = () => screen.getByRole('combobox', { name: 'Search all tabs' }) as HTMLInputElement
 const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.overview-card'))
 const nameOf = (card: Element) => card.querySelector('.overview-name')!.textContent
 const names = () => cards().map(nameOf)
@@ -215,7 +215,7 @@ describe('StackOverview', () => {
     const found = within(screen.getByRole('list', { name: 'Matching pages of home' }))
     expect(found.getByRole('button').textContent).toBe('Breadrecipe, baking, Tempest oven')
     expect(found.getByText('empes', { selector: 'mark' })).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('2 stacks, 2 pages')
+    expect(screen.getByRole('status').textContent).toBe('2 tabs, 2 pages')
 
     // Ctrl+Tab steps through the results. Enter goes to the stack, Ctrl+Enter to the page.
     await command('overview-next')
@@ -233,7 +233,7 @@ describe('StackOverview', () => {
     fireEvent.change(box(), { target: { value: '@doc' } })
     expect(names()).toEqual(['docs'])
     fireEvent.change(box(), { target: { value: 'zebra' } })
-    expect(screen.getByText('No matching stacks')).toBeTruthy()
+    expect(screen.getByText('No matching tabs')).toBeTruthy()
     await key('Enter')
     expect(dialog()).toBeTruthy()
   })
@@ -455,18 +455,18 @@ describe('folders', () => {
   it('show the stacks one folder at a time, the folders first by name', async () => {
     const { api, command } = await setup(foldered)
     await command('overview')
-    expect(path()).toEqual(['All stacks'])
+    expect(path()).toEqual(['All tabs'])
     expect(names()).toEqual(['Bread', 'Climbing', 'home'])
     expect(selected()).toEqual(['home'])
     await click(button(/^Climbing/))
     expect(names()).toEqual(['Howse Peak', 'docs'])
     await key('Enter')
-    expect(path()).toEqual(['All stacks', 'Climbing', 'Howse Peak'])
+    expect(path()).toEqual(['All tabs', 'Climbing', 'Howse Peak'])
     expect(names()).toEqual(['news'])
     await key('Backspace')
-    expect(path()).toEqual(['All stacks', 'Climbing'])
+    expect(path()).toEqual(['All tabs', 'Climbing'])
     expect(selected()).toEqual(['Howse Peak'])
-    await click(button('All stacks'))
+    await click(button('All tabs'))
     expect(names()).toEqual(['Bread', 'Climbing', 'home'])
     expect(document.activeElement).toBe(box())
     expect(api.stacks.switch).not.toHaveBeenCalled()
@@ -475,10 +475,10 @@ describe('folders', () => {
   it('leave Ctrl+Tab, Enter switching to the stack used before, wherever it is', async () => {
     const { api, command } = await setup(foldered)
     await command('overview-next')
-    expect(path()).toEqual(['All stacks', 'Climbing'])
+    expect(path()).toEqual(['All tabs', 'Climbing'])
     expect(selected()).toEqual(['docs'])
     await command('overview-next')
-    expect(path()).toEqual(['All stacks', 'Climbing', 'Howse Peak'])
+    expect(path()).toEqual(['All tabs', 'Climbing', 'Howse Peak'])
     expect(selected()).toEqual(['news'])
     await key('Enter')
     expect(api.stacks.switch).toHaveBeenCalledWith('s3')
@@ -521,7 +521,7 @@ describe('folders', () => {
     expect(api.stacks.overviewShown).toHaveBeenLastCalledWith(false)
 
     await command('overview-previous')
-    await click(button('Open 1 stack side by side'))
+    await click(button('Open 1 tab side by side'))
     expect(open).toHaveBeenCalledTimes(2)
   })
 
@@ -529,7 +529,7 @@ describe('folders', () => {
     const many = Array.from({ length: 14 }, (_, n) => summary(`m${n}`, `m${n}`, { folderId: 'f3' }))
     const { command } = await setup({ ...foldered, stacks: many })
     await command('overview')
-    expect(button('Open 12 of 14 stacks side by side: Bread')).toBeTruthy()
+    expect(button('Open 12 of 14 tabs side by side: Bread')).toBeTruthy()
   })
 
   it('are made from the marked cards, and then named', async () => {
@@ -580,7 +580,7 @@ describe('folders', () => {
     expect(drag(climbing!, climbing!)).toBe(false)
     expect(api.stacks.moveToFolder).toHaveBeenCalledTimes(2)
     await click(button(/^Climbing/))
-    expect(drag(cards()[1]!, button('All stacks'))).toBe(true)
+    expect(drag(cards()[1]!, button('All tabs'))).toBe(true)
     expect(api.stacks.moveToFolder).toHaveBeenLastCalledWith(
       { stackIds: ['s2'], folderIds: [] },
       null,
@@ -597,7 +597,7 @@ describe('folders', () => {
     expect(api.stacks.moveToFolder).toHaveBeenCalledWith({ stackIds: ['s1'], folderIds: [] }, 'f3')
     await key('v', { ctrlKey: true })
     expect(api.stacks.moveToFolder).toHaveBeenCalledTimes(1)
-    await click(button('All stacks'))
+    await click(button('All tabs'))
     await key('Home')
     await key('F2')
     fireEvent.change(document.activeElement!, { target: { value: 'Baking' } })
@@ -631,7 +631,7 @@ describe('folders', () => {
     const { api, command } = await setup(foldered)
     await command('overview')
     await click(button(/^Bread/))
-    await click(button('Open a new stack'))
+    await click(button('Open a new tab'))
     expect(api.stacks.create).toHaveBeenCalledWith('f3')
   })
 })

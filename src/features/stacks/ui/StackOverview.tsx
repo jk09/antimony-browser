@@ -659,7 +659,7 @@ export function StackOverview() {
         className={behind ? 'stack-overview' : 'stack-overview opening'}
         role="dialog"
         aria-modal="true"
-        aria-label="All stacks"
+        aria-label="All tabs"
         onKeyDown={onKeyDown}
         onMouseDown={(event) => {
           // A press beside the cards must not take the keyboard from the search.
@@ -676,12 +676,12 @@ export function StackOverview() {
             className="stack-search"
             type="text"
             role="combobox"
-            aria-label="Search all stacks"
+            aria-label="Search all tabs"
             aria-autocomplete="list"
             aria-expanded={shown.length > 0}
             aria-controls={`${id}-cards`}
             aria-activedescendant={target && cardId(target)}
-            placeholder={`Search ${counted(all.length, 'stack')} by name, page or topic`}
+            placeholder={`Search ${counted(all.length, 'tab')} by name, page or topic`}
             spellCheck={false}
             autoComplete="off"
             value={query}
@@ -694,7 +694,7 @@ export function StackOverview() {
             type="button"
             className="overview-choice"
             aria-pressed={byFolder}
-            title={byFolder ? 'Show all stacks at once' : 'Show the stacks by folder'}
+            title={byFolder ? 'Show all tabs at once' : 'Show the tabs by folder'}
             onClick={() => {
               setView(!byFolder)
               highlight(target?.kind === 'stack' ? target.id : currentId)
@@ -720,8 +720,8 @@ export function StackOverview() {
           <button
             type="button"
             className="stack-action"
-            aria-label="Open a new stack"
-            title={`New stack (${hint('new')})`}
+            aria-label="Open a new tab"
+            title={`New tab (${hint('new')})`}
             onClick={() => {
               close()
                 .then(() => (here === null ? api.stacks.create() : api.stacks.create(here)))
@@ -732,7 +732,7 @@ export function StackOverview() {
           </button>
         </div>
         <span className="visually-hidden" role="status">
-          {searching ? `${counted(found.length, 'stack')}, ${counted(pageCount, 'page')}` : ''}
+          {searching ? `${counted(found.length, 'tab')}, ${counted(pageCount, 'page')}` : ''}
         </span>
         {byFolder && !searching && (
           <div className="overview-where">
@@ -759,7 +759,7 @@ export function StackOverview() {
         )}
         {shown.length === 0 && (searching || folderHere) && (
           <p className="overview-empty">
-            {searching ? 'No matching stacks' : 'This folder is empty'}
+            {searching ? 'No matching tabs' : 'This folder is empty'}
           </p>
         )}
         <ul id={`${id}-cards`} className="overview-cards">
@@ -916,7 +916,7 @@ export function StackOverview() {
                     type="button"
                     className="stack-action overview-more"
                     aria-label={`Close ${labelOf(stack)}`}
-                    title="Close stack"
+                    title="Close tab"
                     onClick={() => closeStack(stack)}
                   >
                     ×
@@ -938,10 +938,10 @@ export function StackOverview() {
         </ul>
         <p className="overview-hint">
           {searching
-            ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
+            ? 'Tab key or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
             : target?.kind === 'folder'
-              ? 'Enter: open folder · Shift+Enter: its stacks side by side in windows · Ctrl+X, Ctrl+V: move · F2: rename · Del: remove folder, keep its stacks · Esc: close'
-              : `Tab or arrows: choose · Enter: switch · Shift+Enter: new window · Ctrl+Space: mark · ${byFolder ? 'Ctrl+X, Ctrl+V: move to a folder · Backspace: folder above · ' : ''}F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close`}
+              ? 'Enter: open folder · Shift+Enter: its tabs side by side in windows · Ctrl+X, Ctrl+V: move · F2: rename · Del: remove folder, keep its tabs · Esc: close'
+              : `Tab key or arrows: choose · Enter: switch · Shift+Enter: new window · Ctrl+Space: mark · ${byFolder ? 'Ctrl+X, Ctrl+V: move to a folder · Backspace: folder above · ' : ''}F2: rename · Del: close tab · Alt+↑ ↓: move · Esc: close`}
         </p>
         {styling && styled && (
           <LookPicker

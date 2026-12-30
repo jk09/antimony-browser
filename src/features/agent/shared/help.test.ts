@@ -69,8 +69,8 @@ describe('/help all', () => {
     expect(text).toContain('\nPage – off, turn on with /page-access on\n')
     expect(text).toContain('\nPage actions – off, turn on with /page-access on\n')
     expect(text).toContain('\nHistory – off, turn on with /history-access on\n')
-    expect(text).toMatch(/\nStacks\n/)
-    expect(text).toMatch(/list_stacks \[stack\]\n.*\(off, turn on with \/history-access on\)/)
+    expect(text).toMatch(/\nTabs\n/)
+    expect(text).toMatch(/list_tabs \[tab\]\n.*\(off, turn on with \/history-access on\)/)
   })
 
   it('says when there are no macros', () => {
@@ -110,7 +110,7 @@ describe('the details of a name', () => {
     expect(help('click', { ...on, pageAccess: false }).text).toContain(
       'Needs: page access (off, turn on with /page-access on); your approval',
     )
-    expect(help('close_stack').text).toContain('Needs: your approval every time')
+    expect(help('close_tab').text).toContain('Needs: your approval every time')
     expect(help('stop').text).toContain('Needs: nothing')
     expect(help('save_macro').text).toMatch(/Each has:\n {6}name – string, required/)
   })
@@ -136,7 +136,8 @@ describe('the details of a name', () => {
       text: 'Nothing here is named serch_history. Did you mean search_history? /help shows what you can type.',
     })
     expect(help('hist').text).toContain('/history')
-    expect(help('stac').text.match(/_stack/g)!.length).toBeLessThanOrEqual(4)
+    // Four suggestions at most, and what was typed.
+    expect(help('_tab').text.match(/_tab/g)!.length).toBeLessThanOrEqual(5)
     expect(help('qqqqqq').text).toBe('Nothing here is named qqqqqq. /help shows what you can type.')
     expect(help('summarize_links').found).toBe(false)
   })

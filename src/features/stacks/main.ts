@@ -134,7 +134,7 @@ let stackImporter: ((groups: ImportedStack[]) => ImportedStacks) | null = null
  * 50-stack limit are skipped. Throws before stacks is registered.
  */
 export function importStacks(groups: ImportedStack[]): ImportedStacks {
-  if (!stackImporter) throw new Error('Stacks are not available.')
+  if (!stackImporter) throw new Error('Tabs are not available.')
   return stackImporter(groups)
 }
 
@@ -182,7 +182,7 @@ export function register({
     try {
       write()
     } catch (error) {
-      console.error('Could not write the stack history', error)
+      console.error('Could not write the tab history', error)
     }
   }
 
@@ -703,7 +703,7 @@ export function register({
 
   const parseStackId = (channel: string, value: unknown): LookedStack => {
     const stack = typeof value === 'string' ? stacks.get(value) : undefined
-    if (!stack) throw new TypeError(`${channel} expects the id of an open stack`)
+    if (!stack) throw new TypeError(`${channel} expects the id of an open tab`)
     return stack
   }
 
@@ -726,13 +726,13 @@ export function register({
   const parseSystemNode = (channel: string, value: unknown): SystemPageId => {
     const page = systemPageAt(value)
     if (!page || !system.has(page)) {
-      throw new TypeError(`${channel} expects an open page of the ${SYSTEM_STACK} stack`)
+      throw new TypeError(`${channel} expects an open page of the ${SYSTEM_STACK} tab`)
     }
     return page
   }
   const goToNodeOf = (stack: Stack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
-      throw new TypeError(`${channels.goToNode} expects a node of the current stack`)
+      throw new TypeError(`${channels.goToNode} expects a node of the current tab`)
     }
     goToNode(stack, value)
   }
@@ -766,7 +766,7 @@ export function register({
     Object.assign(parseStackId(channels.setLook, stackId), { color, icon })
     changed()
   })
-  // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_stack changes.
+  // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_tab changes.
   ipc.handle(channels.move, (value) => {
     const { stackId, index } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
@@ -907,17 +907,17 @@ export function register({
     tabs.focus(tabId)
     changed()
   })
-  // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
-  // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
+  // The assistant's new_tab tool (and macros replaying it) open stacks like Ctrl/Cmd+T;
+  // list_tabs and the stack count in its browser state read them; switch_tab, close_tab and
   // close_page act like the overview's cards and × and the tree's ×.
   const stackNamed = (name: string): Stack => {
     const stack = name ? byName(name) : undefined
-    if (!stack) throw new TypeError(`No stack is named @${name}. Call list_stacks to see them.`)
+    if (!stack) throw new TypeError(`No tab is named @${name}. Call list_tabs to see them.`)
     return stack
   }
   const folderNamed = (path: string): StackFolder => {
     const folder = folderAt(folders.list(), splitPath(path))
-    if (!folder) throw new TypeError(`There is no folder ${path}. Call list_stacks to see them.`)
+    if (!folder) throw new TypeError(`There is no folder ${path}. Call list_tabs to see them.`)
     // The one kept, not the copy that was listed.
     return folders.get(folder.id)!
   }
@@ -1279,7 +1279,7 @@ export function register({
   })
   const closeNodeOf = (stack: LookedStack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
-      throw new TypeError(`${channels.closeNode} expects a node of the current stack`)
+      throw new TypeError(`${channels.closeNode} expects a node of the current tab`)
     }
     const { activeId } = stack
     // The page on screen stays open when one above it is closed.
@@ -1354,7 +1354,7 @@ export function register({
       throw new TypeError(`${channels.setMuted} expects { stackId, muted: boolean }`)
     }
     const stack = parseStackId(channels.setMuted, stackId)
-    if (only && stack !== only) throw new TypeError(`${channels.setMuted} expects this stack`)
+    if (only && stack !== only) throw new TypeError(`${channels.setMuted} expects this tab`)
     const tabId = tabOfStack.get(stack.id)
     if (tabId !== undefined) tabs.setMuted(tabId, muted)
   }
@@ -1431,7 +1431,7 @@ export function register({
     const own = tabId === null ? undefined : windows.get(stackOfTab.get(tabId) ?? '')
     return own ?? [...windows.values()].find((other) => other.window.webContents === contents)
   }
-  // Ctrl/Cmd+R, +N, +T, +W and +E go to the UI, which runs them like its buttons (and knows whether the
+  // Ctrl/Cmd+R, +T or +N, +W and +E go to the UI, which runs them like its buttons (and knows whether the
   // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
@@ -1471,15 +1471,10 @@ export function register({
     },
     {
       id: 'stacks-new',
-      label: 'New Stack',
-      accelerator: 'CmdOrCtrl+N',
-      click: () => command('new'),
-    },
-    {
-      id: 'stacks-new-page',
-      label: 'New Page',
+      label: 'New Tab',
+      // Ctrl/Cmd+N does the same; a menu item shows only one key.
       accelerator: 'CmdOrCtrl+T',
-      click: () => command('new-page'),
+      click: () => command('new'),
     },
     {
       id: 'stacks-close-page',
@@ -1489,7 +1484,7 @@ export function register({
     },
     {
       id: 'stacks-focus-tree',
-      label: 'Focus Stack',
+      label: 'Focus Page List',
       accelerator: 'CmdOrCtrl+E',
       click: () => command('focus-tree'),
     },
@@ -1501,13 +1496,13 @@ export function register({
     },
     {
       id: 'stacks-toggle',
-      label: 'Toggle Stacks',
+      label: 'Toggle Page List',
       accelerator: 'CmdOrCtrl+B',
       click: () => command('toggle-panel'),
     },
     {
       id: 'stacks-window',
-      label: 'Open Stack in New Window',
+      label: 'Open Tab in New Window',
       click: () => command('open-window'),
     },
     // The keys below are only shown here; before-input-event handles them.
@@ -1527,7 +1522,7 @@ export function register({
     },
     {
       id: 'stacks-overview',
-      label: 'All Stacks…',
+      label: 'All Tabs…',
       accelerator: OVERVIEW_SHORTCUT,
       registerAccelerator: false,
       click: () => command('overview'),
@@ -1628,7 +1623,7 @@ export function register({
     if (stackId === SYSTEM_STACK) return { system: parseSystemNode(channel, nodeId) }
     const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
     if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
-      throw new TypeError(`${channel} expects { stackId, nodeId } of an open stack's page`)
+      throw new TypeError(`${channel} expects { stackId, nodeId } of an open tab's page`)
     }
     return { stack, nodeId }
   }
@@ -1641,7 +1636,7 @@ export function register({
   /** Reopens a closed stack from its record, on top of the list, at `pageId` or where it was. */
   const restoreStack = (stackId: string, pageId?: number) => {
     const stack = stackFromRecord(archive.closedProps(stackId), archive.pages(stackId))
-    if (!stack) throw new TypeError(`${channels.restore}: that stack has no pages`)
+    if (!stack) throw new TypeError(`${channels.restore}: that tab has no pages`)
     if (pageId !== undefined) stack.activeId = pageId
     prune(stack)
     if (stack.name !== null) stack.name = uniqueName(stack.name, takenNames(stack))
@@ -1649,7 +1644,7 @@ export function register({
   }
   const parseRecord = (channel: string, value: unknown): string => {
     if (typeof value !== 'string' || archive.pages(value).length === 0) {
-      throw new TypeError(`${channel} expects the id of a stack in the stack history`)
+      throw new TypeError(`${channel} expects the id of a tab in the tab history`)
     }
     return value
   }
@@ -1660,7 +1655,7 @@ export function register({
         ? archive.keyOfPage(stackId, pageId)
         : null
     if (key === null) {
-      throw new TypeError(`${channel} expects { stackId, pageId } of a page in the stack history`)
+      throw new TypeError(`${channel} expects { stackId, pageId } of a page in the tab history`)
     }
     return { stackId: stackId as string, pageId: pageId as number, key }
   }
@@ -1707,7 +1702,7 @@ export function register({
       !value.every((id): id is string => typeof id === 'string')
     ) {
       throw new TypeError(
-        `${channels.summarizeHistory} expects up to ${MAX_SUMMARIZED_STACKS} stack ids`,
+        `${channels.summarizeHistory} expects up to ${MAX_SUMMARIZED_STACKS} tab ids`,
       )
     }
     if (summarizing) throw new Error('Summaries are already being written.')
@@ -1743,7 +1738,7 @@ export function register({
     const open = stacks.get(stackId)
     if (!open) return restoreStack(stackId, pageId)
     if (!reopenNode(open, archive.pages(stackId), pageId)) {
-      throw new TypeError(`${channels.restorePage}: that page can't be opened in its stack`)
+      throw new TypeError(`${channels.restorePage}: that page can't be opened in its tab`)
     }
     // The navigation prunes a full stack once the page is its active one.
     openPage(open, pageId)
@@ -1761,13 +1756,13 @@ export function register({
       return true
     } catch (error) {
       // The page must open even when its stack's record is damaged.
-      console.error('Could not reopen the stack of a visited page', error)
+      console.error('Could not reopen the tab of a visited page', error)
       return false
     }
   })
   ipc.handle(channels.deleteRecord, (value) => {
     if (!archive.delete(parseRecord(channels.deleteRecord, value))) {
-      throw new TypeError(`${channels.deleteRecord} expects a closed stack`)
+      throw new TypeError(`${channels.deleteRecord} expects a closed tab`)
     }
     publish()
   })

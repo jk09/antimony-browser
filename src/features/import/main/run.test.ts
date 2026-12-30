@@ -78,13 +78,13 @@ describe('runImport', () => {
       grouping: 'addresses',
     })
     expect(describeResult(result)).toBe(
-      'Imported 5 visits (4 new pages) into history and 2 stacks, grouped by address; skipped 1 row.',
+      'Imported 5 visits (4 new pages) into history and 2 tabs, grouped by address; skipped 1 row.',
     )
   })
 
   it('refines the grouping by topic with the model when it answers', async () => {
     const complete = vi.fn(async () => ({
-      text: '{"stacks":[{"name":"bread","groups":["g2"],"pages":["p1"]}]}',
+      text: '{"tabs":[{"name":"bread","groups":["g2"],"pages":["p1"]}]}',
     }))
     const { ports: p, stacks } = ports(complete)
     const result = await runImport(file('topics.csv', csv), p, NOW)

@@ -146,11 +146,11 @@ describe('Prompt', () => {
     type(box, '@')
     await waitFor(() => expect(optionNames()).toHaveLength(7))
     expect(optionNames()).toEqual([
-      'Stack hacker-news, Hacker News · 3 pages',
+      'Tab hacker-news, Hacker News · 3 pages',
       'Page Hacker News, site.example/hacker-news',
       'Page Kent Beck: Software Engineering, site.example/kent-beck-software-engineering',
       'Page Comments, site.example/comments, current page',
-      'Stack rust-docs, Rust · 2 pages',
+      'Tab rust-docs, Rust · 2 pages',
       'Page Rust, site.example/rust, current page',
       'Page The Book, site.example/the-book',
     ])
@@ -163,7 +163,7 @@ describe('Prompt', () => {
     expect(options[3]!.textContent?.startsWith('└')).toBe(true)
 
     type(box, 'compare @ru')
-    expect(optionNames()[0]).toBe('Stack rust-docs, Rust · 2 pages')
+    expect(optionNames()[0]).toBe('Tab rust-docs, Rust · 2 pages')
     // Ctrl+Tab switches stacks; it doesn't complete.
     press(box, 'Tab', { ctrlKey: true })
     expect(box.value).toBe('compare @ru')
@@ -179,7 +179,7 @@ describe('Prompt', () => {
     const { api, box } = await openPrompt({ stacks, stackPages })
     type(box, '@hack')
     await waitFor(() => expect(optionNames()).toHaveLength(4))
-    fireEvent.click(screen.getByRole('option', { name: /^Stack hacker-news/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^Tab hacker-news/ }))
     await waitFor(() => expect(api.stacks.switch).toHaveBeenCalledWith('s1'))
     expect(api.stacks.switch).toHaveBeenCalledTimes(1)
     expect(api.prompt.record).toHaveBeenCalledWith({ kind: 'command', text: '@hacker-news' })
@@ -204,8 +204,8 @@ describe('Prompt', () => {
   it('inserts the reference when other text is typed, and attaches named stacks and pages', async () => {
     const { api, box } = await openPrompt({ stacks, stackPages })
     type(box, 'Mute all tabs in @hack')
-    await waitFor(() => screen.getByRole('option', { name: /^Stack hacker-news/ }))
-    fireEvent.click(screen.getByRole('option', { name: /^Stack hacker-news/ }))
+    await waitFor(() => screen.getByRole('option', { name: /^Tab hacker-news/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^Tab hacker-news/ }))
     expect(box.value).toBe('Mute all tabs in @hacker-news ')
     type(box, 'summarize @kent')
     await waitFor(() => screen.getByRole('option', { name: /^Page Kent Beck/ }))
@@ -221,11 +221,11 @@ describe('Prompt', () => {
     expect(api.agent.run).toHaveBeenCalledWith({
       text: 'compare @rust-docs with @hacker-news/comments and @unknown',
       attachments: [
-        { kind: 'text', name: '@rust-docs', text: 'Navigation stack @rust-docs' },
+        { kind: 'text', name: '@rust-docs', text: 'Tab @rust-docs' },
         {
           kind: 'text',
           name: '@hacker-news/comments',
-          text: 'Navigation stack @hacker-news/comments',
+          text: 'Tab @hacker-news/comments',
         },
       ],
     })
@@ -452,6 +452,15 @@ describe('Prompt', () => {
     press(box, 'Enter')
     await waitFor(() => expect(api.history.requestMap).toHaveBeenCalled())
 
+    // Its name before tabs were called tabs.
+    for (const name of ['history-tabs', 'history-stacks']) {
+      type(box, `/${name} lions of ${name}`)
+      press(box, 'Enter')
+      await waitFor(() =>
+        expect(api.stacks.requestHistory).toHaveBeenCalledWith(`lions of ${name}`),
+      )
+    }
+
     type(box, '/viewer')
     press(box, 'Enter')
     await waitFor(() => expect(api.viewer.toggle).toHaveBeenCalled())
@@ -534,7 +543,7 @@ describe('Prompt', () => {
     name: 'open-in',
     description: 'Open a page and search it',
     params: [
-      { name: 'url', hint: 'page or @stack' },
+      { name: 'url', hint: 'page or @tab' },
       { name: 'term', hint: 'search term' },
     ],
     steps: [],
@@ -545,9 +554,9 @@ describe('Prompt', () => {
     const { box } = await openPrompt({ skills: [...builtins, macro] })
     const hint = () => screen.queryByTestId('prompt-hint')?.textContent ?? ''
     type(box, '/open-in')
-    expect(hint()).toBe('/open-in <url: page or @stack> <term: search term>')
+    expect(hint()).toBe('/open-in <url: page or @tab> <term: search term>')
     expect(box.getAttribute('aria-description')).toBe(
-      'Arguments: <url: page or @stack> <term: search term>',
+      'Arguments: <url: page or @tab> <term: search term>',
     )
     type(box, '/open-in x')
     expect(hint()).toBe('/open-in x <term: search term>')
@@ -560,7 +569,7 @@ describe('Prompt', () => {
   it('suggests @ stacks and pages for macro arguments and runs it with their URLs', async () => {
     const { api, box } = await openPrompt({ skills: [...builtins, macro], stacks, stackPages })
     type(box, '/open-in @rust')
-    await waitFor(() => expect(optionNames()).toContain('Stack rust-docs, Rust · 2 pages'))
+    await waitFor(() => expect(optionNames()).toContain('Tab rust-docs, Rust · 2 pages'))
     type(box, '/open-in @hacker-news/comments electron apps')
     expect(screen.queryByRole('listbox')).toBeNull()
     press(box, 'Enter')
@@ -582,7 +591,7 @@ describe('Prompt', () => {
     type(box, '/history @ru')
     await act(async () => {})
     const options = screen.queryAllByRole('option').map((option) => option.textContent ?? '')
-    expect(options.some((text) => text.includes('Stack rust-docs'))).toBe(false)
+    expect(options.some((text) => text.includes('Tab rust-docs'))).toBe(false)
   })
 
   it('/menu suggests menu items level by level and runs the chosen one', async () => {
@@ -846,7 +855,7 @@ describe('Prompt', () => {
     press(box, 'Enter')
     await waitFor(async () =>
       expect((await screen.findByRole('status')).textContent).toContain(
-        'New stacks open at https://example.com/. Use',
+        'New tabs open at https://example.com/. Use',
       ),
     )
     type(box, '/home clear')

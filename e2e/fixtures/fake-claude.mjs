@@ -7,10 +7,10 @@
 // MCP and sends their results back, until a step calls no tools.
 // Single requests without tools get the answers below, unless FAKE_CLAUDE_MODEL_ALL is set.
 // Asked for colour themes (appearance), it answers with two fixed candidates. Asked to organise
-// imported browsing history into stacks (import), it puts every group and page in one stack, "bread".
+// imported browsing history into tabs (import), it puts every group and page in one tab, "bread".
 // Asked to summarise linked pages (/link-summaries), it answers "<n>: Fake summary of <title>.".
 // Asked to translate a page (/translate), it answers in upper case.
-// Asked to describe stacks (stacks), it answers "<n>: Fake summary of <name>.".
+// Asked to describe tabs (stacks), it answers "<n>: Fake summary of <name>.".
 // FAKE_CLAUDE_LOGGED_IN=0 plays a logged-out CLI; FAKE_CLAUDE_LOG appends each run's arguments.
 import { appendFileSync, readFileSync } from 'node:fs'
 
@@ -162,7 +162,7 @@ if (modelUrl && (configPath || process.env.FAKE_CLAUDE_MODEL_ALL)) {
 } else if ((flag('--system-prompt') ?? '').startsWith('You organise a person')) {
   const ids = (letter) =>
     [...text.matchAll(new RegExp(`^(${letter}\\d+) \\|`, 'gm'))].map((m) => m[1])
-  const answer = JSON.stringify({ stacks: [{ name: 'bread', groups: ids('g'), pages: ids('p') }] })
+  const answer = JSON.stringify({ tabs: [{ name: 'bread', groups: ids('g'), pages: ids('p') }] })
   assistant([{ type: 'text', text: answer }])
   result({ result: answer })
 } else if ((flag('--system-prompt') ?? '').startsWith('You summarise linked web pages')) {

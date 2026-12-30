@@ -165,7 +165,7 @@ export function Breadcrumbs({
         <ul
           role="tree"
           aria-orientation="horizontal"
-          aria-label="Navigation stack"
+          aria-label="Visited pages"
           aria-describedby={hintId}
           onKeyDownCapture={treeKeys(onLeave, type)}
           onKeyDown={onKeyDown}

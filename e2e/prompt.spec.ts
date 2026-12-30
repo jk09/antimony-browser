@@ -389,7 +389,7 @@ test('Ctrl+Alt+B hides and shows the assistant, Ctrl+B the stacks, and the page 
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
 
     const assistant = window.getByRole('complementary', { name: 'Assistant' })
-    const stacks = window.getByRole('complementary', { name: 'Stacks' })
+    const stacks = window.getByRole('complementary', { name: 'Page list' })
     /**
      * Presses Ctrl+Alt+B (without `alt` Ctrl+B) in the page view or in the chrome UI, as keyboard
      * input to that view.
