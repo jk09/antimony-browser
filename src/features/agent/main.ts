@@ -64,8 +64,8 @@ export type SummarizeLinks = (
 ) => Promise<LinkSummary[]>
 
 /**
- * Translates the text of `contents` in place (into the browser's language for '', back to the
- * original for 'original'); resolves with a line for the user, rejects with a readable error.
+ * Opens a translation of the page `contents` shows (into the browser's language for '', back to
+ * the original for 'original'); resolves with a line for the user, rejects with a readable error.
  */
 export type TranslatePage = (
   contents: WebContents | null,

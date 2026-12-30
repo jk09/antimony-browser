@@ -1,6 +1,6 @@
 # skills
 
-Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/back`, `/forward`, `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation), `/translate [language]` (replays `translate_page`: the page's text translated in place) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
+Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new stack and store it as /ns", with `{{parameters}}` and a hint for each) and the built-in `/back`, `/forward`, `/reload`, `/stop`, `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation), `/translate [language]` (replays `translate_page`: a translation of the page, as a page after it) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@stack/page` references (resolved to the page's URL by the prompt).
 
 ## Entry points
 - IPC: `skills:list|delete|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
@@ -35,4 +35,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk, borrowed-tongue-r6k2wm · ADRs: 0004, 0013, 0017, 0018, 0031, 0036, 0039
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk, borrowed-tongue-r6k2wm, paper-twin-v4n8qs · ADRs: 0004, 0013, 0017, 0018, 0031, 0036, 0040

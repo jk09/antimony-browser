@@ -1081,7 +1081,7 @@ describe('summarize_links', () => {
 })
 
 describe('translate_page', () => {
-  const said = 'Translated into Slovak. /translate original brings the original text back.'
+  const said = 'Translated into Slovak.'
   const step = { tool: 'translate_page', input: { language: 'Slovak' } }
 
   it('replays from the skill with page access, without approval, and says what it did', async () => {

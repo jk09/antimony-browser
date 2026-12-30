@@ -323,6 +323,42 @@ describe('stack tree', () => {
   })
 })
 
+describe('a translated page', () => {
+  const inPage = (stack: Stack, url: string, entry: 'new' | 'replaced' | 'back') =>
+    navigated(stack, { url, entry, target: null, inPage: true }, ++clock)
+  const SK = `${B}#translated=Slovak`
+  const translated = () => {
+    const stack = newStack('s', 0)
+    go(stack, A)
+    go(stack, B)
+    setTitle(stack, 'Lions')
+    inPage(stack, SK, 'new')
+    return stack
+  }
+
+  it('is a page under its original, with its title and the language', () => {
+    const stack = translated()
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${SK}`])
+    expect(rows(stack).map((row) => row.title)).toEqual(['', 'Lions', 'Lions (Slovak)'])
+    setTitle(stack, 'Big lions')
+    expect(rows(stack).at(-1)!.title).toBe('Big lions (Slovak)')
+    expect(backTarget(stack)).toBe(idOf(stack, B))
+    inPage(stack, B, 'back')
+    expect(stack.activeId).toBe(idOf(stack, B))
+    inPage(stack, SK, 'new')
+    expect(rows(stack)).toHaveLength(3)
+  })
+
+  it('stays the current page when a link leads to a part of it; its links open under it', () => {
+    const stack = translated()
+    inPage(stack, `${B}#mane`, 'new')
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${SK}`])
+    inPage(stack, `${B}#mane&translated=Slovak`, 'replaced')
+    go(stack, C)
+    expect(shape(stack)).toEqual([A, `.${B}`, `..${B}#mane&translated=Slovak`, `...${C}`])
+  })
+})
+
 describe('pageRefs', () => {
   it('names pages by title slug, else host, unique in tree order', () => {
     const row = (id: number, title: string, url = 'https://www.site.example/x') => ({

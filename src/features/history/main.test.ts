@@ -46,7 +46,9 @@ let pageMeta: PageMeta
 /** The tab the user looks at. */
 let attendedTab = 1
 let ctxWindow: unknown
+let pageUrl = 'https://a.example/'
 const pageContents = {
+  getURL: () => pageUrl,
   executeJavaScriptInIsolatedWorld: vi.fn(async () => pageMeta),
   capturePage: vi.fn(async () => ({
     isEmpty: () => false,
@@ -141,6 +143,7 @@ function setup() {
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 9, 1, 12) })
   pageMeta = meta()
+  pageUrl = 'https://a.example/'
   complete.mockReset()
   pageContents.capturePage.mockClear()
   pageContents.executeJavaScriptInIsolatedWorld.mockClear()
@@ -173,6 +176,16 @@ describe('history main', () => {
     const pages = await search()
     expect(pages.map(({ url }) => url).sort()).toEqual(['https://a.example/', 'https://b.example/'])
     expect(pages.find(({ url }) => url === 'https://b.example/')!.title).toBe('B')
+  })
+
+  it('reads nothing from a translated page', async () => {
+    const { page } = setup()
+    pageUrl = 'https://a.example/#translated=Slovak'
+    page({ type: 'navigated', url: pageUrl, status: 200, transition: 'typed' })
+    page({ type: 'loaded', url: pageUrl })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(pageContents.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+    expect(pageContents.capturePage).not.toHaveBeenCalled()
   })
 
   it('rejects malformed arguments', () => {
