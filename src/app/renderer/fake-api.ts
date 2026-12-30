@@ -289,6 +289,7 @@ export function fakeApi(
         home = url
       }),
       setMuted: vi.fn(async (_stackId: string, _muted: boolean) => {}),
+      setBreadcrumbs: vi.fn(async (_breadcrumbs: boolean) => {}),
       history: vi.fn(async (_query: string): Promise<RecordedStack[]> => []),
       historyPages: vi.fn(async (_stackId: string): Promise<RecordedPage[]> => []),
       historyPicture: vi.fn(

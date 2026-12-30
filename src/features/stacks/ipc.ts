@@ -10,6 +10,7 @@ export const channels = {
   home: 'stacks:home',
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
+  setBreadcrumbs: 'stacks:set-breadcrumbs',
   openWindow: 'stacks:open-window',
   toMainWindow: 'stacks:to-main-window',
   pages: 'stacks:pages',
@@ -310,11 +311,13 @@ export interface StacksState {
   recent: string[]
   /** The last close, while it can be undone and took more than one page. */
   closed?: ClosedBranch
+  /** The pages are shown as breadcrumbs over the page, in every window, not as a list beside it. */
+  breadcrumbs?: true
 }
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted` and `toMainWindow` there.
+ * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -345,6 +348,8 @@ export interface StacksApi {
   setHome(url: string | null): Promise<void>
   /** Mutes or unmutes the stack's tab; a stack without a live tab is ignored. */
   setMuted(stackId: string, muted: boolean): Promise<void>
+  /** Shows the pages as breadcrumbs over the page, or as a list beside it; kept after a restart. */
+  setBreadcrumbs(breadcrumbs: boolean): Promise<void>
   /**
    * The stack's outline as text for the model, or, for `name/ref`, that page; null if no stack
    * (or page) has that name.

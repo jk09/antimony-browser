@@ -29,28 +29,30 @@ export function App() {
       <StacksPanel />
       {/* Before the assistant panel, so it gives the page back before the field of view covers it. */}
       <StackOverview />
-      <div className="workspace">
-        <ActingFrame>
-          <div className="page-column">
-            <PageArea>
-              <p>
-                Chromium {chrome} · Electron {electron}
-              </p>
-            </PageArea>
-            <FindBar />
-          </div>
-        </ActingFrame>
-        <HistoryView />
-        <RecallView />
-        <MapView />
-        <StackHistoryView />
-        <SkillsView />
-        <PasswordsView />
-        <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
-        <AppearanceView />
-        <DebugPanel />
+      <div className="shell-main">
+        <div className="workspace">
+          <ActingFrame>
+            <div className="page-column">
+              <PageArea>
+                <p>
+                  Chromium {chrome} · Electron {electron}
+                </p>
+              </PageArea>
+              <FindBar />
+            </div>
+          </ActingFrame>
+          <HistoryView />
+          <RecallView />
+          <MapView />
+          <StackHistoryView />
+          <SkillsView />
+          <PasswordsView />
+          <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
+          <AppearanceView />
+          <DebugPanel />
+        </div>
+        <Assistant />
       </div>
-      <Assistant />
     </div>
   )
 }

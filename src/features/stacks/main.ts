@@ -190,6 +190,7 @@ export function register({
   )
   let currentId: string | null = store.get().current
   let home: string | null = store.get().home
+  let breadcrumbs = store.get().breadcrumbs ?? false
   const tabOfStack = new Map<string, number>()
   const stackOfTab = new Map<number, string>()
   /** The node a navigation was started from, per stack, until it commits or fails. */
@@ -311,6 +312,7 @@ export function register({
     stacks: inOrder().map(summaryOf),
     recent: [stack.id],
     ...closedIn(stack),
+    ...(breadcrumbs && { breadcrumbs }),
   })
 
   const state = (): StacksState => {
@@ -336,6 +338,7 @@ export function register({
       stacks: [...own, ...inOrder().map(summaryOf)],
       recent: recentIds(),
       ...closedIn(null),
+      ...(breadcrumbs && { breadcrumbs }),
     }
   }
 
@@ -362,6 +365,7 @@ export function register({
       current: currentId,
       stacks: [...stacks.values()],
       home,
+      ...(breadcrumbs && { breadcrumbs }),
     })
     record(() => archive.sync(stacks.values(), Date.now()))
     publish()
@@ -1126,6 +1130,14 @@ export function register({
       home = url
       scheduleSpare()
     }
+    changed()
+  })
+
+  everyWindow.handle(channels.setBreadcrumbs, (value) => {
+    if (typeof value !== 'boolean') {
+      throw new TypeError(`${channels.setBreadcrumbs} expects a boolean`)
+    }
+    breadcrumbs = value
     changed()
   })
 

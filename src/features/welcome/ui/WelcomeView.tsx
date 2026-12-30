@@ -412,9 +412,9 @@ export function WelcomeView({
               </li>
               <li>
                 Stacks are your tabs. The panel on the left shows the pages of one (
-                <kbd>{key}+B</kbd> shows or hides it), <kbd>Ctrl+Tab</kbd> all of them to pick from.{' '}
-                <code>@name</code> refers to a stack (or a page in it) in a request or as an
-                argument.
+                <kbd>{key}+B</kbd> shows or hides it, a button in it turns it into breadcrumbs above
+                the page), <kbd>Ctrl+Tab</kbd> all of them to pick from. <code>@name</code> refers
+                to a stack (or a page in it) in a request or as an argument.
               </li>
               <li>
                 The assistant sees only the page address and title until you turn on{' '}

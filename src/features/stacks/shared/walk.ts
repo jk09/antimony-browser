@@ -13,7 +13,7 @@ function parentOf(rows: StackRow[], at: number): number {
 }
 
 /** The indexes from the root to `at`. */
-function pathOf(rows: StackRow[], at: number): number[] {
+export function pathOf(rows: StackRow[], at: number): number[] {
   const path: number[] = []
   for (let index = at; index >= 0; index = parentOf(rows, index)) path.unshift(index)
   return path

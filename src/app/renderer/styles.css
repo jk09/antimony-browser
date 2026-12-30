@@ -99,6 +99,21 @@ textarea {
   height: 100%;
 }
 
+/* Beside the stacks panel its children share the row with it; under the breadcrumbs it is a row. */
+.shell-main {
+  display: contents;
+}
+
+.shell:has(> .stacks-panel.breadcrumbs) {
+  flex-direction: column;
+}
+
+.stacks-panel.breadcrumbs ~ .shell-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 /* Assistant panel (prompt), docked on the right: page info, conversation, prompt card. */
 
 .assistant-panel {
@@ -738,6 +753,246 @@ textarea {
   background: var(--accent);
   vertical-align: middle;
   animation: stack-pulse 1s ease-in-out infinite;
+}
+
+/* The pages as breadcrumbs (stacks): the stacks panel on the top edge, its content in one row that
+   wraps in a narrow window. Lists open under the row and push the page down: it would cover them. */
+.stacks-panel.breadcrumbs {
+  flex: none;
+  max-width: none;
+  border-right: 0;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.breadcrumbs .tab-list {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+}
+
+.breadcrumbs .stack-switcher {
+  max-width: 220px;
+}
+
+.breadcrumbs .stack-search {
+  flex: none;
+  width: 160px;
+}
+
+.breadcrumbs .stack-note {
+  margin: 0;
+}
+
+.crumbs {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: 28px;
+  /* A scroll bar would change the row's height, and with it the page's; faded ends say there's more. */
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--crumbs-before),
+    #000 calc(100% - var(--crumbs-after)),
+    transparent
+  );
+  animation: crumbs-more linear;
+  animation-timeline: scroll(self inline);
+}
+
+@property --crumbs-before {
+  inherits: false;
+  initial-value: 0px;
+  syntax: '<length>';
+}
+
+@property --crumbs-after {
+  inherits: false;
+  initial-value: 0px;
+  syntax: '<length>';
+}
+
+@keyframes crumbs-more {
+  from {
+    --crumbs-before: 0px;
+    --crumbs-after: 24px;
+  }
+
+  5%,
+  95% {
+    --crumbs-before: 24px;
+    --crumbs-after: 24px;
+  }
+
+  to {
+    --crumbs-before: 24px;
+    --crumbs-after: 0px;
+  }
+}
+
+.crumbs ul {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumb-step {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.crumb-step:not(:first-child)::before {
+  margin: 0 2px;
+  color: var(--muted);
+  content: '›';
+}
+
+.crumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 180px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.crumb .stack-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb:is(:hover, :focus) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.crumb.active {
+  max-width: 280px;
+  padding-right: 2px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.crumb:focus-visible,
+.crumb-branches:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.crumb .stack-row-close {
+  align-self: center;
+  margin: 0;
+}
+
+/* Over the end of the title, so pointing at a crumb doesn't move the ones after it. */
+.crumb:not(.active) .stack-row-close {
+  position: absolute;
+  right: 2px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel-bg));
+}
+
+.crumb:not(.active, :hover, :focus) .stack-row-close {
+  visibility: hidden;
+}
+
+.crumb-branches {
+  flex-shrink: 0;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.crumb-branches:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* The same time as a row of the tree (LEAVE_MS in stacks/shared/leaving.ts). */
+.crumb-step.leaving {
+  overflow: hidden;
+  pointer-events: none;
+  animation: crumb-leave 0.26s ease-in var(--leaves-at) forwards;
+}
+
+@keyframes crumb-leave {
+  0% {
+    max-width: 300px;
+  }
+
+  60% {
+    opacity: 0;
+  }
+
+  to {
+    max-width: 0;
+    opacity: 0;
+  }
+}
+
+.crumb-list,
+.breadcrumbs .stack-results-wrap {
+  flex: 1 0 100%;
+  order: 1;
+  box-sizing: border-box;
+  max-height: min(45vh, 360px);
+  overflow-y: auto;
+}
+
+/* Under the page the branches start at, as far as there's room. */
+.crumb-list {
+  padding-left: max(0px, min(var(--left), 100% - 420px));
+}
+
+.crumb-list .stack-tree {
+  max-width: 420px;
+}
+
+/* The keys, while they are in use. */
+.breadcrumbs .stack-keys {
+  display: none;
+  flex: 1 0 100%;
+  order: 2;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 6px 0;
+}
+
+.breadcrumbs .tab-list:has([data-tree-item]:focus-visible) .stack-keys {
+  display: flex;
+}
+
+.breadcrumbs .stack-undo {
+  max-width: 360px;
+  margin: 0;
+  padding: 0 1px 0 8px;
+}
+
+.breadcrumbs .stack-undo p span {
+  display: inline;
+  margin-left: 4px;
+}
+
+.breadcrumbs .stack-undo button {
+  padding: 1px 8px;
 }
 
 /* The overview of all stacks (stacks): cards over the whole window; the page view is hidden. */

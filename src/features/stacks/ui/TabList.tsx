@@ -1,152 +1,29 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type FocusEvent,
-  type KeyboardEvent,
-} from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
 import { SYSTEM_STACK, type StackRow, type StacksState, type StackSummary } from '../ipc'
-import { guides, type Guide } from '../shared/guides'
 import { OVERVIEW_SHORTCUT } from '../shared/keys'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { searchPages, urlPrefixLength } from '../shared/search'
-import { leadsTo, walk, type Step } from '../shared/walk'
+import { Breadcrumbs } from './Breadcrumbs'
 import {
   ariaShortcut,
   AudioButton,
   counted,
   Highlight,
   hint,
+  LayoutIcon,
   labelOf,
   useLive,
   WindowIcon,
 } from './parts'
+import { KeyHint, Tree, type Leaving } from './PageTree'
 import { StackBadge } from './StackBadge'
 import { UndoClose } from './UndoClose'
-
-const LANE_PX = 12
-/** Deeper branches share the last lane, so titles keep their room. */
-const MAX_LANE = 8
 
 const reducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Closed pages still drawn while they disappear one after another; main has closed them already. */
-interface Leaving {
-  current: NonNullable<StacksState['current']>
-  summary: StackSummary | undefined
-  /** When each closed page starts to go, by row id. */
-  starts: Map<number, number>
-  /** The root was closed while it was shown: the whole stack goes, and main shows another one. */
-  whole: boolean
-}
-
-/** The lines from the pages above to this page's dot, and on to the pages opened from it. */
-function GuideLines({ guide }: { guide: Guide }) {
-  const x = (lane: number) => Math.min(lane, MAX_LANE) * LANE_PX + LANE_PX / 2
-  const at = x(guide.lane)
-  const fromLeft = guide.from === 'left' ? x(guide.lane - 1) : at
-  return (
-    <span className="stack-guides" style={{ width: at + LANE_PX / 2 + 2 }} aria-hidden="true">
-      {[...new Set(guide.through.map(x))].map((left) => (
-        <span key={left} className="stack-guide" style={{ left }} />
-      ))}
-      {guide.from === 'above' && <span className="stack-guide up" style={{ left: at }} />}
-      {fromLeft < at && (
-        <span className="stack-guide branch" style={{ left: fromLeft, width: at - fromLeft }} />
-      )}
-      {guide.down && <span className="stack-guide down" style={{ left: at }} />}
-      <span className="stack-dot" style={{ left: at }} />
-    </span>
-  )
-}
-
-function Row({
-  row,
-  guide,
-  active,
-  leavesAt,
-  onPick,
-  onClose,
-}: {
-  row: StackRow
-  guide: Guide
-  /** The current page: its × and sound button are over the tree (`CurrentPage`). */
-  active: boolean
-  /** Set on a page that is closed already: when it starts to disappear, in milliseconds. */
-  leavesAt: number | undefined
-  onPick: (row: StackRow) => void
-  /** Undefined while closing is blocked (the assistant runs). */
-  onClose: ((row: StackRow) => void) | undefined
-}) {
-  const label = row.title || row.url
-  if (leavesAt !== undefined) {
-    // Only a picture of the page: it can't be used, and assistive technology no longer has it.
-    return (
-      <li
-        aria-hidden="true"
-        className={`stack-row leaving${active ? ' active' : ''}`}
-        style={{ '--leaves-at': `${leavesAt}ms` } as CSSProperties}
-      >
-        <GuideLines guide={guide} />
-        <span className="stack-row-text">
-          <span className="stack-row-title">{label}</span>
-        </span>
-      </li>
-    )
-  }
-  return (
-    <li
-      role="treeitem"
-      aria-level={row.depth + 1}
-      aria-selected={active}
-      aria-current={active ? 'page' : undefined}
-      className={`stack-row${active ? ' active' : ''}`}
-      title={row.url}
-      tabIndex={active ? 0 : -1}
-      data-tree-item=""
-      data-row-id={row.id}
-      onClick={() => onPick(row)}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onPick(row)
-        } else if (event.key === 'Delete' && onClose) {
-          event.preventDefault()
-          onClose(row)
-        }
-      }}
-    >
-      <GuideLines guide={guide} />
-      <span className="stack-row-text">
-        <span className="stack-row-title">{label}</span>
-      </span>
-      {!active && (
-        <button
-          type="button"
-          className="stack-row-close"
-          aria-label={`Close ${label}`}
-          title="Close page"
-          tabIndex={-1}
-          disabled={!onClose}
-          onClick={(event) => {
-            event.stopPropagation()
-            onClose?.(row)
-          }}
-        >
-          ×
-        </button>
-      )}
-    </li>
-  )
-}
 
 /** The page on screen, over the tree and always in view; a click finds it in the tree. */
 function CurrentPage({
@@ -183,143 +60,6 @@ function CurrentPage({
         ×
       </button>
     </div>
-  )
-}
-
-/** The keys of the tree, under it. Ctrl/Cmd+E works from anywhere, the others in the tree. */
-function KeyHint({ id }: { id: string }) {
-  const keys = [
-    [hint('focus-tree'), 'current'],
-    ['←', 'back'],
-    ['→', 'forward'],
-    ['Home', 'root'],
-    ['End', 'leaf'],
-    ['Enter', 'open'],
-  ] as const
-  return (
-    <p className="stack-keys" id={id}>
-      {keys.map(([key, what]) => (
-        <span key={key}>
-          <kbd>{key}</kbd> {what}{' '}
-        </span>
-      ))}
-    </p>
-  )
-}
-
-const STEPS: Record<string, Step> = {
-  ArrowLeft: 'back',
-  ArrowRight: 'forward',
-  Home: 'root',
-  End: 'leaf',
-}
-
-/**
- * Keys in a tree that leave it: Escape returns to the page (`onLeave`), and a printable character
- * (no Ctrl/Cmd/Alt; Space still opens the row) starts a search with it (`onType`).
- */
-function treeKeys(onLeave: () => void, onType: (text: string) => void) {
-  return (event: KeyboardEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement
-    if (!target.hasAttribute('data-tree-item') || event.nativeEvent.isComposing) return
-    const consume = () => {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    if (event.key === 'Escape') {
-      consume()
-      onLeave()
-    } else if (
-      event.key.length === 1 &&
-      event.key !== ' ' &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey
-    ) {
-      consume()
-      onType(event.key)
-    }
-  }
-}
-
-/** The stack's pages with their guide lines. */
-function Tree({
-  label,
-  hintId,
-  rows,
-  activeId,
-  leaving,
-  onPick,
-  onClose,
-  onLeave,
-  onType,
-}: {
-  label: string
-  /** The element that explains the keys. */
-  hintId: string
-  rows: StackRow[]
-  activeId: number | null
-  leaving: Leaving | null
-  onPick: (row: StackRow) => void
-  onClose: ((row: StackRow) => void) | undefined
-  /** Escape in the tree. */
-  onLeave: () => void
-  /** A character typed in the tree: search with it. */
-  onType: (text: string) => void
-}) {
-  const lines = useMemo(() => guides(rows), [rows])
-  /** The page → leads back to: the furthest one focused on this branch. */
-  const trail = useRef<number | null>(null)
-  const indexOf = (id: number | null) => rows.findIndex((row) => row.id === id)
-  const rowOf = (target: EventTarget) =>
-    target instanceof HTMLElement && target.hasAttribute('data-tree-item')
-      ? indexOf(Number(target.dataset.rowId))
-      : -1
-
-  const onFocus = (event: FocusEvent<HTMLElement>) => {
-    const at = rowOf(event.target)
-    if (at >= 0 && !leadsTo(rows, at, indexOf(trail.current))) trail.current = rows[at]!.id
-  }
-  // ← → Home End follow the branch, ↑ ↓ go from row to row.
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    const at = rowOf(event.target)
-    if (at < 0) return
-    const step = STEPS[event.key]
-    const tree = event.currentTarget
-    let to: HTMLElement | null | undefined
-    if (step) {
-      const index = walk(rows, at, step, [indexOf(trail.current), indexOf(activeId)])
-      to = tree.querySelector<HTMLElement>(`[data-row-id="${rows[index]!.id}"]`)
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const items = Array.from(tree.querySelectorAll<HTMLElement>('[data-tree-item]'))
-      to = items[items.indexOf(event.target as HTMLElement) + (event.key === 'ArrowDown' ? 1 : -1)]
-    } else return
-    event.preventDefault()
-    to?.focus()
-  }
-  return (
-    <ul
-      role="tree"
-      aria-label={label}
-      className="stack-tree"
-      onKeyDownCapture={treeKeys(onLeave, onType)}
-      aria-describedby={hintId}
-      onFocus={onFocus}
-      onKeyDown={onKeyDown}
-    >
-      {rows.map((row, index) => (
-        <Row
-          key={row.id}
-          row={row}
-          guide={lines[index]!}
-          active={row.id === activeId}
-          leavesAt={leaving?.starts.get(row.id)}
-          onPick={onPick}
-          onClose={onClose}
-        />
-      ))}
-    </ul>
   )
 }
 
@@ -397,13 +137,17 @@ function Results({
  * The stacks panel's content: the current stack's name, which opens the overview of all stacks, and
  * the page on screen, and under it all its pages with guide lines from each page to the ones opened
  * from it. Clicking a page goes to it and leaves the tree as it is. `onReveal` shows the panel, before Ctrl/Cmd+E focuses something in it.
+ * With `breadcrumbs` the same is one row over the page: the way to the page on screen, and the other
+ * branches in lists that open under it.
  * In a window of its own (`ownWindow`) a stack has no others to switch to, only the way back.
  */
 export function TabList({
   onReveal,
   ownWindow = false,
+  breadcrumbs = false,
 }: {
   onReveal?: () => void
+  breadcrumbs?: boolean
   ownWindow?: boolean
 }) {
   const api = window.antimony
@@ -462,7 +206,7 @@ export function TabList({
     tree.current
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView?.({ block: 'nearest' })
-  }, [currentStackId, activeId, searching, leaving])
+  }, [currentStackId, activeId, searching, leaving, breadcrumbs])
   const pick = (row: StackRow) => {
     if (row.id !== activeId) api.stacks.goToNode(row.id).catch(report)
   }
@@ -714,8 +458,21 @@ export function TabList({
         >
           ↻
         </button>
+        <button
+          type="button"
+          className="stack-action"
+          aria-label={breadcrumbs ? 'Show pages as a list' : 'Show pages as breadcrumbs'}
+          title={
+            breadcrumbs
+              ? 'Show pages as a list at the left'
+              : 'Show pages as breadcrumbs above the page'
+          }
+          onClick={() => api.stacks.setBreadcrumbs(!breadcrumbs).catch(report)}
+        >
+          <LayoutIcon breadcrumbs={!breadcrumbs} />
+        </button>
       </div>
-      {currentRow && (
+      {currentRow && !breadcrumbs && (
         <CurrentPage
           row={currentRow}
           loading={loading}
@@ -740,7 +497,24 @@ export function TabList({
           onSelect={setSelected}
         />
       )}
-      {shown && shown.rows.length > 0 && !searching && (
+      {shown && shown.rows.length > 0 && breadcrumbs && (
+        <Breadcrumbs
+          // Another stack: another trail.
+          key={shown.id}
+          scroller={tree}
+          hintId={keysId}
+          rows={shown.rows}
+          activeId={shownActiveId}
+          leaving={departing}
+          loading={loading}
+          stack={shownSummary}
+          onPick={pick}
+          onClose={departing?.whole ? undefined : closeRow}
+          onLeave={() => void api.prompt.focusPage()}
+          onType={startSearch}
+        />
+      )}
+      {shown && shown.rows.length > 0 && !breadcrumbs && !searching && (
         <div ref={tree} className="stack-scroll">
           <Tree
             // Another stack: another trail.
@@ -757,7 +531,7 @@ export function TabList({
           />
         </div>
       )}
-      {shown && shown.rows.length > 0 && !searching && <KeyHint id={keysId} />}
+      {shown && shown.rows.length > 0 && !searching && <KeyHint id={keysId} trail={breadcrumbs} />}
       <UndoClose closed={stacks?.closed} disabled={running} onUndo={undoClose} />
     </section>
   )
