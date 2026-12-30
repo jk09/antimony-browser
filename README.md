@@ -104,4 +104,4 @@ Rules for agents and humans: [CLAUDE.md](CLAUDE.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The viewer includes [Mozilla's Readability](https://github.com/mozilla/readability), licensed under the Apache License 2.0.

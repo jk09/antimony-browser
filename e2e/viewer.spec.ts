@@ -20,7 +20,7 @@ const article = (title: string, next: string) => `<!doctype html><title>${title}
   .top { position: fixed; z-index: 2147483647; }</style>
 <header class="top"><h2>Bakery Times</h2></header><nav><a href="/">Menu entry</a></nav>
 <div class="layout has-sidebar"><div class="story"><h1>${title}</h1>
-<p>${long}</p><p onclick="document.title='clicked'">${long} <a href="${next}">The next story</a></p>
+<p>${long}<img src="/picture.svg" alt="A loaf"></p><p onclick="document.title='clicked'">${long} <a href="${next}">The next story</a></p>
 <p><a href="#notes">To the notes</a></p>
 <p style="display:none">Hidden words</p><script>document.title += '!'</script>
 <table><tr><th>Flour</th><td>500 g</td></tr></table><div style="height:3000px"></div>
@@ -32,6 +32,18 @@ let origin: string
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
+    if (request.url === '/picture.svg') {
+      response.writeHead(200, { 'content-type': 'image/svg+xml' })
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"></svg>')
+      return
+    }
+    if (request.url === '/list') {
+      response.writeHead(200, { 'content-type': 'text/html' })
+      response.end(`<!doctype html><title>Loaves</title><div>Outside the main part</div>
+<main><h1>Loaves</h1><ul>${'<li><a href="/one">A loaf</a></li>'.repeat(20)}</ul>
+<div class="share">Share this</div></main>`)
+      return
+    }
     response.writeHead(200, {
       'content-type': 'text/html',
       // The strictest a site can be: the viewer's own styles still have to apply.
@@ -130,6 +142,8 @@ test('F9 shows the page simplified, with the chosen looks, and as it was again',
     expect(await inViewer(app, `root.querySelectorAll('[onclick], script, style').length`)).toBe(0)
     expect(await page.evaluate(() => document.querySelector('[popover]')!.shadowRoot)).toBeNull()
 
+    await expect.poll(() => inViewer(app, `root.querySelector('img')?.naturalWidth`)).toBe(200)
+
     await bar.getByRole('combobox', { name: 'Font' }).selectOption('Verdana')
     await bar.getByRole('button', { name: 'Black' }).click()
     await bar.getByRole('button', { name: 'Larger text' }).click()
@@ -191,6 +205,25 @@ test('F9 shows the page simplified, with the chosen looks, and as it was again',
         document.querySelectorAll('[popover]').length,
       ]),
     ).toEqual([200, '', 0])
+  } finally {
+    await app.close()
+  }
+})
+
+test('a page that is no article shows its main part', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  try {
+    const window = await chromeWindow(app)
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    await prompt.fill(`${origin}/list`)
+    await prompt.press('Enter')
+    await expect((await opened(app, '/list')).getByText('Share this')).toBeAttached()
+    await pressF9(app)
+    const count = () => inViewer(app, `root?.querySelectorAll('li a').length`)
+    await expect.poll(count).toBe(20)
+    const text = await inViewer(app, `root.querySelector('article').textContent`)
+    expect(text).not.toContain('Outside')
+    expect(text).not.toContain('Share this')
   } finally {
     await app.close()
   }
