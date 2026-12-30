@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | One word for what is open: a tab holds pages |
 | **Spec ID** | plain-ledger-t7m4qc |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 20:25 +00:00 |
-| **Last updated** | 2026-12-30 20:30 +00:00 |
+| **Last updated** | 2026-12-30 20:39 +00:00 |
 | **Affected features** | stacks, agent, prompt, skills, history, import, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [branching-trail-k4w9zp](./branching-trail-k4w9zp.md) (stacks), [keen-pennant-t5r8bn](./keen-pennant-t5r8bn.md) (Ctrl/Cmd+T, replaced here), [brisk-meadow-n5t8wc](./brisk-meadow-n5t8wc.md) (typed addresses) |
