@@ -48,7 +48,14 @@ import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/
 import { StackArchive } from './main/archive'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
-import { isHeldToggle, OVERVIEW_SHORTCUT, overviewKeyFor, stackCommandFor } from './shared/keys'
+import {
+  isHeldToggle,
+  OVERVIEW_SHORTCUT,
+  overviewKeyFor,
+  pageStepFor,
+  pageStepKeys,
+  stackCommandFor,
+} from './shared/keys'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
 import {
   isSystemPage,
@@ -1172,21 +1179,24 @@ export function register({
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
   // In a stack's own window they act on that stack; a new stack and the overview are the browser
   // window's.
+  /** Commands that leave the keyboard where it is: in the page, say, to press Alt+← again. */
+  const keepsFocus = (name: StackCommand) =>
+    name === 'toggle-panel' || name === 'page-back' || name === 'page-forward'
   const command = (name: StackCommand, own = focusedWindow()) => {
     if (own && name !== 'new' && !name.startsWith('overview')) {
-      if (name !== 'toggle-panel') own.window.webContents.focus()
+      if (!keepsFocus(name)) own.window.webContents.focus()
       own.ipc.send(channels.command, name)
       return
     }
     if (own) raise(window)
     if (!name.startsWith('overview')) {
-      // A page that can't be seen is neither closed nor reloaded.
-      if (overview && (name === 'close-page' || name === 'reload')) return
+      // A page that can't be seen is neither closed, reloaded nor left.
+      if (overview && ['close-page', 'reload', 'page-back', 'page-forward'].includes(name)) return
       showOverview(false)
     }
     // Right after a switch the new order must be there first: Ctrl+Tab steps through it.
     else if (timer !== null) publishNow()
-    if (name !== 'toggle-panel') window.webContents.focus()
+    if (!keepsFocus(name)) window.webContents.focus()
     ipc.send(channels.command, name)
   }
   fileMenu.push(
@@ -1231,7 +1241,21 @@ export function register({
       label: 'Open Stack in New Window',
       click: () => command('open-window'),
     },
-    // The keys are only shown here; before-input-event handles them.
+    // The keys below are only shown here; before-input-event handles them.
+    {
+      id: 'stacks-page-back',
+      label: 'Previous Page',
+      accelerator: pageStepKeys(process.platform).back,
+      registerAccelerator: false,
+      click: () => command('page-back'),
+    },
+    {
+      id: 'stacks-page-forward',
+      label: 'Next Page',
+      accelerator: pageStepKeys(process.platform).forward,
+      registerAccelerator: false,
+      click: () => command('page-forward'),
+    },
     {
       id: 'stacks-overview',
       label: 'All Stacks…',
@@ -1249,6 +1273,13 @@ export function register({
       if (step) {
         event.preventDefault()
         if (!input.isAutoRepeat) command(`overview-${step}`, windowOf(contents))
+        return
+      }
+      // One page per press: a held key would run through them, loading each.
+      const pageStep = pageStepFor(input, process.platform)
+      if (pageStep) {
+        event.preventDefault()
+        if (!input.isAutoRepeat) command(pageStep, windowOf(contents))
         return
       }
       if (isHeldToggle(input, process.platform)) return event.preventDefault()

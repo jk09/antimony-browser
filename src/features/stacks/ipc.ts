@@ -42,7 +42,8 @@ export const channels = {
 
 /**
  * What Ctrl/Cmd+R, +N, +T, +W, +E and +B (and their File menu items) ask the UI to do, and the
- * item that gives the current stack a window of its own. The
+ * item that gives the current stack a window of its own. Alt+← and Alt+→ (Cmd+[ and Cmd+] on macOS)
+ * open the page before or after the current one. The
  * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
  * (main already shows the page again).
  */
@@ -54,6 +55,8 @@ export type StackCommand =
   | 'focus-tree'
   | 'toggle-panel'
   | 'open-window'
+  | 'page-back'
+  | 'page-forward'
   | 'overview'
   | 'overview-next'
   | 'overview-previous'

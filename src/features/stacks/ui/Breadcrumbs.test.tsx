@@ -141,6 +141,22 @@ describe('Breadcrumbs', () => {
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(1)
   })
 
+  it('opens the crumb beside the current one with Alt+← and Alt+→, also before the last one came', async () => {
+    const { api, emit } = await renderPanel(state(all, 3))
+    const opened = () => api.stacks.goToNode.mock.calls.map(([id]) => id)
+    act(() => emit.stackCommand('page-forward'))
+    expect(opened()).toEqual([])
+    act(() => emit.stackCommand('page-back'))
+    act(() => emit.stackCommand('page-back'))
+    act(() => emit.stackCommand('page-back'))
+    expect(opened()).toEqual([2, 1])
+    act(() => emit.stacks(state(all, 1)))
+    // Along the row, though page 4 was opened later than 2.
+    act(() => emit.stackCommand('page-forward'))
+    expect(opened()).toEqual([2, 1, 2])
+    expect(api.navigation.back).not.toHaveBeenCalled()
+  })
+
   it('searches the whole stack from the row and from a list', async () => {
     const { api, emit } = await renderPanel(state(all, 3))
     act(() => emit.stackCommand('focus-tree'))

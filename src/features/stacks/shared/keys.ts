@@ -42,6 +42,24 @@ export function shortcutLabel(command: StackCommand, platform: string): string {
   return `${platform === 'darwin' ? 'Cmd' : 'Ctrl'}+${key.toUpperCase()}`
 }
 
+/** Alt+← and Alt+→ as an accelerator; on macOS they move by words in text, so Safari's keys there. */
+export const pageStepKeys = (platform: string): { back: string; forward: string } =>
+  platform === 'darwin'
+    ? { back: 'Cmd+[', forward: 'Cmd+]' }
+    : { back: 'Alt+Left', forward: 'Alt+Right' }
+
+/** The keys of `pageStepKeys` (repeats included) → their command, else null. */
+export function pageStepFor(
+  input: KeyInput,
+  platform: string,
+): 'page-back' | 'page-forward' | null {
+  if (input.type !== 'keyDown' || input.control || input.shift) return null
+  const mac = platform === 'darwin'
+  if (input.meta !== mac || input.alt === mac) return null
+  if (input.key === (mac ? '[' : 'ArrowLeft')) return 'page-back'
+  return input.key === (mac ? ']' : 'ArrowRight') ? 'page-forward' : null
+}
+
 /** What Ctrl+Tab is called in hints; the same on every platform. */
 export const OVERVIEW_SHORTCUT = 'Ctrl+Tab'
 

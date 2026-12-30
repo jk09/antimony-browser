@@ -260,6 +260,14 @@ describe('TabList', () => {
     expect(api.stacks.create).toHaveBeenCalledTimes(2)
   })
 
+  it('goes back and forward with Alt+← and Alt+→', async () => {
+    const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
+    act(() => emit.stackCommand('page-back'))
+    expect(api.navigation.back).toHaveBeenCalledOnce()
+    act(() => emit.stackCommand('page-forward'))
+    expect(api.navigation.forward).toHaveBeenCalledOnce()
+  })
+
   it('adds the home page to the current stack with Ctrl+T, or starts a stack when there is none', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
     // No home page: nothing to add.

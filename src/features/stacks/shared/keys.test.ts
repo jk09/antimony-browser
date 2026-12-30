@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isHeldToggle, overviewKeyFor, shortcutLabel, stackCommandFor, type KeyInput } from './keys'
+import {
+  isHeldToggle,
+  overviewKeyFor,
+  pageStepFor,
+  shortcutLabel,
+  stackCommandFor,
+  type KeyInput,
+} from './keys'
 
 const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -43,6 +50,20 @@ describe('stack shortcuts', () => {
     expect(isHeldToggle(key('b', { isAutoRepeat: true }), 'linux')).toBe(true)
     expect(isHeldToggle(key('b'), 'linux')).toBe(false)
     expect(isHeldToggle(key('w', { isAutoRepeat: true }), 'linux')).toBe(false)
+  })
+
+  it('maps Alt+← and Alt+→ to the pages beside the current one, Cmd+[ and Cmd+] on macOS', () => {
+    const alt = (k: string, extra = {}) => key(k, { control: false, alt: true, ...extra })
+    expect(pageStepFor(alt('ArrowLeft'), 'win32')).toBe('page-back')
+    expect(pageStepFor(alt('ArrowRight', { isAutoRepeat: true }), 'linux')).toBe('page-forward')
+    expect(pageStepFor(alt('ArrowLeft', { shift: true }), 'win32')).toBeNull()
+    expect(pageStepFor(alt('ArrowLeft', { control: true }), 'win32')).toBeNull()
+    expect(pageStepFor(alt('ArrowLeft', { type: 'keyUp' }), 'win32')).toBeNull()
+    expect(pageStepFor(key('ArrowLeft', { control: false }), 'win32')).toBeNull()
+    // Moves by a word in text there.
+    expect(pageStepFor(alt('ArrowLeft'), 'darwin')).toBeNull()
+    expect(pageStepFor(key('[', { control: false, meta: true }), 'darwin')).toBe('page-back')
+    expect(pageStepFor(key(']', { control: false, meta: true }), 'darwin')).toBe('page-forward')
   })
 
   it('labels the shortcuts per platform', () => {

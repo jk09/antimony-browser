@@ -13,6 +13,9 @@ import { leadsTo } from '../shared/walk'
 import { Tree, treeKeys, type Leaving } from './PageTree'
 import { ariaShortcut, AudioButton, counted, hint } from './parts'
 
+/** How long a page that was asked for may take before a press counts from the current page again. */
+const ASKED_MS = 3000
+
 /** The crumb whose other branches are listed, and how far from the left edge they are drawn. */
 interface Opened {
   id: number
@@ -110,6 +113,31 @@ export function Breadcrumbs({
     return () => observer.disconnect()
   }, [scroller])
 
+  /** The crumb a press asked for, until its page has loaded: the next press goes on from there. */
+  const asked = useRef<{ from: number | null; to: number; at: number } | null>(null)
+  const step = (by: 1 | -1) => {
+    const ids = trail.map((index) => rows[index]!.id).filter((id) => !leaving?.starts.has(id))
+    const last = asked.current
+    const waiting = last && last.from === activeId && Date.now() - last.at < ASKED_MS
+    const from = ids.indexOf(waiting ? last.to : (activeId ?? -1))
+    const to = from < 0 ? undefined : ids[from + by]
+    if (to === undefined) return
+    asked.current = { from: activeId, to, at: Date.now() }
+    onPick(rows[indexOf(to)]!)
+  }
+  const latestStep = useRef(step)
+  useEffect(() => {
+    latestStep.current = step
+  })
+  useEffect(
+    () =>
+      window.antimony.stacks.onCommand((command) => {
+        if (command === 'page-back') latestStep.current(-1)
+        else if (command === 'page-forward') latestStep.current(1)
+      }),
+    [],
+  )
+
   const type = (text: string) => {
     setOpened(null)
     onType(text)
@@ -137,6 +165,12 @@ export function Breadcrumbs({
       <div
         ref={scroller}
         className="crumbs"
+        style={
+          {
+            '--crumbs': trail.length,
+            '--with-branches': branches.filter((branch) => branch.length > 1).length,
+          } as CSSProperties
+        }
         // A wheel that only turns one way scrolls the row too.
         onWheel={(event) => {
           if (event.deltaX === 0 && !event.ctrlKey) event.currentTarget.scrollLeft += event.deltaY

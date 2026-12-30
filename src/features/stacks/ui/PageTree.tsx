@@ -3,7 +3,7 @@ import { useMemo, useRef, type CSSProperties, type FocusEvent, type KeyboardEven
 import type { StackRow, StacksState, StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { leadsTo, walk, type Step } from '../shared/walk'
-import { hint } from './parts'
+import { hint, pageStepHint } from './parts'
 
 const LANE_PX = 12
 /** Deeper branches share the last lane, so titles keep their room. */
@@ -130,6 +130,7 @@ export function KeyHint({ id, trail = false }: { id: string; trail?: boolean }) 
     ['←', 'back'],
     ['→', 'forward'],
     ...(trail ? [['↓', 'other branches'] satisfies [string, string]] : []),
+    ...(trail ? [[pageStepHint, 'open previous / next'] satisfies [string, string]] : []),
     ['Home', 'root'],
     ['End', 'leaf'],
     ['Enter', 'open'],
