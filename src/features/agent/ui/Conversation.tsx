@@ -1,6 +1,8 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ConversationItem, Decision } from '../ipc'
+import { Answer } from './Answer'
 import { useAgentState } from './useAgentState'
+import { useAnswerLinks, type AnswerLinks } from './useAnswerLinks'
 
 const statusIcon = { running: '…', ok: '✓', error: '✕', denied: '⊘' } as const
 const decisionText: Record<Decision | 'stopped', string> = {
@@ -15,39 +17,13 @@ function hangingIndent(line: string) {
   return { paddingLeft: `${indent}ch`, textIndent: `-${indent}ch` }
 }
 
-/** A line that is only a command, such as `/note bread recipe`. */
-const COMMAND_LINE = /^\s*(\/[a-z][\w-]*(?: .*)?)$/i
-
-/** The assistant's words; a line with only a command is a button that puts it in the prompt. */
-function Answer({ text, onCommand }: { text: string; onCommand?: (command: string) => void }) {
-  if (!onCommand) return text
-  return text.split('\n').map((line, index, lines) => {
-    const command = COMMAND_LINE.exec(line)?.[1]?.trimEnd()
-    return (
-      <Fragment key={index}>
-        {command ? (
-          <button
-            type="button"
-            className="turn-command"
-            title="Put this in the prompt"
-            onClick={() => onCommand(command)}
-          >
-            {command}
-          </button>
-        ) : (
-          line
-        )}
-        {index < lines.length - 1 && '\n'}
-      </Fragment>
-    )
-  })
-}
-
 function Item({
   item,
+  links,
   onCommand,
 }: {
   item: ConversationItem
+  links: AnswerLinks
   onCommand?: (command: string) => void
 }) {
   switch (item.kind) {
@@ -67,7 +43,7 @@ function Item({
     case 'assistant':
       return (
         <li className="turn assistant">
-          <Answer text={item.text} onCommand={onCommand} />
+          <Answer text={item.text} links={links} onCommand={onCommand} />
         </li>
       )
     case 'tool':
@@ -155,6 +131,10 @@ export function Conversation({
   const seen = useRef(0)
   const top = useRef(0)
   const items = state?.items ?? []
+  const links = useAnswerLinks(
+    items.some((item) => item.kind === 'assistant'),
+    state !== null && state.status !== 'idle',
+  )
   const toEnd = (element: HTMLElement) => {
     element.scrollTop = element.scrollHeight
     top.current = element.scrollTop
@@ -210,7 +190,7 @@ export function Conversation({
         }}
       >
         {items.map((item, index) => (
-          <Item key={index} item={item} onCommand={onCommand} />
+          <Item key={index} item={item} links={links} onCommand={onCommand} />
         ))}
       </ol>
       {state.approval && (

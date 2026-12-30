@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
+import type { StackPages } from '../../stacks/ipc'
 import { ActingFrame } from './ActingFrame'
 import { Conversation } from './Conversation'
 
@@ -21,9 +22,107 @@ describe('Conversation', () => {
     render(<Conversation onCommand={(command) => commands.push(command)} />)
     const text = 'Click this line:\n/note bread recipe\nOr see /history later. A path: /etc/hosts'
     act(() => emit.state({ ...idleState, items: [{ kind: 'assistant', text }] }))
-    expect(screen.getByRole('listitem').textContent).toBe(text)
+    expect(screen.getByRole('listitem').textContent).toBe(text.replaceAll('\n', ''))
     fireEvent.click(screen.getByRole('button'))
     expect(commands).toEqual(['/note bread recipe'])
+  })
+
+  describe('answers', () => {
+    const stackPages: StackPages[] = [
+      {
+        id: 's1',
+        name: 'howse-peak',
+        rootTitle: 'howse peak - Search',
+        activeId: 1,
+        rows: [
+          {
+            id: 1,
+            ref: 'search',
+            url: 'https://bing.example/?q=howse',
+            title: 'howse peak - Search',
+            depth: 0,
+            last: true,
+          },
+          {
+            id: 2,
+            ref: 'the-tragedy',
+            url: 'https://outside.example/tragedy',
+            title: 'The Tragedy',
+            depth: 1,
+            last: true,
+          },
+        ],
+      },
+    ]
+    const answer = async (text: string, status: 'idle' | 'running' = 'idle') => {
+      const { api, emit } = fakeApi({ stackPages })
+      render(<Conversation onCommand={() => {}} />)
+      await act(async () =>
+        emit.state({ ...idleState, status, items: [{ kind: 'assistant', text }] }),
+      )
+      return { api, emit, turn: document.querySelector('.turn.assistant')! }
+    }
+
+    it('formats Markdown', async () => {
+      const { turn } = await answer(
+        '## Found\n\n- **one**\n- *two*\n\n1. three\n\n| a | b |\n|---|---|\n| c | `d` |\n\n```\ncode\n```',
+      )
+      expect(turn.querySelector('h4')!.textContent).toBe('Found')
+      expect(turn.querySelectorAll('ul > li')).toHaveLength(2)
+      expect(turn.querySelector('strong')!.textContent).toBe('one')
+      expect(turn.querySelector('ol > li')!.textContent).toBe('three')
+      expect(turn.querySelector('td code')!.textContent).toBe('d')
+      expect(turn.querySelector('pre')!.textContent).toBe('code')
+      expect(turn.textContent).not.toMatch(/[*#|]/)
+    })
+
+    it('goes to the stacks and open pages it names', async () => {
+      const { api } = await answer(
+        '- **@howse-peak** and [the article](@howse-peak/the-tragedy)\n- [the same](https://outside.example/tragedy)',
+      )
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '@howse-peak' })))
+      expect(api.stacks.switch).toHaveBeenCalledWith('s1')
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'the article' })))
+      expect(api.stacks.openPage).toHaveBeenLastCalledWith('s1', 2)
+      await act(async () => fireEvent.click(screen.getByRole('link', { name: 'the same' })))
+      expect(api.stacks.openPage).toHaveBeenCalledTimes(2)
+      expect(api.navigation.go).not.toHaveBeenCalled()
+    })
+
+    it('opens a page that is not open in the page view, and shows its site', async () => {
+      const { api, turn } = await answer('[bank.example](https://other.example/x)')
+      expect(turn.textContent).toBe('bank.example · other.example')
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      await act(async () => fireEvent(screen.getByRole('link'), click))
+      expect(click.defaultPrevented).toBe(true)
+      expect(api.navigation.go).toHaveBeenCalledWith('https://other.example/x')
+    })
+
+    it('leaves names of what is not open as text, also once it closes', async () => {
+      const { api, emit, turn } = await answer('@howse-peak, @gone and [x](@howse-peak/gone)')
+      expect(screen.getAllByRole('button')).toHaveLength(1)
+      api.stacks.pages.mockResolvedValue([])
+      await act(async () => emit.stacks({ current: null, stacks: [], recent: [] }))
+      expect(screen.queryByRole('button')).toBeNull()
+      expect(turn.textContent).toBe('@howse-peak, @gone and x')
+    })
+
+    it('makes no element from HTML, loads no image and links no other scheme', async () => {
+      const { turn } = await answer(
+        '<img src="https://a.example/1.png"> <b>b</b>\n\n![pic](https://a.example/2.png) [run](javascript:alert(1)) [f](file:///etc/passwd)',
+      )
+      expect(turn.querySelector('img, b, [href^="javascript"], [href^="file"]')).toBeNull()
+      expect(turn.textContent).toContain('<b>b</b>')
+      expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['pic'])
+    })
+
+    it('waits with links while the assistant works', async () => {
+      const { api } = await answer('@howse-peak [a](https://a.example/)', 'running')
+      fireEvent.click(screen.getByRole('button'))
+      await act(async () => fireEvent.click(screen.getByRole('link')))
+      expect(api.stacks.switch).not.toHaveBeenCalled()
+      expect(api.navigation.go).not.toHaveBeenCalled()
+    })
   })
 
   it('shows help as a labelled block that keeps its lines', async () => {
