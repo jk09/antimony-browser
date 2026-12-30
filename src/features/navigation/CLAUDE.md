@@ -5,6 +5,8 @@
 - Insets are the chrome UI's CSS pixels; main multiplies them by its zoom factor. Anything else mapping chrome UI coordinates onto views must do the same.
 - Start navigations through `open(url, transition)` (or set `pending`) so `onPageEvent` reports how they started; anything else is reported as a link.
 - Per-tab state (pending transition, input time, session-history index) lives on the `Tab` record; every `PageEvent` carries its `tabId`, and listeners that care about the visible page check `getTabs().active()`.
+- Start them inside `start(tab, …)`, so a stuck page can be left; it may run the callback again, so set `pending` in it.
+- Don't touch a page view inside its `responsive` event: it also fires while Chromium starts a new process for an ended page, and the whole browser crashes. Chromium sends neither `unresponsive` nor `responsive` to a page with a debugger attached, so Playwright can't test them.
 - Back/forward go through the history resolver when one is set (stacks); don't call `navigationHistory.goBack/goForward` elsewhere.
 - A `prepare`d tab's events are held until it is first activated: listeners see its whole load at once, after `activated`.
 - Text of any length above the page area (the address bar) needs `contain: inline-size`, or it widens the page area and squeezes the panels.

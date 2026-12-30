@@ -21,6 +21,10 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: electron.showMessageBox },
   shell: { openExternal: electron.openExternal },
 }))
+const endedPage = {}
+vi.mock('../navigation/main', () => ({
+  endedOnPurpose: (contents: unknown) => contents === endedPage,
+}))
 vi.mock('../../shared/build-info', () => ({ buildCommit: 'abc1234' }))
 vi.mock('./main/github', async (original) => ({
   ...(await original<typeof import('./main/github')>()),
@@ -125,6 +129,8 @@ describe('feedback main', () => {
     const { gone } = setup()
     gone({}, 'clean-exit')
     gone({}, 'killed')
+    // A stuck page navigation ended.
+    gone(endedPage, 'crashed')
     await settle()
     expect(electron.showMessageBox).not.toHaveBeenCalled()
   })

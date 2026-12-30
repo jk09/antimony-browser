@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
+import type { NavigationState } from './ipc'
 import type { PageAreaView } from './main'
 
 type Listener = (...args: unknown[]) => void
@@ -25,6 +26,11 @@ class FakeWebContents {
   }
   close = vi.fn()
   isDestroyed = () => false
+  isCrashed = () => false
+  isFocused = vi.fn(() => false)
+  getOSProcessId = () => 42
+  forcefullyCrashRenderer = vi.fn()
+  mainFrame = { executeJavaScript: vi.fn((_code: string): Promise<unknown> => Promise.resolve(0)) }
   getURL = () => 'https://example.com/'
   getTitle = () => 'Example'
   isLoading = () => this.loading
@@ -64,20 +70,25 @@ class FakeView {
 
 vi.mock('electron', () => ({ app: {}, WebContentsView: FakeView }))
 
-const { register, getPage, getTabs, onPageArea, onPageEvent, setHistoryResolver } =
+const { register, endedOnPurpose, getPage, getTabs, onPageArea, onPageEvent, setHistoryResolver } =
   await import('./main')
 const { channels } = await import('./ipc')
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
   const windowListeners = new Map<string, Listener>()
+  const uiListeners = new Map<string, Listener>()
   let size = [1000, 700]
   let zoom = 1
   const ctx = {
     window: {
       getContentSize: () => size,
       contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
-      webContents: { focus: vi.fn(), getZoomFactor: () => zoom },
+      webContents: {
+        focus: vi.fn(),
+        getZoomFactor: () => zoom,
+        on: (event: string, listener: Listener) => uiListeners.set(event, listener),
+      },
       on: (event: string, listener: Listener) => windowListeners.set(event, listener),
       emit: (event: string, ...args: unknown[]) => windowListeners.get(event)!(...args),
     },
@@ -92,6 +103,7 @@ function setup() {
   const tab = () => FakeView.all[0] ?? (getTabs()!.create({ activate: true }), FakeView.all[0]!)
   return {
     tab,
+    crashChromeUi: () => uiListeners.get('render-process-gone')!({}, { reason: 'crashed' }),
     get page() {
       return tab()
     },
@@ -115,7 +127,7 @@ describe('another window', () => {
     const window = {
       getContentSize: () => [600, 400],
       contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
-      webContents: { getZoomFactor: () => 1 },
+      webContents: { getZoomFactor: () => 1, on: vi.fn() },
       on: (event: string, listener: Listener) => listeners.set(event, listener),
     }
     const send = vi.fn()
@@ -700,5 +712,155 @@ describe('navigation main', () => {
         entry: 'new',
       },
     ])
+  })
+})
+
+describe('pages that fail', () => {
+  const state = (app: ReturnType<typeof setup>) => app.call(channels.state) as NavigationState
+  const fire = (app: ReturnType<typeof setup>, event: string, ...args: unknown[]) =>
+    app.page.webContents.listeners.get(event)!({}, ...args)
+  const opened = () => {
+    const app = setup()
+    app.go('https://example.com/')
+    app.page.webContents.index = 0
+    fire(app, 'did-navigate', 'https://example.com/', 200)
+    return app
+  }
+
+  it('hides a page that failed to load and says why, until a page commits', () => {
+    const app = opened()
+    app.page.webContents.isFocused.mockReturnValue(true)
+    fire(app, 'did-fail-load', -105, 'ERR_NAME_NOT_RESOLVED', 'https://nowhere.example/', true)
+    expect(state(app).problem).toEqual({
+      kind: 'load',
+      url: 'https://nowhere.example/',
+      code: -105,
+      error: 'ERR_NAME_NOT_RESOLVED',
+    })
+    expect(app.page.setVisible).toHaveBeenLastCalledWith(false)
+    expect(app.ctx.window.webContents.focus).toHaveBeenCalled()
+    getPage()!.setHidden(true, 'prompt')
+    getPage()!.setHidden(false, 'prompt')
+    expect(app.page.setVisible).toHaveBeenLastCalledWith(false)
+    app.call(channels.retry)
+    expect(app.page.webContents.reload).toHaveBeenCalledOnce()
+    expect(state(app).problem).toBeDefined()
+    fire(app, 'did-navigate', 'https://nowhere.example/', 200)
+    expect(state(app).problem).toBeUndefined()
+    expect(app.page.setVisible).toHaveBeenLastCalledWith(true)
+  })
+
+  it('shows nothing for stopped loads and failed frames', () => {
+    const app = opened()
+    fire(app, 'did-fail-load', -3, 'ERR_ABORTED', 'https://a.example/', true)
+    fire(app, 'did-fail-load', -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false)
+    expect(state(app).problem).toBeUndefined()
+  })
+
+  it('goes back from a failed load to the page before it, without asking the resolver', () => {
+    const app = opened()
+    const back = vi.fn(() => true)
+    setHistoryResolver({
+      back,
+      forward: () => true,
+      canGoBack: () => false,
+      canGoForward: () => false,
+    })
+    const { webContents } = app.page
+    webContents.index = 1
+    fire(app, 'did-fail-load', -102, 'ERR_CONNECTION_REFUSED', 'https://b.example/', true)
+    expect(state(app).canGoBack).toBe(true)
+    app.call(channels.back)
+    expect(webContents.navigationHistory.goToIndex).toHaveBeenCalledWith(0)
+    webContents.index = 0
+    fire(app, 'did-navigate', 'https://example.com/', 200)
+    expect(state(app).canGoBack).toBe(false)
+    app.call(channels.back)
+    expect(back).toHaveBeenCalledOnce()
+  })
+
+  it('says that a page crashed, but not that it ended normally', () => {
+    const app = opened()
+    fire(app, 'render-process-gone', { reason: 'clean-exit' })
+    expect(state(app).problem).toBeUndefined()
+    fire(app, 'render-process-gone', { reason: 'oom' })
+    expect(state(app).problem).toMatchObject({ kind: 'crashed' })
+  })
+
+  it('keeps an unresponsive page in view until it reacts, the user waits or reloads', () => {
+    vi.useFakeTimers()
+    try {
+      const app = opened()
+      fire(app, 'unresponsive')
+      expect(state(app).problem?.kind).toBe('unresponsive')
+      expect(app.page.setVisible).toHaveBeenLastCalledWith(true)
+      fire(app, 'responsive')
+      // Not inside the event: the browser would crash (see main.ts).
+      expect(state(app).problem?.kind).toBe('unresponsive')
+      vi.advanceTimersByTime(0)
+      expect(state(app).problem).toBeUndefined()
+      fire(app, 'unresponsive')
+      app.call(channels.wait)
+      expect(state(app).problem).toBeUndefined()
+      fire(app, 'unresponsive')
+      app.call(channels.retry)
+      expect(app.page.webContents.forcefullyCrashRenderer).toHaveBeenCalledOnce()
+      expect(app.page.webContents.reload).not.toHaveBeenCalled()
+      fire(app, 'render-process-gone', { reason: 'crashed' })
+      expect(endedOnPurpose(app.page.webContents as never)).toBe(true)
+      vi.advanceTimersByTime(0)
+      expect(app.page.webContents.reload).toHaveBeenCalledOnce()
+      expect(endedOnPurpose(app.page.webContents as never)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ends a stuck page the user leaves, and goes on to the address', async () => {
+    vi.useFakeTimers()
+    try {
+      const app = opened()
+      const { webContents } = app.page
+      webContents.mainFrame.executeJavaScript.mockReturnValueOnce(new Promise(() => {}))
+      app.go('https://next.example/')
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(webContents.forcefullyCrashRenderer).toHaveBeenCalledOnce()
+      fire(app, 'render-process-gone', { reason: 'crashed' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(state(app).problem).toBeUndefined()
+      expect(webContents.loadURL.mock.calls.map(([url]) => url)).toEqual([
+        'https://example.com/',
+        'https://next.example/',
+        'https://next.example/',
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never ends a page that answers (a slow server) or whose navigation arrived', async () => {
+    vi.useFakeTimers()
+    try {
+      const app = opened()
+      const { webContents } = app.page
+      app.go('https://slow.example/')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(webContents.mainFrame.executeJavaScript).toHaveBeenCalledOnce()
+      webContents.mainFrame.executeJavaScript.mockReturnValue(new Promise(() => {}))
+      app.go('https://fast.example/')
+      await vi.advanceTimersByTimeAsync(2000)
+      fire(app, 'did-navigate', 'https://fast.example/', 200)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the page again when the chrome UI that hid it crashed', () => {
+    const app = opened()
+    getPage()!.setHidden(true, 'stacks')
+    app.crashChromeUi()
+    expect(app.page.setVisible).toHaveBeenLastCalledWith(true)
   })
 })

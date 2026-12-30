@@ -25,6 +25,7 @@ const image = {
 }
 const page = { focus: vi.fn(), capturePage: vi.fn(async () => image) }
 let pageContents: typeof page | null = page
+let inView = true
 const setHidden = vi.fn()
 interface Area {
   window: { webContents: unknown }
@@ -91,6 +92,7 @@ function setup() {
     ...ctx,
     main: true,
     contents: () => pageContents,
+    inView: () => inView,
     page: { setHidden },
   })
   return {
@@ -296,6 +298,12 @@ describe('prompt main', () => {
     pageContents = null
     expect(await call(channels.coverPage)).toBeNull()
     pageContents = page
+    // A page that couldn't load is hidden and may never paint.
+    inView = false
+    page.capturePage.mockClear()
+    expect(await call(channels.coverPage)).toBeNull()
+    expect(page.capturePage).not.toHaveBeenCalled()
+    inView = true
   })
 
   it('focuses the page on request, and does nothing without one', () => {

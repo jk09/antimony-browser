@@ -8,6 +8,7 @@ import { HistoryView } from '../../features/history/ui/HistoryView'
 import { MapView } from '../../features/history/ui/MapView'
 import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
+import { UnresponsiveBar } from '../../features/navigation/ui/PageProblem'
 import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
@@ -17,6 +18,7 @@ import { ImportStep } from '../../features/import/ui/ImportStep'
 import { ViewerBar } from '../../features/viewer/ui/ViewerBar'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 import { Assistant } from './Assistant'
+import { Guard } from './Guard'
 
 /**
  * The chrome UI: the current stack's pages on the left, the page area (the page view is
@@ -27,9 +29,13 @@ export function App() {
   return (
     <div className="shell">
       <ThemeApplier />
-      <StacksPanel />
+      <Guard part="The list of pages">
+        <StacksPanel />
+      </Guard>
       {/* Before the assistant panel, so it gives the page back before the field of view covers it. */}
-      <StackOverview />
+      <Guard part="The overview of all stacks">
+        <StackOverview />
+      </Guard>
       <div className="shell-main">
         <div className="workspace">
           <ActingFrame>
@@ -39,21 +45,44 @@ export function App() {
                   Chromium {chrome} · Electron {electron}
                 </p>
               </PageArea>
-              <ViewerBar />
-              <FindBar />
+              <UnresponsiveBar />
+              <Guard part="The bar under the page">
+                <ViewerBar />
+                <FindBar />
+              </Guard>
             </div>
           </ActingFrame>
-          <HistoryView />
-          <RecallView />
-          <MapView />
-          <StackHistoryView />
-          <SkillsView />
-          <PasswordsView />
-          <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
-          <AppearanceView />
-          <DebugPanel />
+          <Guard part="The history page">
+            <HistoryView />
+          </Guard>
+          <Guard part="The recall page">
+            <RecallView />
+          </Guard>
+          <Guard part="The map">
+            <MapView />
+          </Guard>
+          <Guard part="The stack history page">
+            <StackHistoryView />
+          </Guard>
+          <Guard part="The skills page">
+            <SkillsView />
+          </Guard>
+          <Guard part="The passwords page">
+            <PasswordsView />
+          </Guard>
+          <Guard part="The welcome page">
+            <WelcomeView themeStep={<ThemePicker />} importStep={<ImportStep />} />
+          </Guard>
+          <Guard part="The appearance page">
+            <AppearanceView />
+          </Guard>
+          <Guard part="The debugger">
+            <DebugPanel />
+          </Guard>
         </div>
-        <Assistant />
+        <Guard part="The assistant">
+          <Assistant />
+        </Guard>
       </div>
     </div>
   )

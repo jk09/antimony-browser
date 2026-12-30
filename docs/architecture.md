@@ -72,6 +72,13 @@ export const navigationBridge: NavigationApi = {
 
 Then one line each in `src/app/main/features.ts`, `src/shared/api.ts`, `src/app/preload/index.ts` and `src/app/renderer/App.tsx`.
 
+## When something fails
+
+- A page that can't load, crashes or hangs: navigation's `PageProblem` ([ADR 0041](./adr/0041-end-a-stuck-page-when-the-user-leaves-it.md)).
+- The chrome UI: `src/app/main/revive.ts` reloads it after a crash; `src/app/renderer/Guard.tsx` replaces a part that throws with a message. Wrap a new feature's UI in a `Guard` where it mounts.
+- Stored files: `createJsonStore` and `openOrSetAside` (`src/app/main/`) move a damaged file aside and `tell-damaged.ts` says so; give a new file its name in the user's words there.
+- Everything else that crashes is offered as a report by feedback.
+
 ## Security baseline
 
 Set up in `src/app/main/security.ts` and `src/app/main/ipc.ts`; see the Security rules in [CLAUDE.md](../CLAUDE.md).
