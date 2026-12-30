@@ -5,9 +5,14 @@ import { fakeApi } from './fake-api'
 import { StackWindow } from './StackWindow'
 
 describe('StackWindow', () => {
-  afterEach(cleanup)
+  const { innerWidth } = window
+  afterEach(() => {
+    cleanup()
+    window.innerWidth = innerWidth
+  })
 
   it('shows the pages, the page area and an assistant of its own, and titles the window', async () => {
+    window.innerWidth = 1280
     const { api, emit } = fakeApi()
     render(<StackWindow />)
     await act(async () => {})
@@ -24,5 +29,21 @@ describe('StackWindow', () => {
       }),
     )
     expect(document.title).toBe('Page A – work – Antimony')
+  })
+
+  it('leaves the panels to their shortcuts where they would take the page’s room', async () => {
+    const panels = () => screen.queryAllByRole('complementary').map((panel) => panel.ariaLabel)
+    const { emit } = fakeApi()
+    window.innerWidth = 960
+    render(<StackWindow />)
+    await act(async () => {})
+    expect(panels()).toEqual(['Assistant'])
+    act(() => emit.stackCommand('toggle-panel'))
+    expect(panels()).toEqual(['Stacks', 'Assistant'])
+    cleanup()
+    window.innerWidth = 640
+    render(<StackWindow />)
+    await act(async () => {})
+    expect(panels()).toEqual([])
   })
 })

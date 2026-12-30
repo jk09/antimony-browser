@@ -18,7 +18,10 @@ import type {
 
 let userData = ''
 const quitListeners: (() => void)[] = []
+/** The work area of the only screen. */
+const workArea = { x: 0, y: 0, width: 1920, height: 1040 }
 vi.mock('electron', () => ({
+  screen: { getDisplayMatching: () => ({ workArea }) },
   app: {
     getPath: () => userData,
     on: (event: string, listener: () => void) => {
@@ -161,11 +164,18 @@ function fakeWindow(shared: Map<string, (...args: unknown[]) => unknown>) {
     close: vi.fn(() => listeners.get('close')!()),
     isFocused: vi.fn(() => false),
     isMinimized: () => false,
+    isMaximized: () => false,
+    isFullScreen: () => false,
+    getBounds: () => ({ x: 0, y: 0, width: 1280, height: 800 }),
+    getContentBounds: () => ({ x: 0, y: 30, width: 1280, height: 770 }),
+    setBounds: vi.fn(),
     show: () => {},
     focus: vi.fn(),
   }
   return {
     window,
+    /** The window is drawn and appears. */
+    appear: () => listeners.get('show')?.(),
     ipc: { handle: (channel: string, fn: never) => handlers.set(channel, fn), send: vi.fn() },
     load: vi.fn(),
     call: (channel: string, ...args: unknown[]) =>
@@ -200,11 +210,14 @@ function setup(dir?: string, home: string | null = null) {
   pageContents = null
   const shared = new Map<string, (...args: unknown[]) => unknown>()
   const extra = fakeWindow(shared)
+  /** Every window opened, the first one being `extra`. */
+  const extras: ReturnType<typeof fakeWindow>[] = []
   const main = {
     on: () => {},
     isMinimized: () => false,
     show: () => {},
     focus: vi.fn(),
+    getBounds: () => ({ x: 0, y: 0, width: 1280, height: 800 }),
     webContents: {
       setWindowOpenHandler: () => {},
       focus: focusUi,
@@ -212,7 +225,10 @@ function setup(dir?: string, home: string | null = null) {
     },
   }
   register({
-    openWindow: () => extra,
+    openWindow: () => {
+      extras.push(extras.length === 0 ? extra : fakeWindow(shared))
+      return extras.at(-1)!
+    },
     window: main,
     browsingSession: {},
     fileMenu,
@@ -272,6 +288,7 @@ function setup(dir?: string, home: string | null = null) {
     press,
     focusUi,
     extra,
+    extras,
     main,
   }
 }
@@ -279,6 +296,194 @@ function setup(dir?: string, home: string | null = null) {
 describe('stacks main', () => {
   beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
   afterEach(() => vi.useRealTimers())
+
+  describe('folders of stacks', () => {
+    /** Stacks `a`, `b` and `c` (tabs 1 to 3, `c` current and first in the order). */
+    const three = () => {
+      const app = setup()
+      tabs.next = 4
+      for (const [n, name] of ['a', 'b', 'c'].entries()) {
+        tabs.open.add(n + 1)
+        tabs.activate(n + 1)
+        app.visit(n + 1, name)
+      }
+      const id = (name: string) => app.state().stacks.find((stack) => stack.name === name)!.id
+      const create = (name: string, parentId: string | null = null) =>
+        app.call(channels.createFolder, { name, parentId }) as string
+      const put = (names: string[], folderId: string | null, folderIds: string[] = []) =>
+        app.call(channels.moveToFolder, { stackIds: names.map(id), folderIds, folderId })
+      /** `name: folder` of every stack in one. */
+      const placed = () => {
+        const { stacks, folders = [] } = app.state()
+        return stacks
+          .filter((stack) => stack.folderId)
+          .map((stack) => `${stack.name}: ${folders.find((f) => f.id === stack.folderId)!.name}`)
+      }
+      const names = () => (app.state().folders ?? []).map((folder) => folder.name)
+      return { ...app, id, create, put, placed, names }
+    }
+
+    it('hold stacks and folders, and are there after a restart', () => {
+      const { call, create, put, placed, dir, state } = three()
+      expect(state().folders).toBeUndefined()
+      const climbing = create('  Climbing ')
+      const peak = create('Howse Peak', climbing)
+      put(['a', 'b'], peak)
+      expect(placed()).toEqual(['b: Howse Peak', 'a: Howse Peak'])
+      call(channels.setFolderView, true)
+      call(channels.renameFolder, { folderId: peak, name: 'Howse' })
+      quitListeners.forEach((quit) => quit())
+
+      const again = setup(dir)
+      expect(again.state().folderView).toBe(true)
+      expect(again.state().folders).toEqual([
+        { id: climbing, name: 'Climbing', parentId: null },
+        { id: peak, name: 'Howse', parentId: climbing },
+      ])
+      expect(again.state().stacks.map((s) => s.folderId)).toEqual([undefined, peak, peak])
+    })
+
+    it('can’t be put into themselves; then nothing moves', () => {
+      const { create, put, placed, state } = three()
+      const outer = create('Outer')
+      const inner = create('Inner', outer)
+      expect(() => put(['a'], inner, [outer])).toThrow('into itself')
+      expect(() => put(['a'], outer, [outer])).toThrow('into itself')
+      expect(placed()).toEqual([])
+      put([], null, [inner])
+      expect(state().folders!.every((folder) => folder.parentId === null)).toBe(true)
+    })
+
+    it('check what they are given', () => {
+      const { call, id, create } = three()
+      const folderId = create('x')
+      for (const [channel, value] of [
+        [channels.createFolder, { name: 5, parentId: null }],
+        [channels.createFolder, { name: 'x', parentId: 'nope' }],
+        [channels.renameFolder, { folderId, name: 'x'.repeat(201) }],
+        [channels.removeFolder, 'nope'],
+        [channels.moveToFolder, { stackIds: [id('a')], folderIds: [], folderId: undefined }],
+        [channels.moveToFolder, { stackIds: ['nope'], folderIds: [], folderId }],
+        [channels.moveToFolder, { stackIds: 'nope', folderIds: [], folderId }],
+        [channels.openFolder, undefined],
+        [channels.setFolderView, 'yes'],
+        [channels.create, 'nope'],
+      ] as const) {
+        expect(() => call(channel, value), channel).toThrow(TypeError)
+      }
+    })
+
+    it('removed, leave what was in them where they were; nothing closes', () => {
+      const { call, create, put, placed, names } = three()
+      const outer = create('Outer')
+      const middle = create('Middle', outer)
+      create('Inner', middle)
+      put(['a'], middle)
+      call(channels.removeFolder, middle)
+      expect(placed()).toEqual(['a: Outer'])
+      expect(names()).toEqual(['Outer', 'Inner'])
+      call(channels.removeFolder, outer)
+      expect(placed()).toEqual([])
+      expect(tabs.calls.filter((c) => c.startsWith('close'))).toEqual([])
+    })
+
+    it('get their closed stacks back, while they exist', () => {
+      const { call, create, put, placed, id } = three()
+      const folder = create('Climbing')
+      put(['a', 'b'], folder)
+      const [a, b] = [id('a'), id('b')]
+      call(channels.close, a)
+      call(channels.close, b)
+      call(channels.restore, a)
+      expect(placed()).toEqual(['a: Climbing'])
+      call(channels.removeFolder, folder)
+      call(channels.restore, b)
+      expect(placed()).toEqual([])
+    })
+
+    it('take a new stack started in them', () => {
+      const { call, create, state } = three()
+      const folder = create('Climbing')
+      call(channels.create, folder)
+      expect(state().stacks[0]).toMatchObject({ name: '', folderId: folder })
+    })
+
+    it('without a stack go when the whole history is cleared', () => {
+      const { create, put, names } = three()
+      const outer = create('Outer')
+      put(['a'], create('Emptied', outer))
+      put(['c'], create('Kept', outer))
+      clearedListener!(true)
+      expect(names()).toEqual(['Outer', 'Kept'])
+    })
+
+    it('open side by side, the first in use; the current stack is taken along', () => {
+      const { call, create, put, state, extras, id } = three()
+      const folder = create('Climbing')
+      put(['c', 'a'], folder)
+      call(channels.openFolder, folder)
+      expect(state().stacks.map((s) => [s.name, s.ownWindow])).toEqual([
+        ['c', true],
+        ['b', undefined],
+        ['a', true],
+      ])
+      // The browser window goes on to the stack that isn't in the folder.
+      expect(state().current!.name).toBe('b')
+      const boxOf = (name: string) =>
+        extras.find((own) => (own.call(channels.state) as StacksState).current!.name === name)!
+          .window.setBounds.mock.lastCall![0]
+      expect(boxOf('c')).toEqual({ x: 0, y: 0, width: 960, height: 1040 })
+      expect(boxOf('a')).toEqual({ x: 960, y: 0, width: 960, height: 1040 })
+      tabs.focused = []
+      extras.forEach((own) => own.appear())
+      expect(tabs.focused.at(-1)).toBe(3)
+
+      // Again, with another stack: the windows there are move, only the new one opens.
+      put(['b'], folder)
+      call(channels.openFolder, folder)
+      expect(extras).toHaveLength(3)
+      expect(boxOf('c')).toEqual({ x: 0, y: 0, width: 640, height: 1040 })
+      expect(boxOf('b')).toEqual({ x: 640, y: 0, width: 640, height: 1040 })
+      expect(id('b')).toBeTruthy()
+    })
+
+    it('with folders inside, or nothing to show, don’t open in windows', () => {
+      const { call, create, put, extras } = three()
+      const outer = create('Outer')
+      expect(() => call(channels.openFolder, outer)).toThrow('no pages')
+      put(['a'], outer)
+      create('Inner', outer)
+      expect(() => call(channels.openFolder, outer)).toThrow('has folders inside')
+      expect(extras).toEqual([])
+    })
+
+    it('are the assistant’s by path', () => {
+      const { placed, names } = three()
+      const folders = stackPort!.folders!
+      expect(folders.group(['a', 'b'], 'climbing/Howse Peak')).toBe('climbing/Howse Peak')
+      expect(folders.group(['c'], 'CLIMBING')).toBe('climbing')
+      expect(folders.list()).toEqual([
+        { path: 'climbing', stacks: 1, folders: 1 },
+        { path: 'climbing/Howse Peak', stacks: 2, folders: 0 },
+      ])
+      expect(stackPort!.list().map((stack) => stack.folder)).toEqual([
+        'climbing',
+        'climbing/Howse Peak',
+        'climbing/Howse Peak',
+      ])
+      expect(() => folders.group(['a', 'nope'], 'other')).toThrow('No stack is named @nope')
+      expect(() => folders.move('climbing', 'Climbing/Howse Peak/x')).toThrow('into itself')
+      expect(() => folders.remove('nope')).toThrow('no folder nope')
+      expect(names()).toEqual(['climbing', 'Howse Peak'])
+
+      expect(folders.move('climbing', 'Climbing')).toBe('Climbing')
+      expect(folders.move('climbing/howse peak', 'Trips/2026')).toBe('Trips/2026')
+      expect(folders.open('trips/2026')).toEqual({ opened: 2, stacks: 2 })
+      folders.remove('Climbing')
+      expect(folders.group(['a'], '')).toBe('')
+      expect(placed()).toEqual(['b: 2026'])
+    })
+  })
 
   describe('a stack in a window of its own', () => {
     /** Stacks `a` (tab 1) and `b` (tab 2, current), each with a second page. */

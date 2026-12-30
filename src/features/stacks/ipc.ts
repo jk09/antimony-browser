@@ -34,6 +34,12 @@ export const channels = {
   deleteRecord: 'stacks:delete-record',
   requestHistory: 'stacks:request-history',
   setLook: 'stacks:set-look',
+  createFolder: 'stacks:create-folder',
+  renameFolder: 'stacks:rename-folder',
+  removeFolder: 'stacks:remove-folder',
+  moveToFolder: 'stacks:move-to-folder',
+  openFolder: 'stacks:open-folder',
+  setFolderView: 'stacks:set-folder-view',
   stateChanged: 'stacks:state-changed',
   openHistory: 'stacks:open-history',
   system: 'stacks:system',
@@ -144,6 +150,15 @@ export interface SystemState {
   asked: number
 }
 
+/** A folder of stacks and other folders; stored in `stacks.json`. */
+export interface StackFolder {
+  id: string
+  /** As typed, unique in its folder. */
+  name: string
+  /** The folder it is in; null at the top level. */
+  parentId: string | null
+}
+
 /** One page in a stack's tree. */
 export interface StackNode {
   id: number
@@ -173,6 +188,8 @@ export interface Stack {
   /** Set by `giveLook` for every open stack; missing only in what is read from older files. */
   color?: StackColor
   icon?: StackIconName
+  /** The folder it is in; missing at the top level. */
+  folderId?: string
 }
 
 /** A page read from another browser's export. */
@@ -229,6 +246,8 @@ export interface StackSummary {
   system?: true
   /** The stack is in a window of its own. */
   ownWindow?: true
+  /** The folder it is in; missing at the top level. */
+  folderId?: string
 }
 
 /** A row with the reference `@<stack>/<ref>` that names the page in the prompt. */
@@ -332,6 +351,10 @@ export interface StacksState {
   closed?: ClosedBranch
   /** The pages are shown as breadcrumbs over the page, in every window, not as a list beside it. */
   breadcrumbs?: true
+  /** Every folder, in no order; missing without any, and in a stack's own window. */
+  folders?: StackFolder[]
+  /** The overview shows the stacks by folder, not all at once. */
+  folderView?: true
 }
 
 /**
@@ -347,8 +370,11 @@ export interface StacksApi {
    * there, and that window comes to the front.
    */
   switch(stackId: string): Promise<void>
-  /** Starts a stack in a new tab at the home page (empty without one) and makes it current. */
-  create(): Promise<void>
+  /**
+   * Starts a stack in a new tab at the home page (empty without one) and makes it current; in a
+   * folder if given.
+   */
+  create(folderId?: string): Promise<void>
   /**
    * Opens an address typed in the window's prompt (an http(s) URL) in a new stack shown there, or in
    * the stack shown while that has no page but the home page; focuses the page.
@@ -401,6 +427,24 @@ export interface StacksApi {
   overviewShown(shown: boolean): Promise<void>
   /** Moves a stack to `index` of the order (0 = top; past the end = last). */
   move(stackId: string, index: number): Promise<void>
+  /** Makes a folder (`name` gets a number if it's taken there) and resolves with its id. */
+  createFolder(name: string, parentId: string | null): Promise<string>
+  /** Renames a folder; a name without anything to show changes nothing. */
+  renameFolder(folderId: string, name: string): Promise<void>
+  /** Removes a folder; what is in it moves to the folder it was in. Nothing closes. */
+  removeFolder(folderId: string): Promise<void>
+  /** Puts stacks and folders into a folder, or at the top level (null). */
+  moveToFolder(
+    items: { stackIds: string[]; folderIds: string[] },
+    folderId: string | null,
+  ): Promise<void>
+  /**
+   * Shows each stack of a folder that has no folders inside in a window of its own, side by side on
+   * the browser window's screen: as many as fit there, the first in the user's order.
+   */
+  openFolder(folderId: string): Promise<void>
+  /** Shows the overview by folder, or flat; kept after a restart. */
+  setFolderView(folderView: boolean): Promise<void>
   /**
    * Renames a stack: `name` is slugged and made unique (-2, -3…); one without letters or digits
    * changes nothing. Resolves with the name the stack has now.

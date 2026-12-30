@@ -1,5 +1,6 @@
 // Validation of stacks.json. Pure: no electron, Node or React imports.
-import { DEFAULT_HOME, type Stack, type StackNode } from '../ipc'
+import { DEFAULT_HOME, type Stack, type StackFolder, type StackNode } from '../ipc'
+import { parseFolders } from './folders'
 import { isStackColor, isStackIcon } from './look'
 
 /**
@@ -17,6 +18,10 @@ export interface StoredStacks {
   home: string | null
   /** The pages are shown as breadcrumbs, not as a list. */
   breadcrumbs?: true
+  /** Folders of stacks; missing without any. */
+  folders?: StackFolder[]
+  /** The overview shows the stacks by folder. */
+  folderView?: true
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -58,6 +63,7 @@ export function parseStack(raw: unknown): Stack {
     imported,
     color,
     icon,
+    folderId,
   } = raw
   if (typeof id !== 'string' || !id) fail('a stack has no id')
   if (name !== null && typeof name !== 'string') fail(`stack ${id} has a wrong name`)
@@ -100,6 +106,7 @@ export function parseStack(raw: unknown): Stack {
     // An unknown look (from another version) isn't worth losing the stack for: it gets a new one.
     ...(isStackColor(color) && { color }),
     ...(isStackIcon(icon) && { icon }),
+    ...(typeof folderId === 'string' && { folderId }),
   }
 }
 
@@ -108,6 +115,10 @@ export function parseStoredStacks(raw: unknown): StoredStacks {
   const stacks = raw['stacks'].map(parseStack)
   const version = typeof raw['version'] === 'number' ? raw['version'] : 1
   if (version < 3) stacks.sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+  const folders = parseFolders(raw['folders'])
+  for (const stack of stacks) {
+    if (!folders.some((folder) => folder.id === stack.folderId)) delete stack.folderId
+  }
   const current = raw['current']
   if (current !== null && typeof current !== 'string') fail('current is not a stack id')
   // Before version 2 a missing home page was saved as null, which isn't a choice: the default.
@@ -120,5 +131,7 @@ export function parseStoredStacks(raw: unknown): StoredStacks {
     stacks,
     home,
     ...(raw['breadcrumbs'] === true && { breadcrumbs: true as const }),
+    ...(folders.length > 0 && { folders }),
+    ...(raw['folderView'] === true && { folderView: true as const }),
   }
 }

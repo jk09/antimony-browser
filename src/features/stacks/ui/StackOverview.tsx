@@ -12,15 +12,25 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import type { AgentState } from '../../agent/ipc'
-import type { IndexedPage, IndexedStack, StacksState, StackSummary } from '../ipc'
+import type { IndexedPage, IndexedStack, StackFolder, StacksState, StackSummary } from '../ipc'
+import {
+  cleanFolderName,
+  folderPath,
+  foldersIn,
+  freeFolderName,
+  isInside,
+  NEW_FOLDER,
+} from '../shared/folders'
 import {
   prepareStacks,
   queryWords,
+  searchFolders,
   searchStacks,
   topicExcerpt,
   type StackHit,
 } from '../shared/search'
 import { slug, uniqueName } from '../shared/tree'
+import { FolderCard, FolderIcon, FolderPath, insideOf, openLabel } from './FolderCard'
 import { LookPicker } from './LookPicker'
 import { AudioButton, counted, Highlight, hint, labelOf, useLive, WindowIcon } from './parts'
 import { StackBadge } from './StackBadge'
@@ -30,6 +40,11 @@ import { useNear } from './useNear'
 const MAX_LISTED = 3
 
 const report = (reason: unknown) => console.error(reason)
+
+/** A card of the overview. */
+type Item =
+  | { kind: 'folder'; id: string; folder: StackFolder }
+  | { kind: 'stack'; id: string; stack: StackSummary; pages: StackHit['pages'] }
 
 /** The page behind the overview: its picture and the stack it was taken in. */
 interface Behind {
@@ -118,8 +133,23 @@ export function StackOverview() {
   const [index, setIndex] = useState<IndexedStack[]>([])
   /** The highlighted stack; Enter switches to it. */
   const [selected, setSelected] = useState<string | null>(null)
-  /** The stack being dragged and the gap it would drop into (0 = before the first). */
-  const [drag, setDrag] = useState<{ id: string; gap: number | null } | null>(null)
+  /**
+   * The cards being dragged, and where they would go: into a folder (null: the top level), or a
+   * stack into a gap (0 = before the first card).
+   */
+  const [drag, setDrag] = useState<{
+    ids: string[]
+    gap: number | null
+    into?: string | null
+  } | null>(null)
+  /** The folder shown in the folder view; null: the top level. */
+  const [place, setPlace] = useState<string | null>(null)
+  /** The view chosen here, before main has stored it. */
+  const [chosenView, setChosenView] = useState<boolean | null>(null)
+  /** Marked cards move, and go into a new folder, together. */
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
+  /** Cards cut with Ctrl+X, to be put where Ctrl+V is pressed. */
+  const [cut, setCut] = useState<string[] | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null)
   /** The stack whose colour and icon are being chosen, and where. */
   const [styling, setStyling] = useState<{ id: string; left: number; top: number } | null>(null)
@@ -136,6 +166,17 @@ export function StackOverview() {
   const id = useId()
 
   const all = useMemo(() => stacks?.stacks ?? [], [stacks])
+  const folders = useMemo(() => stacks?.folders ?? [], [stacks])
+  const byFolder = chosenView ?? stacks?.folderView === true
+  // A folder removed meanwhile shows the top level.
+  const here = byFolder && folders.some((folder) => folder.id === place) ? place : null
+  const folderLabel = useCallback(
+    (folderId: string | null | undefined) =>
+      folderPath(folders, folderId)
+        .map((folder) => folder.name)
+        .join(' › '),
+    [folders],
+  )
   const currentId = stacks?.current?.id ?? null
   const searching = queryWords(query).length > 0
 
@@ -146,25 +187,48 @@ export function StackOverview() {
   )
   const prepared = useMemo(() => {
     const pages = new Map(index.map((stack) => [stack.id, stack.pages]))
-    return prepareStacks(all.map((stack) => ({ ...stack, pages: pages.get(stack.id) ?? [] })))
-  }, [all, index])
+    return prepareStacks(
+      all.map((stack) => ({
+        ...stack,
+        folder: folderLabel(stack.folderId),
+        pages: pages.get(stack.id) ?? [],
+      })),
+    )
+  }, [all, index, folderLabel])
   const hits = useMemo(
     // `@name`, as typed in the prompt, finds the name too.
     () => searchStacks(prepared, query.replace(/(^|\s)@/g, '$1')),
     [prepared, query],
   )
-  const shown = useMemo((): { stack: StackSummary; pages: StackHit['pages'] }[] => {
-    if (!searching) return all.map((stack) => ({ stack, pages: [] }))
-    const byId = new Map(all.map((stack) => [stack.id, stack]))
-    return hits.flatMap((hit) => {
-      const stack = byId.get(hit.id)
-      return stack ? [{ stack, pages: hit.pages }] : []
+  const shown = useMemo((): Item[] => {
+    const folderItem = (folder: StackFolder): Item => ({ kind: 'folder', id: folder.id, folder })
+    const stackItem = (stack: StackSummary, pages: StackHit['pages'] = []): Item => ({
+      kind: 'stack',
+      id: stack.id,
+      stack,
+      pages,
     })
-  }, [all, hits, searching])
+    if (!searching) {
+      if (!byFolder) return all.map((stack) => stackItem(stack))
+      return [
+        ...foldersIn(folders, here).map(folderItem),
+        ...all.filter((s) => (s.folderId ?? null) === here).map((stack) => stackItem(stack)),
+      ]
+    }
+    // A search looks everywhere, in either view.
+    const byId = new Map(all.map((stack) => [stack.id, stack]))
+    return [
+      ...searchFolders(folders, query).map(folderItem),
+      ...hits.flatMap((hit) => {
+        const stack = byId.get(hit.id)
+        return stack ? [stackItem(stack, hit.pages)] : []
+      }),
+    ]
+  }, [all, folders, here, byFolder, hits, searching, query])
   // A search starts at its best match; a closed stack hands the highlight to the first one.
   const at = Math.max(
     0,
-    shown.findIndex(({ stack }) => stack.id === selected),
+    shown.findIndex((item) => item.id === selected),
   )
   const target = shown[at]
 
@@ -181,6 +245,8 @@ export function StackOverview() {
     setDrag(null)
     setRenaming(null)
     setStyling(null)
+    setMarked(new Set())
+    setCut(null)
   }, [])
   /** Closes the overview; the page is visible again when this resolves. */
   const close = async () => {
@@ -214,19 +280,32 @@ export function StackOverview() {
       .catch(report)
   }
 
+  /** Highlights a stack, showing the folder it is in. */
+  const highlight = (stackId: string | null) => {
+    setSelected(stackId)
+    if (!searching) setPlace(all.find((stack) => stack.id === stackId)?.folderId ?? null)
+  }
+  const openFolder = (folder: StackFolder) => {
+    if (running || insideOf(folder, folders, all).windows === 0) return
+    // The page shows again first; the first of the new windows then takes the keyboard.
+    close()
+      .then(() => api.stacks.openFolder(folder.id))
+      .catch(report)
+  }
+
   const step = (by: 1 | -1) => {
     // In a search through its results, else like Ctrl+Tab always did: last used first.
     const order = searching
-      ? shown.map(({ stack }) => stack.id)
+      ? shown.map((item) => item.id)
       : (recent.current ?? stacks?.recent ?? [])
     if (order.length === 0) return
-    const from = open ? order.indexOf(target?.stack.id ?? '') : 0
-    setSelected(order[(from + by + order.length) % order.length]!)
+    const from = open ? Math.max(0, order.indexOf(target?.id ?? '')) : 0
+    highlight(order[(from + by + order.length) % order.length]!)
   }
   const show = (by: 1 | -1 | 0) => {
     if (running) return
     if (by !== 0) step(by)
-    else if (!open) setSelected(currentId)
+    else if (!open) highlight(currentId)
     if (open) return
     setOpen(true)
     loadIndex()
@@ -305,19 +384,56 @@ export function StackOverview() {
     if (!canReorder || stack.system || to < pinned || to >= all.length || to === from) return
     api.stacks.move(stack.id, to - pinned).catch(report)
   }
-  const onDragOver = (event: DragEvent<HTMLLIElement>, n: number) => {
+  /** The place among all stacks of a stack or gap shown, for the order they all share. */
+  const placeOfGap = (gap: number) => {
+    const [before, after] = [shown[gap], shown[gap - 1]]
+    if (before?.kind === 'stack') return all.indexOf(before.stack)
+    return after?.kind === 'stack' ? all.indexOf(after.stack) + 1 : null
+  }
+  /** What of `ids` can go into the folder: not a folder into itself, nor what is there already. */
+  const movable = (ids: string[], folderId: string | null) => ({
+    stackIds: all
+      .filter((s) => ids.includes(s.id) && !s.system && (s.folderId ?? null) !== folderId)
+      .map((s) => s.id),
+    folderIds: folders
+      .filter(
+        (f) => ids.includes(f.id) && f.parentId !== folderId && !isInside(folders, folderId, f.id),
+      )
+      .map((f) => f.id),
+  })
+  const moveInto = (ids: string[], folderId: string | null) => {
+    const items = movable(ids, folderId)
+    setMarked(new Set())
+    setCut(null)
+    if (items.stackIds.length + items.folderIds.length === 0) return
+    api.stacks.moveToFolder(items, folderId).catch(report)
+  }
+  const onDragInto = (event: DragEvent, folderId: string | null) => {
     if (!drag) return
+    const items = movable(drag.ids, folderId)
+    if (items.stackIds.length + items.folderIds.length === 0) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    if (drag.into !== folderId) setDrag({ ids: drag.ids, gap: null, into: folderId })
+  }
+  const onDragOver = (event: DragEvent<HTMLLIElement>, n: number) => {
+    const over = shown[n]
+    if (over?.kind === 'folder') return onDragInto(event, over.folder.id)
+    // Only a single stack has a place in the order.
+    if (!drag || drag.ids.length > 1 || !all.some((stack) => stack.id === drag.ids[0])) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     const rect = event.currentTarget.getBoundingClientRect()
     const gap = event.clientX < rect.left + rect.width / 2 ? n : n + 1
-    if (gap !== drag.gap) setDrag({ ...drag, gap })
+    if (gap !== drag.gap) setDrag({ ids: drag.ids, gap })
   }
   const onDrop = (event: DragEvent) => {
     event.preventDefault()
-    const from = all.findIndex((stack) => stack.id === drag?.id)
-    if (drag && drag.gap !== null && from >= 0) {
-      move(all[from]!, from, Math.max(pinned, drag.gap > from ? drag.gap - 1 : drag.gap))
+    const from = all.findIndex((stack) => stack.id === drag?.ids[0])
+    const gap = drag && drag.gap !== null ? placeOfGap(drag.gap) : null
+    if (drag?.into !== undefined) moveInto(drag.ids, drag.into)
+    else if (gap !== null && from >= 0) {
+      move(all[from]!, from, Math.max(pinned, gap > from ? gap - 1 : gap))
     }
     setDrag(null)
   }
@@ -327,14 +443,31 @@ export function StackOverview() {
     setSelected(stack.id)
     setRenaming({ id: stack.id, text: stack.name })
   }
+  const renameFolder = (folder: StackFolder) => {
+    if (running) return
+    setSelected(folder.id)
+    setRenaming({ id: folder.id, text: folder.name })
+  }
   const endRename = (save: boolean, refocus = true) => {
     if (!renaming) return
     setRenaming(null)
-    if (save && slug(renaming.text)) api.stacks.rename(renaming.id, renaming.text).catch(report)
+    if (save && renamePreview(renaming)) {
+      const isFolder = folders.some((folder) => folder.id === renaming.id)
+      const rename = isFolder ? api.stacks.renameFolder : api.stacks.rename
+      rename(renaming.id, renaming.text).catch(report)
+    }
     if (refocus) focusSearch()
   }
-  /** The name the typed text would give: slugged, -2… when another stack has it. */
+  /**
+   * The name the typed text would give: a stack's slugged, -2… when another stack has it; a
+   * folder's as typed, (2)… when another folder beside it has it.
+   */
   const renamePreview = (edit: { id: string; text: string }) => {
+    const folder = folders.find((candidate) => candidate.id === edit.id)
+    if (folder) {
+      const name = cleanFolderName(edit.text)
+      return name && freeFolderName(folders, name, folder.parentId, folder.id)
+    }
     const asked = slug(edit.text)
     const others = new Set(all.filter((s) => s.id !== edit.id).map((s) => s.name))
     return asked ? uniqueName(asked, others) : ''
@@ -346,12 +479,53 @@ export function StackOverview() {
   }
   const styled = styling && all.find((stack) => stack.id === styling.id)
 
+  /** Before a card goes: the highlight moves to the next one, not back to the first. */
+  const passHighlight = (gone: string) => {
+    if (gone === target?.id) setSelected((shown[at + 1] ?? shown[at - 1])?.id ?? null)
+  }
   const closeStack = (stack: StackSummary) => {
-    // The highlight goes to the next card, not back to the first.
-    if (stack.id === target?.stack.id) {
-      setSelected((shown[at + 1] ?? shown[at - 1])?.stack.id ?? null)
-    }
+    passHighlight(stack.id)
     api.stacks.close(stack.id).catch(report).then(focusSearch, report)
+  }
+
+  const removeFolder = (folder: StackFolder) => {
+    passHighlight(folder.id)
+    api.stacks.removeFolder(folder.id).catch(report).then(focusSearch, report)
+  }
+
+  const setView = (folderView: boolean) => {
+    if (folderView === byFolder) return
+    setChosenView(folderView)
+    api.stacks.setFolderView(folderView).catch(report)
+  }
+  const goInto = (folderId: string | null, highlighted: string | null = null) => {
+    setView(true)
+    setPlace(folderId)
+    setQuery('')
+    setSelected(highlighted)
+    focusSearch()
+  }
+  const toggleMark = (item: Item) => {
+    if (item.kind === 'stack' && item.stack.system) return
+    const next = new Set(marked)
+    if (!next.delete(item.id)) next.add(item.id)
+    setMarked(next)
+    setSelected(item.id)
+  }
+  /** Makes a folder here, with the marked cards in it, and asks for its name. */
+  const newFolder = async () => {
+    if (running) return
+    const ids = [...marked]
+    try {
+      const folderId = await api.stacks.createFolder(NEW_FOLDER, here)
+      const items = movable(ids, folderId)
+      if (ids.length > 0) await api.stacks.moveToFolder(items, folderId)
+      setMarked(new Set())
+      goInto(here, folderId)
+      setRenaming({ id: folderId, text: NEW_FOLDER })
+    } catch (reason) {
+      report(reason)
+    }
   }
 
   /** Cards per row, as laid out now. */
@@ -362,7 +536,7 @@ export function StackOverview() {
   }
   const select = (n: number) => {
     const next = shown[Math.max(0, Math.min(n, shown.length - 1))]
-    if (next) setSelected(next.stack.id)
+    if (next) setSelected(next.id)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || !box.current) return
@@ -387,13 +561,44 @@ export function StackOverview() {
       leave()
       return
     }
+    const held = (event.ctrlKey || event.metaKey) && !event.altKey
+    const letter = event.key.toLowerCase()
+    if (held && event.shiftKey && letter === 'n') {
+      consume()
+      if (!event.repeat) void newFolder()
+      return
+    }
+    if (held && !event.shiftKey && event.key === ' ' && target) {
+      consume()
+      toggleMark(target)
+      return
+    }
+    // With text in the search they cut and paste that.
+    if (held && !event.shiftKey && !query && letter === 'x' && target) {
+      consume()
+      setCut(marked.size > 0 ? [...marked] : [target.id])
+      return
+    }
+    if (held && !event.shiftKey && !query && letter === 'v' && cut && byFolder) {
+      consume()
+      moveInto(cut, here)
+      return
+    }
+    if (event.key === 'Backspace' && !query && here !== null) {
+      consume()
+      if (!event.repeat) goInto(folderPath(folders, here).at(-2)?.id ?? null, here)
+      return
+    }
     const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey
     const arrow = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key]
     const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown'
     if (arrow !== undefined && plain && target) {
       consume()
       if (event.altKey) {
-        if (vertical) move(target.stack, at, at + arrow)
+        const beside = shown[at + arrow]
+        if (vertical && target.kind === 'stack' && beside?.kind === 'stack') {
+          move(target.stack, all.indexOf(target.stack), all.indexOf(beside.stack))
+        }
       } else if (!vertical) select(at + arrow)
       else {
         const to = at + arrow * columns()
@@ -405,22 +610,45 @@ export function StackOverview() {
       select(event.key === 'Home' ? 0 : shown.length - 1)
     } else if (event.key === 'F2' && target) {
       consume()
-      startRename(target.stack)
+      if (target.kind === 'stack') startRename(target.stack)
+      else renameFolder(target.folder)
     } else if (event.key === 'Delete' && plain && !event.altKey && !query && target) {
       // The × of a card is out of Tab's reach. While searching, Delete edits the text.
       consume()
-      if (!event.repeat) closeStack(target.stack)
+      if (event.repeat) return
+      if (target.kind === 'stack') closeStack(target.stack)
+      else removeFolder(target.folder)
     } else if (event.key === 'Enter' && element === search.current) {
       consume()
       if (!target) return
+      if (target.kind === 'folder') {
+        return event.shiftKey ? openFolder(target.folder) : goInto(target.folder.id)
+      }
       if (event.shiftKey) return openWindow(target.stack)
       const page = event.ctrlKey || event.metaKey ? target.pages[0]?.id : undefined
       void choose(target.stack.id, page)
     }
   }
 
-  const pageCount = shown.reduce((sum, { pages }) => sum + pages.length, 0)
-  const cardId = (stack: StackSummary) => `${id}-${stack.id}`
+  const found = shown.flatMap((item) => (item.kind === 'stack' ? [item] : []))
+  const pageCount = found.reduce((sum, { pages }) => sum + pages.length, 0)
+  const cardId = (item: Item) => `${id}-${item.id}`
+  const folderHere = folders.find((folder) => folder.id === here)
+  const insideHere = folderHere && insideOf(folderHere, folders, all)
+  const renameField = (label: string) =>
+    renaming && (
+      <RenameField
+        label={label}
+        noteId={`${id}-rename-note`}
+        text={renaming.text}
+        preview={renamePreview(renaming)}
+        onChange={(text) => setRenaming({ ...renaming, text })}
+        onEnd={endRename}
+      />
+    )
+  const holdsCurrent = (folder: StackFolder) =>
+    isInside(folders, all.find((stack) => stack.id === currentId)?.folderId, folder.id)
+  const picture = (stack: StackSummary) => <CardPicture key={stack.id} stack={stack} />
 
   return (
     <>
@@ -452,7 +680,7 @@ export function StackOverview() {
             aria-autocomplete="list"
             aria-expanded={shown.length > 0}
             aria-controls={`${id}-cards`}
-            aria-activedescendant={target && cardId(target.stack)}
+            aria-activedescendant={target && cardId(target)}
             placeholder={`Search ${counted(all.length, 'stack')} by name, page or topic`}
             spellCheck={false}
             autoComplete="off"
@@ -464,12 +692,39 @@ export function StackOverview() {
           />
           <button
             type="button"
+            className="overview-choice"
+            aria-pressed={byFolder}
+            title={byFolder ? 'Show all stacks at once' : 'Show the stacks by folder'}
+            onClick={() => {
+              setView(!byFolder)
+              highlight(target?.kind === 'stack' ? target.id : currentId)
+              focusSearch()
+            }}
+          >
+            <FolderIcon />
+            Folders
+          </button>
+          <button
+            type="button"
+            className="overview-choice"
+            title={
+              marked.size > 0
+                ? 'Put the marked ones into a new folder (Ctrl+Shift+N)'
+                : 'Make a folder (Ctrl+Shift+N); Ctrl+click marks what to put into it'
+            }
+            onClick={() => void newFolder()}
+          >
+            <FolderIcon plus />
+            {marked.size > 0 ? `Group ${marked.size}` : 'New folder'}
+          </button>
+          <button
+            type="button"
             className="stack-action"
             aria-label="Open a new stack"
             title={`New stack (${hint('new')})`}
             onClick={() => {
               close()
-                .then(() => api.stacks.create())
+                .then(() => (here === null ? api.stacks.create() : api.stacks.create(here)))
                 .catch(report)
             }}
           >
@@ -477,161 +732,216 @@ export function StackOverview() {
           </button>
         </div>
         <span className="visually-hidden" role="status">
-          {searching ? `${counted(shown.length, 'stack')}, ${counted(pageCount, 'page')}` : ''}
+          {searching ? `${counted(found.length, 'stack')}, ${counted(pageCount, 'page')}` : ''}
         </span>
-        {searching && shown.length === 0 && <p className="overview-empty">No matching stacks</p>}
+        {byFolder && !searching && (
+          <div className="overview-where">
+            <FolderPath
+              folders={folders}
+              here={here}
+              target={drag?.into}
+              onGo={goInto}
+              onDragOver={onDragInto}
+              onDrop={onDrop}
+            />
+            {folderHere && insideHere && insideHere.windows > 0 && (
+              <button
+                type="button"
+                className="overview-choice"
+                title="Each in a window of its own, sharing the screen"
+                onClick={() => openFolder(folderHere)}
+              >
+                <WindowIcon />
+                {openLabel(insideHere)}
+              </button>
+            )}
+          </div>
+        )}
+        {shown.length === 0 && (searching || folderHere) && (
+          <p className="overview-empty">
+            {searching ? 'No matching stacks' : 'This folder is empty'}
+          </p>
+        )}
         <ul id={`${id}-cards`} className="overview-cards">
-          {shown.map(({ stack, pages }, n) => (
-            <li
-              key={stack.id}
-              id={cardId(stack)}
-              data-stack-id={stack.id}
-              className={[
+          {shown.map((item, n) => {
+            const { id: itemId } = item
+            const card = {
+              id: cardId(item),
+              className: [
                 'overview-card',
-                stack.id === currentId && 'current',
+                item.kind === 'folder' && 'folder',
+                (item.kind === 'folder' ? holdsCurrent(item.folder) : itemId === currentId) &&
+                  'current',
                 n === at && 'selected',
-                drag?.id === stack.id && 'dragging',
+                marked.has(itemId) && 'marked',
+                (drag?.ids.includes(itemId) || cut?.includes(itemId)) && 'dragging',
+                drag?.into === itemId && 'drop-into',
                 drag?.gap === n && 'drop-before',
                 drag?.gap === n + 1 && n === shown.length - 1 && 'drop-after',
               ]
                 .filter(Boolean)
-                .join(' ')}
-              aria-selected={n === at}
-              draggable={canReorder && !stack.system && renaming === null}
-              onDragStart={(event) => {
-                event.dataTransfer.effectAllowed = 'move'
-                event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
-                setDrag({ id: stack.id, gap: null })
-              }}
-              onDragOver={(event) => onDragOver(event, n)}
-              onDrop={onDrop}
-              onDragEnd={() => setDrag(null)}
-              // Anything on the card that isn't a control of its own switches to the stack.
-              onClick={(event) => {
-                if ((event.target as Element).closest('button, input')) return
-                if (event.shiftKey) openWindow(stack)
-                else void choose(stack.id)
-              }}
-            >
-              <div className="overview-head">
-                {stack.system ? (
-                  <span className="stack-look system">
-                    <StackBadge color={stack.color} icon={stack.icon} system />
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="stack-look"
-                    aria-label={`Colour and icon of ${labelOf(stack)}`}
-                    aria-haspopup="dialog"
-                    aria-expanded={styling?.id === stack.id}
-                    title="Change colour and icon"
-                    onClick={(event) => toggleLook(event, stack)}
-                  >
-                    <StackBadge color={stack.color} icon={stack.icon} />
-                  </button>
-                )}
-                {renaming?.id === stack.id ? (
-                  <span className="overview-title stack-rename">
-                    <input
-                      className="stack-rename-input"
-                      aria-label={`New name for ${labelOf(stack)}`}
-                      aria-describedby={`${id}-rename-note`}
-                      value={renaming.text}
-                      spellCheck={false}
-                      autoComplete="off"
-                      // Takes focus with the name selected, ready to be typed over.
-                      ref={(input) => {
-                        if (input && document.activeElement !== input) {
-                          input.focus()
-                          input.select()
-                        }
-                      }}
-                      onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Enter' && event.key !== 'Escape') return
-                        event.preventDefault()
-                        event.stopPropagation()
-                        endRename(event.key === 'Enter')
-                      }}
-                      onBlur={() => endRename(false, false)}
-                    />
-                    <span id={`${id}-rename-note`} className="overview-detail">
-                      {renamePreview(renaming)
-                        ? `Enter: ${renamePreview(renaming)} · Escape: cancel`
-                        : 'Use letters or digits · Escape: cancel'}
-                    </span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="overview-title"
-                    aria-current={stack.id === currentId ? 'true' : undefined}
-                    title={stack.rootTitle}
-                    onClick={(event) =>
-                      event.shiftKey ? openWindow(stack) : void choose(stack.id)
-                    }
-                  >
-                    <span className="overview-name">
-                      <Highlight text={labelOf(stack)} query={query} />
-                    </span>
-                    <span className="overview-detail">
-                      {stack.ownWindow && 'Own window · '}
-                      {counted(stack.pages, 'page')} ·{' '}
-                      <Highlight text={stack.rootTitle} query={query} />
-                    </span>
-                  </button>
-                )}
-                <AudioButton stack={stack} label={labelOf(stack)} />
-                {!stack.system && renaming?.id !== stack.id && (
-                  <button
-                    type="button"
-                    className="stack-action overview-more"
-                    aria-label={`Rename ${labelOf(stack)}`}
-                    title="Rename (F2)"
-                    onClick={() => startRename(stack)}
-                  >
-                    ✎
-                  </button>
-                )}
-                {!stack.system && !stack.ownWindow && stack.pages > 0 && (
-                  <button
-                    type="button"
-                    className="stack-action overview-more"
-                    aria-label={`Open ${labelOf(stack)} in a new window`}
-                    title="Open in a new window (Shift+Enter)"
-                    onClick={() => openWindow(stack)}
-                  >
-                    <WindowIcon />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="stack-action overview-more"
-                  aria-label={`Close ${labelOf(stack)}`}
-                  title="Close stack"
-                  onClick={() => closeStack(stack)}
+                .join(' '),
+              'aria-selected': n === at,
+              onDragOver: (event: DragEvent<HTMLLIElement>) => onDragOver(event, n),
+              onDrop,
+              onDragEnd: () => setDrag(null),
+              // Before the buttons on the card: with Ctrl a click anywhere marks it.
+              onClickCapture: (event: ReactMouseEvent) => {
+                if (!event.ctrlKey && !event.metaKey) return
+                event.preventDefault()
+                event.stopPropagation()
+                toggleMark(item)
+                focusSearch()
+              },
+            }
+            const dragStart = (event: DragEvent, text: string) => {
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', text)
+              setDrag({ ids: marked.has(itemId) ? [...marked] : [itemId], gap: null })
+            }
+            if (item.kind === 'folder') {
+              const { folder } = item
+              return (
+                <li
+                  key={itemId}
+                  data-folder-id={itemId}
+                  {...card}
+                  draggable={canReorder && renaming === null}
+                  onDragStart={(event) => dragStart(event, folder.name)}
+                  onClick={(event) => {
+                    if ((event.target as Element).closest('button, input')) return
+                    if (event.shiftKey) openFolder(folder)
+                    else goInto(itemId)
+                  }}
                 >
-                  ×
-                </button>
-              </div>
-              {pages.length > 0 && (
-                <FoundPages
-                  stack={stack}
-                  found={pages}
-                  pages={pagesOf.get(stack.id)}
-                  query={query}
-                  onPick={(page) => void choose(stack.id, page)}
-                />
-              )}
-              <CardPicture stack={stack} />
-            </li>
-          ))}
+                  <FolderCard
+                    folder={folder}
+                    folders={folders}
+                    stacks={all}
+                    query={query}
+                    title={renaming?.id === itemId && renameField(folder.name)}
+                    picture={picture}
+                    onOpen={() => goInto(itemId)}
+                    onWindows={() => openFolder(folder)}
+                    onRename={() => renameFolder(folder)}
+                    onRemove={() => removeFolder(folder)}
+                  />
+                </li>
+              )
+            }
+            const { stack, pages } = item
+            return (
+              <li
+                key={stack.id}
+                data-stack-id={stack.id}
+                {...card}
+                draggable={canReorder && !stack.system && renaming === null}
+                onDragStart={(event) => dragStart(event, stack.name ? `@${stack.name}` : '')}
+                // Anything on the card that isn't a control of its own switches to the stack.
+                onClick={(event) => {
+                  if ((event.target as Element).closest('button, input')) return
+                  if (event.shiftKey) openWindow(stack)
+                  else void choose(stack.id)
+                }}
+              >
+                <div className="overview-head">
+                  {stack.system ? (
+                    <span className="stack-look system">
+                      <StackBadge color={stack.color} icon={stack.icon} system />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="stack-look"
+                      aria-label={`Colour and icon of ${labelOf(stack)}`}
+                      aria-haspopup="dialog"
+                      aria-expanded={styling?.id === stack.id}
+                      title="Change colour and icon"
+                      onClick={(event) => toggleLook(event, stack)}
+                    >
+                      <StackBadge color={stack.color} icon={stack.icon} />
+                    </button>
+                  )}
+                  {renaming?.id === stack.id ? (
+                    renameField(labelOf(stack))
+                  ) : (
+                    <button
+                      type="button"
+                      className="overview-title"
+                      aria-current={stack.id === currentId ? 'true' : undefined}
+                      title={stack.rootTitle}
+                      onClick={(event) =>
+                        event.shiftKey ? openWindow(stack) : void choose(stack.id)
+                      }
+                    >
+                      <span className="overview-name">
+                        <Highlight text={labelOf(stack)} query={query} />
+                      </span>
+                      <span className="overview-detail">
+                        {stack.ownWindow && 'Own window · '}
+                        {stack.folderId && (searching || !byFolder) && (
+                          <>
+                            <Highlight text={folderLabel(stack.folderId)} query={query} /> ·{' '}
+                          </>
+                        )}
+                        {counted(stack.pages, 'page')} ·{' '}
+                        <Highlight text={stack.rootTitle} query={query} />
+                      </span>
+                    </button>
+                  )}
+                  <AudioButton stack={stack} label={labelOf(stack)} />
+                  {!stack.system && renaming?.id !== stack.id && (
+                    <button
+                      type="button"
+                      className="stack-action overview-more"
+                      aria-label={`Rename ${labelOf(stack)}`}
+                      title="Rename (F2)"
+                      onClick={() => startRename(stack)}
+                    >
+                      ✎
+                    </button>
+                  )}
+                  {!stack.system && !stack.ownWindow && stack.pages > 0 && (
+                    <button
+                      type="button"
+                      className="stack-action overview-more"
+                      aria-label={`Open ${labelOf(stack)} in a new window`}
+                      title="Open in a new window (Shift+Enter)"
+                      onClick={() => openWindow(stack)}
+                    >
+                      <WindowIcon />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="stack-action overview-more"
+                    aria-label={`Close ${labelOf(stack)}`}
+                    title="Close stack"
+                    onClick={() => closeStack(stack)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {pages.length > 0 && (
+                  <FoundPages
+                    stack={stack}
+                    found={pages}
+                    pages={pagesOf.get(stack.id)}
+                    query={query}
+                    onPick={(page) => void choose(stack.id, page)}
+                  />
+                )}
+                <CardPicture stack={stack} />
+              </li>
+            )
+          })}
         </ul>
         <p className="overview-hint">
           {searching
             ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
-            : 'Tab or arrows: choose · Enter: switch · Shift+Enter: new window · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
+            : target?.kind === 'folder'
+              ? 'Enter: open folder · Shift+Enter: its stacks side by side in windows · Ctrl+X, Ctrl+V: move · F2: rename · Del: remove folder, keep its stacks · Esc: close'
+              : `Tab or arrows: choose · Enter: switch · Shift+Enter: new window · Ctrl+Space: mark · ${byFolder ? 'Ctrl+X, Ctrl+V: move to a folder · Backspace: folder above · ' : ''}F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close`}
         </p>
         {styling && styled && (
           <LookPicker
@@ -649,6 +959,55 @@ export function StackOverview() {
         )}
       </div>
     </>
+  )
+}
+
+/** A card's name being edited. */
+function RenameField({
+  label,
+  noteId,
+  text,
+  preview,
+  onChange,
+  onEnd,
+}: {
+  label: string
+  noteId: string
+  text: string
+  /** The name it would get; '' if the text can't be one. */
+  preview: string
+  onChange: (text: string) => void
+  onEnd: (save: boolean, refocus?: boolean) => void
+}) {
+  return (
+    <span className="overview-title stack-rename">
+      <input
+        className="stack-rename-input"
+        aria-label={`New name for ${label}`}
+        aria-describedby={noteId}
+        value={text}
+        spellCheck={false}
+        autoComplete="off"
+        // Takes focus with the name selected, ready to be typed over.
+        ref={(input) => {
+          if (input && document.activeElement !== input) {
+            input.focus()
+            input.select()
+          }
+        }}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          onEnd(event.key === 'Enter')
+        }}
+        onBlur={() => onEnd(false, false)}
+      />
+      <span id={noteId} className="overview-detail">
+        {preview ? `Enter: ${preview} · Escape: cancel` : 'Use letters or digits · Escape: cancel'}
+      </span>
+    </span>
   )
 }
 

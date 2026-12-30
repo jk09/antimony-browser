@@ -8,7 +8,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { IndexedStack, StacksState, StackSummary } from '../ipc'
 import { StackOverview } from './StackOverview'
@@ -419,5 +419,219 @@ describe('StackOverview', () => {
     await key('Delete')
     await key('Delete', { repeat: true })
     expect(api.stacks.close).toHaveBeenCalledOnce()
+  })
+})
+
+describe('folders', () => {
+  /** Climbing (docs, and the folder Howse Peak with news) and Bread; home is in none. */
+  const foldered: StacksState = {
+    ...three,
+    stacks: [
+      summary('s3', 'news', { folderId: 'f2' }),
+      summary('s1', 'home'),
+      summary('s2', 'docs', { folderId: 'f1' }),
+    ],
+    folders: [
+      { id: 'f1', name: 'Climbing', parentId: null },
+      { id: 'f2', name: 'Howse Peak', parentId: 'f1' },
+      { id: 'f3', name: 'Bread', parentId: null },
+    ],
+    folderView: true,
+  }
+  const flat: StacksState = { ...three, stacks: foldered.stacks, folders: foldered.folders! }
+  const path = () =>
+    within(screen.getByRole('navigation', { name: 'Folder' }))
+      .getAllByRole('button')
+      .map((step) => step.textContent)
+  const click = (element: Element, more: object = {}) =>
+    act(async () => void fireEvent.click(element, more))
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  beforeEach(() => {
+    vi.spyOn(window.screen, 'availWidth', 'get').mockReturnValue(1920)
+    vi.spyOn(window.screen, 'availHeight', 'get').mockReturnValue(1040)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('show the stacks one folder at a time, the folders first by name', async () => {
+    const { api, command } = await setup(foldered)
+    await command('overview')
+    expect(path()).toEqual(['All stacks'])
+    expect(names()).toEqual(['Bread', 'Climbing', 'home'])
+    expect(selected()).toEqual(['home'])
+    await click(button(/^Climbing/))
+    expect(names()).toEqual(['Howse Peak', 'docs'])
+    await key('Enter')
+    expect(path()).toEqual(['All stacks', 'Climbing', 'Howse Peak'])
+    expect(names()).toEqual(['news'])
+    await key('Backspace')
+    expect(path()).toEqual(['All stacks', 'Climbing'])
+    expect(selected()).toEqual(['Howse Peak'])
+    await click(button('All stacks'))
+    expect(names()).toEqual(['Bread', 'Climbing', 'home'])
+    expect(document.activeElement).toBe(box())
+    expect(api.stacks.switch).not.toHaveBeenCalled()
+  })
+
+  it('leave Ctrl+Tab, Enter switching to the stack used before, wherever it is', async () => {
+    const { api, command } = await setup(foldered)
+    await command('overview-next')
+    expect(path()).toEqual(['All stacks', 'Climbing'])
+    expect(selected()).toEqual(['docs'])
+    await command('overview-next')
+    expect(path()).toEqual(['All stacks', 'Climbing', 'Howse Peak'])
+    expect(selected()).toEqual(['news'])
+    await key('Enter')
+    expect(api.stacks.switch).toHaveBeenCalledWith('s3')
+  })
+
+  it('are named on the cards of the flat view; the choice of the view is kept', async () => {
+    const { api, command } = await setup(flat)
+    await command('overview')
+    expect(names()).toEqual(['news', 'home', 'docs'])
+    expect(cards()[0]!.textContent).toContain('Climbing › Howse Peak')
+    await click(button('Folders'))
+    expect(api.stacks.setFolderView).toHaveBeenLastCalledWith(true)
+    expect(names()).toEqual(['Bread', 'Climbing', 'home'])
+    await click(button('Folders'))
+    expect(api.stacks.setFolderView).toHaveBeenLastCalledWith(false)
+    expect(names()).toEqual(['news', 'home', 'docs'])
+  })
+
+  it('are found by name, with the stacks in them', async () => {
+    const { command } = await setup(flat)
+    await command('overview')
+    fireEvent.change(box(), { target: { value: 'climb' } })
+    expect(names()).toEqual(['Climbing', 'news', 'docs'])
+    await key('Enter')
+    expect(names()).toEqual(['Howse Peak', 'docs'])
+    expect(box().value).toBe('')
+  })
+
+  it('open side by side, unless there are folders inside or nothing to show', async () => {
+    const { api, command } = await setup(foldered)
+    const open = vi.mocked(api.stacks.openFolder)
+    await command('overview')
+    expect(screen.queryByRole('button', { name: /side by side: (Climbing|Bread)/ })).toBeNull()
+    await click(cards()[1]!, { shiftKey: true })
+    expect(open).not.toHaveBeenCalled()
+    await click(button(/^Climbing/))
+    await key('Enter', { shiftKey: true })
+    expect(open).toHaveBeenLastCalledWith('f2')
+    expect(dialog()).toBeNull()
+    expect(api.stacks.overviewShown).toHaveBeenLastCalledWith(false)
+
+    await command('overview-previous')
+    await click(button('Open 1 stack side by side'))
+    expect(open).toHaveBeenCalledTimes(2)
+  })
+
+  it('say when not all their stacks fit on the screen', async () => {
+    const many = Array.from({ length: 14 }, (_, n) => summary(`m${n}`, `m${n}`, { folderId: 'f3' }))
+    const { command } = await setup({ ...foldered, stacks: many })
+    await command('overview')
+    expect(button('Open 12 of 14 stacks side by side: Bread')).toBeTruthy()
+  })
+
+  it('are made from the marked cards, and then named', async () => {
+    const { api, command, emit } = await setup(flat)
+    await command('overview')
+    await click(button(/^home/), { ctrlKey: true })
+    await key('ArrowRight')
+    await key(' ', { ctrlKey: true })
+    expect(api.stacks.switch).not.toHaveBeenCalled()
+    await click(button('Group 2'))
+    expect(api.stacks.createFolder).toHaveBeenCalledWith('New folder', null)
+    expect(api.stacks.moveToFolder).toHaveBeenCalledWith(
+      { stackIds: ['s1', 's2'], folderIds: [] },
+      'new-folder',
+    )
+    await act(async () =>
+      emit.stacks({
+        ...flat,
+        folders: [...flat.folders!, { id: 'new-folder', name: 'New folder', parentId: null }],
+      }),
+    )
+    const field = screen.getByRole('textbox', { name: 'New name for New folder' })
+    expect(document.activeElement).toBe(field)
+    fireEvent.change(field, { target: { value: 'climbing' } })
+    expect(screen.getByText('Enter: climbing (2) · Escape: cancel')).toBeTruthy()
+    await key('Enter')
+    expect(api.stacks.renameFolder).toHaveBeenCalledWith('new-folder', 'climbing')
+    expect(button('New folder')).toBeTruthy()
+  })
+
+  it('take cards dropped on them or on the path, but not themselves', async () => {
+    const { api, command } = await setup(foldered)
+    await command('overview')
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' }
+    const drag = (from: Element, to: Element) => {
+      fireEvent.dragStart(from, { dataTransfer })
+      const taken = !fireEvent.dragOver(to, { dataTransfer })
+      fireEvent.drop(to, { dataTransfer })
+      return taken
+    }
+    const [bread, climbing, home] = cards()
+    expect(drag(home!, bread!)).toBe(true)
+    expect(api.stacks.moveToFolder).toHaveBeenLastCalledWith(
+      { stackIds: ['s1'], folderIds: [] },
+      'f3',
+    )
+    expect(drag(climbing!, bread!)).toBe(true)
+    expect(drag(climbing!, climbing!)).toBe(false)
+    expect(api.stacks.moveToFolder).toHaveBeenCalledTimes(2)
+    await click(button(/^Climbing/))
+    expect(drag(cards()[1]!, button('All stacks'))).toBe(true)
+    expect(api.stacks.moveToFolder).toHaveBeenLastCalledWith(
+      { stackIds: ['s2'], folderIds: [] },
+      null,
+    )
+  })
+
+  it('are filled with Ctrl+X and Ctrl+V, renamed with F2 and removed with Delete', async () => {
+    const { api, command } = await setup(foldered)
+    await command('overview')
+    await key('x', { ctrlKey: true })
+    await click(button(/^Bread/))
+    expect(screen.getByText('This folder is empty')).toBeTruthy()
+    await key('v', { ctrlKey: true })
+    expect(api.stacks.moveToFolder).toHaveBeenCalledWith({ stackIds: ['s1'], folderIds: [] }, 'f3')
+    await key('v', { ctrlKey: true })
+    expect(api.stacks.moveToFolder).toHaveBeenCalledTimes(1)
+    await click(button('All stacks'))
+    await key('Home')
+    await key('F2')
+    fireEvent.change(document.activeElement!, { target: { value: 'Baking' } })
+    await key('Enter')
+    expect(api.stacks.renameFolder).toHaveBeenCalledWith('f3', 'Baking')
+    await key('Delete')
+    expect(api.stacks.removeFolder).toHaveBeenCalledWith('f3')
+    expect(api.stacks.close).not.toHaveBeenCalled()
+    expect(selected()).toEqual(['Climbing'])
+  })
+
+  it('keep the order of the stacks among all', async () => {
+    const state = {
+      ...foldered,
+      stacks: [
+        summary('s1', 'home'),
+        summary('s3', 'news', { folderId: 'f2' }),
+        summary('s2', 'docs'),
+      ],
+    }
+    const { api, command } = await setup(state)
+    await command('overview')
+    await key('ArrowDown', { altKey: true })
+    expect(api.stacks.move).toHaveBeenLastCalledWith('s1', 2)
+    // The card above is a folder: nothing to change places with.
+    await key('ArrowUp', { altKey: true })
+    expect(api.stacks.move).toHaveBeenCalledTimes(1)
+  })
+
+  it('get the new stack started in them', async () => {
+    const { api, command } = await setup(foldered)
+    await command('overview')
+    await click(button(/^Bread/))
+    await click(button('Open a new stack'))
+    expect(api.stacks.create).toHaveBeenCalledWith('f3')
   })
 })
