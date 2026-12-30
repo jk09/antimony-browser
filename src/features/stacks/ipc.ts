@@ -3,6 +3,7 @@ export const channels = {
   goToNode: 'stacks:go-to-node',
   switch: 'stacks:switch',
   create: 'stacks:create',
+  openAddress: 'stacks:open-address',
   close: 'stacks:close',
   outline: 'stacks:outline',
   closeNode: 'stacks:close-node',
@@ -334,7 +335,7 @@ export interface StacksState {
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
+ * main answers `openAddress`, `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -347,6 +348,11 @@ export interface StacksApi {
   switch(stackId: string): Promise<void>
   /** Starts a stack in a new tab at the home page (empty without one) and makes it current. */
   create(): Promise<void>
+  /**
+   * Opens an address typed in the window's prompt (an http(s) URL) in a new stack shown there, or in
+   * the stack shown while that has no page but the home page; focuses the page.
+   */
+  openAddress(url: string): Promise<void>
   close(stackId: string): Promise<void>
   /** Moves a stack with at least one page to a window of its own; the current one gives way to the next. */
   openWindow(stackId: string): Promise<void>

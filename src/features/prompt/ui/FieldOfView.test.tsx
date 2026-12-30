@@ -116,7 +116,7 @@ describe('FieldOfView', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(FLIGHT_MS + HANDOFF_MS + 100)
     })
-    expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/')
+    expect(api.stacks.openAddress).toHaveBeenCalledWith('https://example.com/')
   })
 
   it('hands a stack or page picked alone over in one click, and the sidebar goes there', async () => {

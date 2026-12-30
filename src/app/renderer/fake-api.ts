@@ -278,6 +278,7 @@ export function fakeApi(
       goToNode: vi.fn(async (_nodeId: number) => {}),
       switch: vi.fn(async (_stackId: string) => {}),
       create: vi.fn(async () => {}),
+      openAddress: vi.fn(async (_url: string) => {}),
       close: vi.fn(async (_stackId: string) => {}),
       openWindow: vi.fn(async (_stackId: string) => {}),
       toMainWindow: vi.fn(async () => {}),
