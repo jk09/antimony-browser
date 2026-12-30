@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Stacks grouped in folders, and a folder opened as windows side by side |
 | **Spec ID** | nested-orchard-g5w8kt |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 16:40 +00:00 |
-| **Last updated** | 2026-12-30 17:00 +00:00 |
+| **Last updated** | 2026-12-30 16:52 +00:00 |
 | **Affected features** | stacks, agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [lofty-gallery-m7r2xd](./lofty-gallery-m7r2xd.md) (the overview), [paired-beacon-w8n3qk](./paired-beacon-w8n3qk.md) (windows), [ADR 0044](../adr/0044-place-a-folders-windows-ourselves.md) |
