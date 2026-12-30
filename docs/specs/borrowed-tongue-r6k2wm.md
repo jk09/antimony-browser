@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Page translation |
 | **Spec ID** | borrowed-tongue-r6k2wm |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 13:50 +00:00 |
-| **Last updated** | 2026-12-30 13:50 +00:00 |
+| **Last updated** | 2026-12-30 13:57 +00:00 |
 | **Affected features** | translate (new), agent, skills, prompt |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0039](../adr/0039-translate-pages-in-place-with-the-selected-model.md) |
@@ -90,4 +90,4 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved, since all of it can be undone.
+- Built before the spec was approved, since all of it can be undone; approved by merging [PR 166](https://github.com/jk09/antimony-browser/pull/166). Not yet tried with a real model.
