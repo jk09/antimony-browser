@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Failure handling for pages, the browser's interface and its files |
 | **Spec ID** | sturdy-lifeline-k3v8qd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 14:57 +00:00 |
-| **Last updated** | 2026-12-30 15:10 +00:00 |
+| **Last updated** | 2026-12-30 15:38 +00:00 |
 | **Affected features** | navigation, feedback, history, stacks, prompt |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0041](../adr/0041-end-a-stuck-page-when-the-user-leaves-it.md) |
