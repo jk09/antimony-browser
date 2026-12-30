@@ -1512,8 +1512,8 @@ export function register({
     if (open) switchTo(open)
     else restoreStack(stackId)
   })
-  ipc.handle(channels.restorePage, (value) => {
-    const { stackId, pageId } = parseRecordedPage(channels.restorePage, value)
+  /** Opens a recorded page in its stack, reopening whichever of the two was closed. */
+  const openRecorded = (stackId: string, pageId: number) => {
     const open = stacks.get(stackId)
     if (!open) return restoreStack(stackId, pageId)
     if (!reopenNode(open, archive.pages(stackId), pageId)) {
@@ -1521,6 +1521,23 @@ export function register({
     }
     // The navigation prunes a full stack once the page is its active one.
     openPage(open, pageId)
+  }
+  ipc.handle(channels.restorePage, (value) => {
+    const { stackId, pageId } = parseRecordedPage(channels.restorePage, value)
+    openRecorded(stackId, pageId)
+  })
+  ipc.handle(channels.openVisited, (value): boolean => {
+    if (typeof value !== 'string') throw new TypeError(`${channels.openVisited} expects a URL`)
+    const found = archive.findPage(pageKey(value))
+    if (!found) return false
+    try {
+      openRecorded(found.stackId, found.pageId)
+      return true
+    } catch (error) {
+      // The page must open even when its stack's record is damaged.
+      console.error('Could not reopen the stack of a visited page', error)
+      return false
+    }
   })
   ipc.handle(channels.deleteRecord, (value) => {
     if (!archive.delete(parseRecord(channels.deleteRecord, value))) {

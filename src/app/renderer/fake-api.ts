@@ -309,6 +309,7 @@ export function fakeApi(
       summarizeHistory: vi.fn(async (_stackIds: string[]) => {}),
       restore: vi.fn(async (_stackId: string) => {}),
       restorePage: vi.fn(async (_stackId: string, _pageId: number) => {}),
+      openVisited: vi.fn(async (_url: string) => false),
       deleteRecord: vi.fn(async (_stackId: string) => {}),
       requestHistory: vi.fn(async (query: string) => stackHistory.emit(query)),
       onOpenHistory: stackHistory.subscribe,

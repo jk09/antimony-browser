@@ -3,6 +3,7 @@ import { closedPage, followSystemPage } from '../../../shared/system-page'
 import { MAX_QUERY, type RecalledPage, type RecallResult, type RecallView as View } from '../ipc'
 import { layoutCloud, scaleSize, type CloudItem } from '../shared/cloud-layout'
 import { sketchToJpeg, SketchPad, type Stroke } from './SketchPad'
+import { useOpenPage } from './useOpenPage'
 
 const WORD_SIZE = [13, 48] as const
 const TILE_WIDTH = [96, 230] as const
@@ -148,6 +149,7 @@ const openRecall = () => {
  */
 export function RecallView() {
   const api = window.antimony
+  const openPage = useOpenPage()
   const [page, setPage] = useState(closedPage)
   /** Opened with an answer or a request: the keyboard stays where it is. */
   const keepFocus = useRef(false)
@@ -272,10 +274,6 @@ export function RecallView() {
     api.stacks.closeSystemPage('recall').catch((reason: unknown) => console.error(reason))
   }
 
-  const openPage = (page: RecalledPage) => {
-    api.navigation.go(page.url).catch((reason: unknown) => console.error(reason))
-  }
-
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -378,7 +376,7 @@ export function RecallView() {
             thumbnails={thumbnails}
             selected={selected}
             onKeyword={(text) => setSelected(text === selected ? null : text)}
-            onPage={openPage}
+            onPage={(page) => openPage(page.url)}
           />
         )}
         {keyword && view === 'words' && (
@@ -387,7 +385,7 @@ export function RecallView() {
             <ul>
               {keywordPages.map((page) => (
                 <li key={page.id}>
-                  <button type="button" onClick={() => openPage(page)}>
+                  <button type="button" onClick={() => openPage(page.url)}>
                     {thumbnails.get(page.id) && <img src={thumbnails.get(page.id)} alt="" />}
                     <span className="recall-page-title">{titleOf(page)}</span>
                     <span className="recall-page-url">{bare(page.url)}</span>

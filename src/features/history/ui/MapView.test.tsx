@@ -82,7 +82,7 @@ describe('MapView', () => {
   it('opens a page from the map and stays open behind it', async () => {
     const { api, emit } = await open()
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
-    expect(api.navigation.go).toHaveBeenCalledWith('https://site2.com/')
+    await waitFor(() => expect(api.navigation.go).toHaveBeenCalledWith('https://site2.com/'))
     act(() => emit.leaveSystem())
     expect(screen.queryByRole('region', { name: 'History map' })).toBeNull()
     expect(document.querySelector('.map-view')).not.toBeNull()

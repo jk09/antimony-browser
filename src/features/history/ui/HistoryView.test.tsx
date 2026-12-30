@@ -93,7 +93,7 @@ describe('HistoryView', () => {
   it('opens a page, edits its note and deletes it', async () => {
     const { api } = await openView()
     fireEvent.click(await screen.findByRole('button', { name: 'Cats' }))
-    expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/cats')
+    await waitFor(() => expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/cats'))
 
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     const editor = screen.getByRole('textbox', { name: 'Note for Write-Ahead Logging' })
@@ -176,10 +176,25 @@ describe('HistoryView', () => {
     expect(rows[1]!.querySelector('.history-thumb')!.textContent).toBe('E')
   })
 
+  it('opens a page in the stack that has it, but not while the assistant runs', async () => {
+    const { api, emit } = await openView()
+    api.stacks.openVisited.mockResolvedValue(true)
+    const cats = await screen.findByRole('button', { name: 'Cats' })
+    await act(async () => fireEvent.click(cats))
+    expect(api.stacks.openVisited).toHaveBeenCalledWith('https://example.com/cats')
+    expect(api.navigation.go).not.toHaveBeenCalled()
+    act(() => emit.state({ status: 'running' } as never))
+    await act(async () => fireEvent.click(cats))
+    expect(api.stacks.openVisited).toHaveBeenCalledTimes(1)
+    expect(api.navigation.go).toHaveBeenCalledWith('https://example.com/cats')
+  })
+
   it('opens a page without closing, keeps its search while left, and closes with Escape', async () => {
     const { api, emit } = await openView({ query: 'wal' })
     fireEvent.click(await screen.findByRole('button', { name: 'Write-Ahead Logging' }))
-    expect(api.navigation.go).toHaveBeenCalledWith('https://www.sqlite.org/wal.html')
+    await waitFor(() =>
+      expect(api.navigation.go).toHaveBeenCalledWith('https://www.sqlite.org/wal.html'),
+    )
     act(() => emit.leaveSystem())
     expect(screen.queryByRole('region', { name: 'History' })).toBeNull()
     await act(() => api.stacks.openSystemPage('history'))

@@ -29,6 +29,7 @@ export const channels = {
   summarizeHistory: 'stacks:summarize-history',
   restore: 'stacks:restore',
   restorePage: 'stacks:restore-page',
+  openVisited: 'stacks:open-visited',
   deleteRecord: 'stacks:delete-record',
   requestHistory: 'stacks:request-history',
   setLook: 'stacks:set-look',
@@ -420,6 +421,12 @@ export interface StacksApi {
   restore(stackId: string): Promise<void>
   /** Opens a recorded page in its stack, restoring the stack or the page if it was closed. */
   restorePage(stackId: string, pageId: number): Promise<void>
+  /**
+   * Opens a page of the browsing history in the stack that contains it, restoring the stack or the
+   * page if it was closed: a stack that still has the page open, else the one where it was visited
+   * last. False (nothing opened) when no recorded stack has it.
+   */
+  openVisited(url: string): Promise<boolean>
   /** Deletes a closed stack from the stack history; browsing history keeps its pages. */
   deleteRecord(stackId: string): Promise<void>
   /** Opens the stack history (/history-stacks); main answers with an `openHistory` event. */
