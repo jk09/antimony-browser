@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Under the breadcrumbs the page search floats over the page and looks like the popup in the tab list |
 | **Spec ID** | twin-lantern-k8r2vd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 13:36 +00:00 |
-| **Last updated** | 2026-12-30 13:42 +00:00 |
+| **Last updated** | 2026-12-30 13:50 +00:00 |
 | **Affected features** | stacks, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [hidden-lens-w4c9pd](./hidden-lens-w4c9pd.md) (the popup), [ADR 0038](../adr/0038-draw-the-page-search-over-the-page-in-a-view-of-its-own.md) |
