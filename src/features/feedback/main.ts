@@ -2,6 +2,7 @@ import { homedir, release } from 'node:os'
 import { join } from 'node:path'
 import { app, dialog, shell } from 'electron'
 import type { MainContext } from '../../app/main/features'
+import { endedOnPurpose } from '../navigation/main'
 import { buildCommit } from '../../shared/build-info'
 import { channels, FEEDBACK_REPO, MAX_FEEDBACK } from './ipc'
 import { createCrashStore } from './main/crash-store'
@@ -115,7 +116,7 @@ export function register({ window, everyWindow }: MainContext): void {
     record({ process: 'main', reason: 'unhandled-rejection', error: errorInfo(reason) })
   })
   app.on('render-process-gone', (_event, contents, details) => {
-    if (IGNORED_REASONS.has(details.reason)) return
+    if (IGNORED_REASONS.has(details.reason) || endedOnPurpose(contents)) return
     record({
       process: contents === window.webContents ? 'chrome UI' : 'page',
       reason: details.reason,

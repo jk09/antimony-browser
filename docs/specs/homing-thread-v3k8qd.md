@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Picking a page in the history opens the stack that contains it again |
 | **Spec ID** | homing-thread-v3k8qd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 15:02 +00:00 |
-| **Last updated** | 2026-12-30 15:25 +00:00 |
+| **Last updated** | 2026-12-30 15:32 +00:00 |
 | **Affected features** | history, stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [kept-thicket-r7n3qa](./kept-thicket-r7n3qa.md) (the stack history), [ADR 0028](../adr/0028-keep-every-stacks-pages-in-a-database-of-their-own.md) |

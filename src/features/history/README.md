@@ -39,7 +39,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Features: navigation (`onPageEvent`, `getTabs` from `main.ts`), agent (`complete`, `provideHistorySearch` from `main.ts`), passwords (`filledPassword`); stacks listens to `onHistoryCleared`, `onPageDeleted` and `onPageMoved` and reads `pagePicture` and `pageTopics`; the History page's Stacks button calls `stacks.requestHistory`, a picked page `stacks.openVisited`, and the pages open in stacks' System stack (`openSystemPage`); import calls `importVisits`
 - App: `createJsonStore`, `ctx.fileMenu` (ADR 0003)
 - Electron: `powerMonitor`, `executeJavaScriptInIsolatedWorld` (world 1002), `capturePage`, `nativeImage` (scaling screenshots for Recall); `node:sqlite` with FTS5
-- Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`)
+- Stored data: `userData/history.sqlite` (WAL, `secure_delete`; `pages`, `visits`, `thumbnails`, `topics`, `pages_fts`), `userData/history-settings.json` (`summaries`, `topics`). A damaged file is set aside and announced when the window shows (`openOrSetAside`, `createJsonStore`, `src/app/main/tell-damaged.ts`).
 
 ## Security surface
 - The prompt of every window may suggest pages, write notes, clear history, change its settings and open its pages (they show in the browser window; a note is written in the window of its page). Searching, the map and Recall are answered for the browser window only.

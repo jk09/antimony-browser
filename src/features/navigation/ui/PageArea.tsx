@@ -1,9 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { PageInsets } from '../ipc'
+import { PageProblem } from './PageProblem'
 
 /**
  * Marks where the page view goes: main lays the page out over this element's box, so the chrome
- * UI's layout (assistant panel, debug panel) decides the page size, at any zoom of the chrome UI. Children show until a page loads.
+ * UI's layout (assistant panel, debug panel) decides the page size, at any zoom of the chrome UI. Children show until a page loads,
+ * and the message of a page that couldn't load or crashed.
  */
 export function PageArea({ children }: { children?: ReactNode }) {
   const area = useRef<HTMLElement>(null)
@@ -52,6 +54,7 @@ export function PageArea({ children }: { children?: ReactNode }) {
   return (
     <main ref={area} className="page-area" data-testid="content">
       {children}
+      <PageProblem />
     </main>
   )
 }

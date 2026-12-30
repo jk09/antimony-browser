@@ -105,7 +105,8 @@ export function register({ browsingSession, everyWindow, fileMenu }: MainContext
     // The page view sits above the chrome UI, so the field of view can only draw over the page
     // while the view is hidden; the chrome UI shows this snapshot in its place.
     area.ipc.handle(channels.coverPage, async () => {
-      const contents = area.contents()
+      // A hidden page (one that couldn't load) has nothing to show, and may never paint.
+      const contents = area.inView() ? area.contents() : null
       let snapshot: string | null = null
       if (contents) {
         try {

@@ -4,11 +4,13 @@ import { DebugPanel } from '../../features/agent/ui/DebugPanel'
 import { ThemeApplier } from '../../features/appearance/ui/ThemeApplier'
 import { FindBar } from '../../features/find/ui/FindBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
+import { UnresponsiveBar } from '../../features/navigation/ui/PageProblem'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { useLive } from '../../features/stacks/ui/parts'
 import { ViewerBar } from '../../features/viewer/ui/ViewerBar'
 import type { StacksState } from '../../features/stacks/ipc'
 import { Assistant } from './Assistant'
+import { Guard } from './Guard'
 
 /**
  * The chrome UI of a stack in a window of its own: its pages, the page with find in page, and the
@@ -26,19 +28,28 @@ export function StackWindow() {
   return (
     <div className="shell">
       <ThemeApplier />
-      <StacksPanel ownWindow />
+      <Guard part="The list of pages">
+        <StacksPanel ownWindow />
+      </Guard>
       <div className="shell-main">
         <div className="workspace">
           <ActingFrame>
             <div className="page-column">
               <PageArea />
-              <ViewerBar />
-              <FindBar />
+              <UnresponsiveBar />
+              <Guard part="The bar under the page">
+                <ViewerBar />
+                <FindBar />
+              </Guard>
             </div>
           </ActingFrame>
-          <DebugPanel />
+          <Guard part="The debugger">
+            <DebugPanel />
+          </Guard>
         </div>
-        <Assistant />
+        <Guard part="The assistant">
+          <Assistant />
+        </Guard>
       </div>
     </div>
   )

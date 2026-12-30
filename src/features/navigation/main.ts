@@ -3,10 +3,39 @@ import type { MainContext } from '../../app/main/features'
 import type { ChromeUiIpc } from '../../app/main/ipc'
 import { secureWebPreferences } from '../../app/main/security'
 import { zoomWithWheel } from '../../app/main/zoom'
-import { channels, type NavigationState, type PageInsets } from './ipc'
+import { channels, type NavigationState, type PageInsets, type PageProblem } from './ipc'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
+/** A page the user leaves is asked for a sign of life when nothing happened for this long… */
+const LEAVE_MS = 1500
+/** …and ended when it gives none for this long (ADR 0041). */
+const ANSWER_MS = 2500
+
+const ended = new WeakSet<WebContents>()
+
+/** Whether this page's process was ended here because it was stuck: not a crash to report. */
+export function endedOnPurpose(contents: WebContents): boolean {
+  return ended.has(contents)
+}
+
+/** Whether the page still runs scripts; one that waits for a slow server does. */
+async function answers(contents: WebContents): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // The frame's, as the webContents' own waits until the page has loaded.
+  const answer = contents.mainFrame.executeJavaScript('0').then(
+    () => true,
+    () => true,
+  )
+  const silence = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ANSWER_MS)
+  })
+  try {
+    return await Promise.race([answer, silence])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** Controls for the page a window shows, for other features' main code (the agent, prompt). */
 export interface PageControls {
@@ -292,6 +321,14 @@ interface Tab {
   held: TabEvent[] | null
   /** A prepared tab's load: failed stays failed (also when its renderer goes away). */
   preparedState: 'loading' | 'loaded' | 'failed'
+  /** Shown instead of the page (`unresponsive`: under it) until a page commits. */
+  problem: PageProblem | null
+  /** Runs while a navigation started here has neither committed nor failed (`start`). */
+  leaving: ReturnType<typeof setTimeout> | null
+  /** What to do once the stuck page is gone (`endPage`). */
+  afterEnd: (() => void) | null
+  /** The page gets the keyboard when it is back. */
+  refocus: boolean
 }
 
 const empty: NavigationState = {
@@ -355,15 +392,26 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     if (wanted) {
       // Under a popup over the page (stacks).
       area.window.contentView.addChildView(wanted.view, 0)
-      wanted.view.setVisible(area.hiddenBy.size === 0)
+      wanted.view.setVisible(inView(area))
       layout(area)
     }
+  }
+  /** The page view is hidden on request, or because the chrome UI says why there is no page. */
+  const inView = (area: Area) => {
+    const problem = area.active?.problem
+    return area.hiddenBy.size === 0 && (!problem || problem.kind === 'unresponsive')
   }
   /** The area that shows the tab. */
   const areaOf = (tab: Tab) => [...areas].find((area) => area.active === tab)
 
   const live = (tab: Tab | null): tab is Tab =>
     tab !== null && tab.hasPage && !tab.contents.isDestroyed()
+
+  /** The tab's load failed after another page, which is still in its session history. */
+  const failedOver = (tab: Tab) =>
+    tab.problem?.kind === 'load' &&
+    tab.index >= 0 &&
+    tab.contents.navigationHistory.getActiveIndex() !== tab.index
 
   const state = (area: Area): NavigationState => {
     const tab = area.active
@@ -373,13 +421,65 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       url: tab.contents.getURL(),
       title: tab.contents.getTitle(),
       loading: tab.contents.isLoading(),
-      canGoBack: resolver ? resolver.canGoBack(tab.id) : history.canGoBack(),
+      canGoBack: failedOver(tab) || (resolver ? resolver.canGoBack(tab.id) : history.canGoBack()),
       canGoForward: resolver ? resolver.canGoForward(tab.id) : history.canGoForward(),
+      ...(tab.problem && { problem: tab.problem }),
     }
   }
   const publish = (area: Area) => {
     area.ipc.send(channels.stateChanged, state(area))
     area.pageListeners.forEach((listener) => listener())
+  }
+
+  const setProblem = (tab: Tab, problem: PageProblem | null) => {
+    if (!tab.problem && !problem) return
+    tab.problem = problem
+    const area = areaOf(tab)
+    if (!area) return
+    const shown = inView(area)
+    if (!shown && tab.contents.isFocused()) {
+      tab.refocus = true
+      area.window.webContents.focus()
+    }
+    area.attached?.view.setVisible(shown)
+    if (!problem && tab.refocus) tab.contents.focus()
+    if (!problem) tab.refocus = false
+    publish(area)
+  }
+
+  const arrived = (tab: Tab) => {
+    if (tab.leaving) clearTimeout(tab.leaving)
+    tab.leaving = null
+  }
+
+  /** Ends the process of a stuck page, then does `next`. Pages that share the process go too. */
+  const endPage = (tab: Tab, next: () => void) => {
+    arrived(tab)
+    tab.afterEnd = next
+    const pid = tab.contents.getOSProcessId()
+    for (const { contents } of tabs.values()) {
+      if (!contents.isDestroyed() && contents.getOSProcessId() === pid) ended.add(contents)
+    }
+    tab.contents.forcefullyCrashRenderer()
+  }
+
+  /**
+   * Starts a navigation. A page in an endless loop never lets go of its tab: if nothing happens
+   * and it gives no sign of life, it is ended and the navigation starts again (ADR 0041).
+   */
+  const start = (tab: Tab, navigate: () => void) => {
+    arrived(tab)
+    navigate()
+    const { contents } = tab
+    const timer = setTimeout(() => {
+      if (contents.isDestroyed() || contents.isCrashed()) return
+      void answers(contents).then((alive) => {
+        // Another navigation was started, or this one arrived meanwhile.
+        if (alive || tab.leaving !== timer || contents.isDestroyed()) return
+        endPage(tab, () => start(tab, navigate))
+      })
+    }, LEAVE_MS)
+    tab.leaving = timer
   }
 
   const load = (tab: Tab, url: string, options?: Electron.LoadURLOptions) => {
@@ -395,8 +495,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const url = toUrl(input)
     if (url === null) return null
     if (tab === main.active) emit({ tabId: tab.id, type: 'requested' })
-    tab.pending = transition
-    load(tab, url)
+    start(tab, () => {
+      tab.pending = transition
+      load(tab, url)
+    })
     return url
   }
 
@@ -453,6 +555,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       hasPage: false,
       held: null,
       preparedState: 'loading',
+      problem: null,
+      leaving: null,
+      afterEnd: null,
+      refocus: false,
     }
     tabs.set(tab.id, tab)
     const send = (event: TabEvent) => {
@@ -463,8 +569,29 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         tab.preparedState = 'loaded'
       }
     }
-    contents.on('render-process-gone', () => {
+    contents.on('render-process-gone', (_event, { reason }) => {
       tab.preparedState = 'failed'
+      arrived(tab)
+      const next = tab.afterEnd
+      tab.afterEnd = null
+      // Not while Chromium is still handling it; feedback asks `endedOnPurpose` meanwhile.
+      setTimeout(() => {
+        ended.delete(contents)
+        if (next && !contents.isDestroyed()) next()
+      })
+      if (!next && reason !== 'clean-exit') {
+        setProblem(tab, { kind: 'crashed', url: contents.getURL() })
+      }
+    })
+    contents.on('unresponsive', () => {
+      if (!tab.problem) setProblem(tab, { kind: 'unresponsive', url: contents.getURL() })
+    })
+    contents.on('responsive', () => {
+      // Also comes while Chromium starts the ended page's new process; touching the page view then
+      // crashes the whole browser.
+      setTimeout(() => {
+        if (tab.problem?.kind === 'unresponsive' && !contents.isDestroyed()) setProblem(tab, null)
+      })
     })
     const publishIfActive = () => {
       const area = areaOf(tab)
@@ -514,20 +641,26 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     }
 
     contents.on('did-navigate', (_event, url: string, status: number) => {
+      arrived(tab)
       const entry = entryChange()
       const moved = entry === 'back' || entry === 'forward'
       const transition = tab.pending ?? (moved ? 'back_forward' : 'link')
       tab.pending = null
       send({ type: 'navigated', url, status, transition, entry })
+      setProblem(tab, null)
       publishIfActive()
     })
-    contents.on('did-fail-load', (_event, _code, _description, _url, isMainFrame: boolean) => {
+    contents.on('did-fail-load', (_event, code, error, url, isMainFrame: boolean) => {
       if (!isMainFrame) return
       tab.pending = null
+      arrived(tab)
       send({ type: 'failed' })
+      // -3 is a load another navigation replaced or the user stopped, not an error.
+      if (code !== -3) setProblem(tab, { kind: 'load', url, code, error })
     })
     contents.on('did-navigate-in-page', (_event, url: string, isMainFrame: boolean) => {
       if (!isMainFrame) return
+      arrived(tab)
       const entry = entryChange()
       // Back/forward between entries of the same document doesn't commit a new navigation.
       if (tab.pending === 'back_forward') {
@@ -565,6 +698,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       publish(area)
     }
     tabs.delete(tab.id)
+    arrived(tab)
     if (!tab.contents.isDestroyed()) {
       ;(tab.contents as WebContents & { close?: () => void }).close?.()
     }
@@ -577,6 +711,17 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     return tab
   }
 
+  const reload = (tab: Tab) =>
+    start(tab, () => {
+      tab.pending = 'reload'
+      tab.contents.reload()
+    })
+  const goToIndex = (tab: Tab, index: number) =>
+    start(tab, () => {
+      tab.pending = 'back_forward'
+      tab.contents.navigationHistory.goToIndex(index)
+    })
+
   /** What the address bar, the keys and the mouse do to the page an area shows. */
   const controlsOf = (area: Area) => {
     const onActive = (action: (tab: Tab) => void) => () => {
@@ -587,20 +732,31 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     }
     return {
       back: onActive((tab) => {
+        // The failed page isn't in the stack's tree: back is the page it was opened from.
+        if (failedOver(tab)) return goToIndex(tab, tab.index)
         if (resolver?.back(tab.id)) return
-        tab.pending = 'back_forward'
-        tab.contents.navigationHistory.goBack()
+        start(tab, () => {
+          tab.pending = 'back_forward'
+          tab.contents.navigationHistory.goBack()
+        })
       }),
       forward: onActive((tab) => {
         if (resolver?.forward(tab.id)) return
-        tab.pending = 'back_forward'
-        tab.contents.navigationHistory.goForward()
+        start(tab, () => {
+          tab.pending = 'back_forward'
+          tab.contents.navigationHistory.goForward()
+        })
       }),
-      reload: onActive((tab) => {
-        tab.pending = 'reload'
-        tab.contents.reload()
+      reload: onActive(reload),
+      stop: onActive((tab) => {
+        arrived(tab)
+        tab.contents.stop()
       }),
-      stop: onActive((tab) => tab.contents.stop()),
+      retry: onActive((tab) => {
+        tab.refocus = true
+        if (tab.problem?.kind === 'unresponsive') endPage(tab, () => reload(tab))
+        else reload(tab)
+      }),
       state: () => state(area),
     }
   }
@@ -638,7 +794,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     setHidden(hidden, by) {
       if (hidden) area.hiddenBy.add(by)
       else area.hiddenBy.delete(by)
-      area.attached?.view.setVisible(area.hiddenBy.size === 0)
+      area.attached?.view.setVisible(inView(area))
     },
     contents: () => (live(area.active) ? area.active.contents : null),
   })
@@ -661,12 +817,22 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       if (url === null) throw new TypeError(`${channels.go} expects an http(s) URL`)
       const tab = ensureActive(area)
       open(tab, url, 'typed')
+      tab.refocus = true
       tab.contents.focus()
     })
     area.ipc.handle(channels.back, () => page.back())
     area.ipc.handle(channels.forward, () => page.forward())
     area.ipc.handle(channels.reload, () => page.reload())
     area.ipc.handle(channels.stop, () => page.stop())
+    area.ipc.handle(channels.retry, () => page.retry())
+    area.ipc.handle(channels.wait, () => {
+      if (area.active?.problem?.kind === 'unresponsive') setProblem(area.active, null)
+    })
+    // What hid the page (an overlay of the chrome UI) went with the chrome UI.
+    area.window.webContents.on('render-process-gone', () => {
+      area.hiddenBy.clear()
+      area.attached?.view.setVisible(inView(area))
+    })
     area.ipc.handle(channels.state, page.state)
     area.ipc.handle(channels.setInsets, (value) => {
       area.insets = parseInsets(value)
@@ -681,7 +847,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       contents: () => view.page.contents(),
       inView() {
         const { width, height } = bounds(area)
-        return area.hiddenBy.size === 0 && width > 0 && height > 0
+        return inView(area) && width > 0 && height > 0
       },
       onPageChanged: (listener) => void area.pageListeners.add(listener),
     }
@@ -754,8 +920,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     goToIndex(id, index) {
       const tab = tabs.get(id)
       if (!live(tab ?? null)) return
-      tab!.pending = 'back_forward'
-      tab!.contents.navigationHistory.goToIndex(index)
+      goToIndex(tab!, index)
     },
     prepare(input) {
       const url = toUrl(input)
