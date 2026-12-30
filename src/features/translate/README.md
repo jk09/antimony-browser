@@ -24,11 +24,11 @@ Translates the text of the open page in place, with its look and links as they a
 
 ## Security surface
 - IPC: –
-- Web content: with page access on, the page's visible text goes to the selected model, and fixed isolated-world scripts change the page's text, which the page can notice (ADR 0038).
+- Web content: with page access on, the page's visible text goes to the selected model, and fixed isolated-world scripts change the page's text, which the page can notice (ADR 0039).
 
 ## Feature flags
 | Flag | Default | Owner | Remove by |
 |---|---|---|---|
 | – | | | |
 
-Spec: borrowed-tongue-r6k2wm · ADRs: 0029, 0038
+Spec: borrowed-tongue-r6k2wm · ADRs: 0029, 0039

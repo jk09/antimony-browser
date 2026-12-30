@@ -14,7 +14,7 @@
 | **Last updated** | 2026-12-30 13:50 +00:00 |
 | **Affected features** | translate (new), agent, skills, prompt |
 | **Target release** | 0.1.0 |
-| **Related links** | [ADR 0038](../adr/0038-translate-pages-in-place-with-the-selected-model.md) |
+| **Related links** | [ADR 0039](../adr/0039-translate-pages-in-place-with-the-selected-model.md) |
 
 ## 2. Summary
 
@@ -67,7 +67,7 @@
 
 ## 10. Technical Notes
 
-- Proposed approach: fixed scripts in isolated world 1006 read and change text nodes; main asks agent's `complete` (ADR 0038).
+- Proposed approach: fixed scripts in isolated world 1006 read and change text nodes; main asks agent's `complete` (ADR 0039).
 - Process split: no IPC of its own; runs through `skills:run` or the assistant.
 - Dependencies: agent (`complete`, `provideTranslator`).
 

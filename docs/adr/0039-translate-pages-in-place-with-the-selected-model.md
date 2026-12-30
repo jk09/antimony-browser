@@ -1,4 +1,4 @@
-# 0038. Translate pages in place with the selected model
+# 0039. Translate pages in place with the selected model
 
 - Status: Proposed
 - Date: 2026-12-30
