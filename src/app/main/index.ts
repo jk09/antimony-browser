@@ -14,8 +14,10 @@ import { applyAppIcon } from './app-icon'
 import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
 import { appMenuTemplate } from './menu'
+import { reviveChromeUi } from './revive'
 import { denyAllPermissions, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
 import { browserUserAgent } from './user-agent'
+import { tellDamaged } from './tell-damaged'
 import { nextZoomFactor, zoomWithWheel, type ZoomDirection } from './zoom'
 
 const BROWSING_PARTITION = 'persist:browsing'
@@ -50,6 +52,7 @@ function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): Brow
   applyAppIcon(window)
   window.once('ready-to-show', () => window.show())
   hardenChromeUi(window.webContents, url)
+  reviveChromeUi(window.webContents)
   zoomWithWheel(window.webContents, chromeUiZoomed)
   return window
 }
@@ -106,6 +109,7 @@ async function createWindow(): Promise<void> {
     chromeUiZoomed()
     if (direction === 0) getTabs()?.attended().contents?.setZoomFactor(1)
   }
+  window.once('show', () => void tellDamaged(window))
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(fileMenu, process.platform, zoom)))
 
   await window.loadURL(url)

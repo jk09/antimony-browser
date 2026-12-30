@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import type { BrowserWindow, WebContents } from 'electron'
 import type { ExtraWindow, MainContext } from '../../app/main/features'
+import { openOrSetAside } from '../../app/main/damaged-files'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import { complete, onRunStart, provideStacks, type StackInfo } from '../agent/main'
@@ -120,24 +120,6 @@ function parseHome(value: unknown): string | null {
   }
 }
 
-/** Opens the stack history; a file that can't be opened is moved aside so it starts afresh. */
-function openArchive(file: string): StackArchive {
-  try {
-    return new StackArchive(file, pageKey)
-  } catch (error) {
-    const aside = `${file}.corrupt-${Date.now()}`
-    console.warn(`${file} can't be opened, moved to ${aside}`, error)
-    for (const suffix of ['', '-wal', '-shm']) {
-      try {
-        renameSync(`${file}${suffix}`, `${aside}${suffix}`)
-      } catch {
-        // Missing -wal / -shm files are fine.
-      }
-    }
-    return new StackArchive(file, pageKey)
-  }
-}
-
 let stackImporter: ((groups: ImportedStack[]) => ImportedStacks) | null = null
 
 /**
@@ -178,7 +160,10 @@ export function register({
       home: DEFAULT_HOME,
     }),
   })
-  const archive = openArchive(join(app.getPath('userData'), 'stack-history.sqlite'))
+  const archive = openOrSetAside(
+    join(app.getPath('userData'), 'stack-history.sqlite'),
+    (file) => new StackArchive(file, pageKey),
+  )
   app.on('will-quit', () => {
     store.flush()
     archive.close()

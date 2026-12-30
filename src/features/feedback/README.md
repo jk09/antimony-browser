@@ -13,11 +13,11 @@ Lets you send feedback to the developers from the prompt (a speech-bubble icon t
 - Issue bodies hold only the user's text or the crash reports plus app, Electron, Chromium and OS versions; the home folder becomes `~` – `shared/report.test.ts`, `main.test.ts › stores a main-process error without the home folder…`
 - `gh` runs without a shell, the title as one argument and the body on stdin – `main/github.test.ts › passes the title as an argument…`
 - When `gh` fails, the prefilled form opens instead and its URL stays under GitHub's limit – `main/github.test.ts › opens the prefilled form…`, `shared/report.test.ts › shortens a long body…`
-- A crash is offered once in one popup (crashes during it join it); either answer clears the pending reports; `clean-exit` and `killed` renderers are ignored – `main.test.ts`, `e2e/feedback.spec.ts`
+- A crash is offered once in one popup (crashes during it join it); either answer clears the pending reports; `clean-exit` and `killed` renderers and stuck pages that navigation ended are ignored – `main.test.ts`, `e2e/feedback.spec.ts`
 - Empty, over-long or non-text feedback is rejected; `/feedback` alone sends nothing – `main.test.ts › rejects…`, `../prompt/ui/Prompt.test.tsx › the feedback icon…`
 
 ## Dependencies
-- Features: prompt (mounts the icon and `/feedback`, through `window.antimony.feedback`)
+- Features: prompt (mounts the icon and `/feedback`, through `window.antimony.feedback`), navigation (`endedOnPurpose`)
 - Electron: `dialog`, `shell.openExternal`, `app` `render-process-gone`; Node `child_process` (the user's `gh`)
 - App: `buildCommit` (`src/shared/build-info.ts`)
 - Stored data: `userData/crash-reports.json` (pending reports, at most 5, removed once answered)
@@ -32,4 +32,4 @@ Lets you send feedback to the developers from the prompt (a speech-bubble icon t
 |---|---|---|---|
 | – | | | |
 
-Spec: candid-signal-f4r8kz, paired-beacon-w8n3qk · ADRs: 0019, 0036
+Spec: candid-signal-f4r8kz, paired-beacon-w8n3qk, sturdy-lifeline-k3v8qd · ADRs: 0019, 0036, 0041

@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { noteDamaged } from './damaged-files'
 
 /** A small JSON file under userData, read once and written at most every `delayMs`. */
 export interface JsonStore<T> {
@@ -39,6 +40,7 @@ export function createJsonStore<T>(file: string, options: JsonStoreOptions<T>): 
       console.warn(`${file} is invalid, moved to ${aside}`, error)
       try {
         renameSync(file, aside)
+        noteDamaged(file, aside)
       } catch {
         // Nothing more to do; the next write replaces it.
       }

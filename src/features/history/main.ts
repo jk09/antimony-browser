@@ -1,8 +1,8 @@
-import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, nativeImage, powerMonitor } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { translationIn } from '../../shared/translated-url'
+import { openOrSetAside } from '../../app/main/damaged-files'
 import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import {
@@ -219,24 +219,6 @@ function parseStoredSettings(raw: unknown): HistorySettings {
   return { summaries: raw['summaries'] === true, topics: raw['topics'] !== false }
 }
 
-/** Opens the database; a file that can't be opened is moved aside so history starts afresh. */
-function openDb(file: string): HistoryDb {
-  try {
-    return new HistoryDb(file)
-  } catch (error) {
-    const aside = `${file}.corrupt-${Date.now()}`
-    console.warn(`${file} can't be opened, moved to ${aside}`, error)
-    for (const suffix of ['', '-wal', '-shm']) {
-      try {
-        renameSync(`${file}${suffix}`, `${aside}${suffix}`)
-      } catch {
-        // Missing -wal / -shm files are fine.
-      }
-    }
-    return new HistoryDb(file)
-  }
-}
-
 /** A page as the assistant's search_history tool gets it: no ids, snippet marks as «». */
 export function historyHit(page: HistoryPage): HistoryHit {
   return {
@@ -332,7 +314,7 @@ export function importVisits(visits: ImportedVisit[]): ImportedVisits {
 
 export function register({ window, ipc, everyWindow, fileMenu }: MainContext): void {
   const userData = app.getPath('userData')
-  const db = openDb(join(userData, 'history.sqlite'))
+  const db = openOrSetAside(join(userData, 'history.sqlite'), (file) => new HistoryDb(file))
   const settings = createJsonStore(join(userData, 'history-settings.json'), {
     parse: parseStoredSettings,
     fallback: (): HistorySettings => ({ summaries: false, topics: true }),
