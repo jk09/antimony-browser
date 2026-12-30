@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A menu bar in Antimony's own style, always visible, that Alt doesn't touch |
 | **Spec ID** | standing-lintel-r5v8qk |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 16:45 +00:00 |
-| **Last updated** | 2026-12-30 16:55 +00:00 |
+| **Last updated** | 2026-12-30 17:08 +00:00 |
 | **Affected features** | menu, stacks, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [slate-compass-m5t2rw](./slate-compass-m5t2rw.md) (its hidden menu bar is reverted), ADR 0045 |
@@ -53,7 +53,7 @@
 - [x] Shortcuts work with the native bar hidden
 - [x] Edit › Select All acts on the page's field in use
 - [x] Menus work with the pointer and the keys
-- [ ] Tried on Windows
+- [ ] Tried on Windows (left to the owner)
 
 ## 12. Testing / Verification
 
