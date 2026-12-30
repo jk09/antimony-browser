@@ -60,7 +60,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "stop",
   },
   {
-    "description": "Open a new stack (the browser's tabs; like Ctrl/Cmd+N, "open a new window/tab") at the home page, or at url if given, and make it the current page.",
+    "description": "Open a new tab (like Ctrl/Cmd+T; also for "open a new window") at the home page, or at url if given, and make it the current page.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -72,59 +72,59 @@ exports[`toolSpecs > give the model these definitions 1`] = `
       "required": [],
       "type": "object",
     },
-    "name": "new_stack",
+    "name": "new_tab",
   },
   {
-    "description": "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page, number of pages and folder, and all folders of stacks; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
+    "description": "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages and folder, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
-        "stack": {
-          "description": "A stack name, with or without the @.",
+        "tab": {
+          "description": "A tab name, with or without the @.",
           "type": "string",
         },
       },
       "required": [],
       "type": "object",
     },
-    "name": "list_stacks",
+    "name": "list_tabs",
   },
   {
-    "description": "Make an open stack (a browser tab) the current one, by its name from list_stacks or <browser_state>; the page tools then act on its page.",
+    "description": "Make an open tab the current one, by its name from list_tabs or <browser_state>; the page tools then act on its page.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
-        "stack": {
-          "description": "The stack name, with or without the @ (e.g. @news).",
+        "tab": {
+          "description": "The tab name, with or without the @ (e.g. @news).",
           "type": "string",
         },
       },
       "required": [
-        "stack",
+        "tab",
       ],
       "type": "object",
     },
-    "name": "switch_stack",
+    "name": "switch_tab",
   },
   {
-    "description": "Close an open stack (a browser tab) with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current stack makes the most recently used one current.",
+    "description": "Close an open tab with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current tab makes the most recently used one current.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
-        "stack": {
-          "description": "The stack name, with or without the @ (e.g. @news).",
+        "tab": {
+          "description": "The tab name, with or without the @ (e.g. @news).",
           "type": "string",
         },
       },
       "required": [
-        "stack",
+        "tab",
       ],
       "type": "object",
     },
-    "name": "close_stack",
+    "name": "close_tab",
   },
   {
-    "description": "Rename an open stack. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another stack has it, -2, -3… is added. The user then refers to the stack by the new @name.",
+    "description": "Rename an open tab. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another tab has it, -2, -3… is added. The user then refers to the tab by the new @name.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -132,21 +132,21 @@ exports[`toolSpecs > give the model these definitions 1`] = `
           "description": "The new name.",
           "type": "string",
         },
-        "stack": {
-          "description": "The stack name, with or without the @ (e.g. @news).",
+        "tab": {
+          "description": "The tab name, with or without the @ (e.g. @news).",
           "type": "string",
         },
       },
       "required": [
-        "stack",
+        "tab",
         "name",
       ],
       "type": "object",
     },
-    "name": "rename_stack",
+    "name": "rename_tab",
   },
   {
-    "description": "Move an open stack to a position in the user's order of stacks (as list_stacks and the stack switcher show it): 1 is the top; a position past the end puts it last.",
+    "description": "Move an open tab to a position in the user's order of tabs (as list_tabs and the tab switcher show it): 1 is the top; a position past the end puts it last.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -154,48 +154,48 @@ exports[`toolSpecs > give the model these definitions 1`] = `
           "description": "1 = top.",
           "type": "integer",
         },
-        "stack": {
-          "description": "The stack name, with or without the @ (e.g. @news).",
+        "tab": {
+          "description": "The tab name, with or without the @ (e.g. @news).",
           "type": "string",
         },
       },
       "required": [
-        "stack",
+        "tab",
         "position",
       ],
       "type": "object",
     },
-    "name": "move_stack",
+    "name": "move_tab",
   },
   {
-    "description": "Put open stacks into a folder of stacks. A stack is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_stacks shows when one fits, else a short name in the words of the user.",
+    "description": "Put open tabs into a folder of tabs. A tab is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_tabs shows when one fits, else a short name in the words of the user.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "folder": {
-          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak". Empty to take the stacks out of their folders.",
+          "description": "The folder as list_tabs names it, with the folders it is in: "Climbing/Howse Peak". Empty to take the tabs out of their folders.",
           "type": "string",
         },
-        "stacks": {
-          "description": "The stack names, separated by commas, e.g. "@news, @docs".",
+        "tabs": {
+          "description": "The tab names, separated by commas, e.g. "@news, @docs".",
           "type": "string",
         },
       },
       "required": [
-        "stacks",
+        "tabs",
         "folder",
       ],
       "type": "object",
     },
-    "name": "group_stacks",
+    "name": "group_tabs",
   },
   {
-    "description": "Give a folder of stacks a new path: a new name, another folder to be in, or both. Everything in it stays in it.",
+    "description": "Give a folder of tabs a new path: a new name, another folder to be in, or both. Everything in it stays in it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "folder": {
-          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "description": "The folder as list_tabs names it, with the folders it is in: "Climbing/Howse Peak".",
           "type": "string",
         },
         "to": {
@@ -212,12 +212,12 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "move_folder",
   },
   {
-    "description": "Remove a folder of stacks. Nothing is closed: the stacks and folders in it move to where the folder was. Only when the user asked to remove it.",
+    "description": "Remove a folder of tabs. Nothing is closed: the tabs and folders in it move to where the folder was. Only when the user asked to remove it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "folder": {
-          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "description": "The folder as list_tabs names it, with the folders it is in: "Climbing/Howse Peak".",
           "type": "string",
         },
       },
@@ -229,12 +229,12 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "remove_folder",
   },
   {
-    "description": "Show every stack of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold stacks and no other folders. Only when the user asked to see them together or in windows.",
+    "description": "Show every tab of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold tabs and no other folders. Only when the user asked to see them together or in windows.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "folder": {
-          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "description": "The folder as list_tabs names it, with the folders it is in: "Climbing/Howse Peak".",
           "type": "string",
         },
       },
@@ -246,12 +246,12 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "open_folder",
   },
   {
-    "description": "Close one page of a stack together with the pages opened from it (its branch), like the page's × in the stack's tree, by its @stack/ref from list_stacks. Closing a stack's first page closes the whole stack; closing the page a stack shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
+    "description": "Close one page of a tab together with the pages opened from it (its branch), like the page's × in the tab's tree, by its @tab/ref from list_tabs. Closing a tab's first page closes the whole tab; closing the page a tab shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "page": {
-          "description": "The page as @stack/ref, e.g. @docs/manual.",
+          "description": "The page as @tab/ref, e.g. @docs/manual.",
           "type": "string",
         },
       },
@@ -323,7 +323,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "recall_history",
   },
   {
-    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_stack, switch_stack, move_stack, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @stack or @stack/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_tab, switch_tab, move_tab, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -418,7 +418,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "delete_macro",
   },
   {
-    "description": "Import the file Edge's "Export browsing data" created (a .csv) into the user's history and stacks: pages are grouped into stacks by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.",
+    "description": "Import the file Edge's "Export browsing data" created (a .csv) into the user's history and tabs: pages are grouped into tabs by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -443,7 +443,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "summarize_links",
   },
   {
-    "description": "Open a translation of the page: a new page after it in the stack, with the same layout and links; going back shows the original. Use it when the user wants to read this page in another language; with language 'original' it goes from a translation to its original. A long page is translated in parts: call it again only if the user asks for the rest.",
+    "description": "Open a translation of the page: a new page after it in the tab, with the same layout and links; going back shows the original. Use it when the user wants to read this page in another language; with language 'original' it goes from a translation to its original. A long page is translated in parts: call it again only if the user asks for the rest.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -593,7 +593,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "scroll",
   },
   {
-    "description": "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, stack, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
+    "description": "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {

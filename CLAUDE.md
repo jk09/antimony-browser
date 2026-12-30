@@ -15,6 +15,7 @@ Antimony is a minimal Chromium-based browser: Electron + TypeScript, chrome UI i
 ## Features
 
 - One folder per feature under `src/features/<feature>/` with its main, preload, IPC and UI code, a short `README.md` and, if needed, a `CLAUDE.md` for feature-specific rules. Slice layout: [src/features/CLAUDE.md](./src/features/CLAUDE.md). Index: [docs/features.md](./docs/features.md).
+- Visible text says "tab" (a collection of pages) and "page", never "stack", which is only the code's name for a tab.
 - Docs are written by the [`document-feature`](.claude/skills/document-feature/) skill; the Stop hook blocks finishing while feature code or the active spec changed without its docs.
 - Removing a feature means deleting its folder, flags, registrations (`src/app/main/features.ts`, `src/app/preload/index.ts`, `src/shared/api.ts`, `src/app/renderer/`), tests and `docs/features.md` row in the same PR.
 - Decisions go in `docs/adr/`, append-only: a changed decision gets a new ADR that supersedes the old one. Adding an npm package that ships in the app (not dev tooling) needs an ADR.

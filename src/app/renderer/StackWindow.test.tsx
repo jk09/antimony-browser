@@ -16,7 +16,7 @@ describe('StackWindow', () => {
     const { api, emit } = fakeApi()
     render(<StackWindow />)
     await act(async () => {})
-    expect(screen.getByRole('complementary', { name: 'Stacks' })).toBeTruthy()
+    expect(screen.getByRole('complementary', { name: 'Page list' })).toBeTruthy()
     expect(api.navigation.setInsets).toHaveBeenCalled()
     expect(screen.getByRole('complementary', { name: 'Assistant' })).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeTruthy()
@@ -39,7 +39,7 @@ describe('StackWindow', () => {
     await act(async () => {})
     expect(panels()).toEqual(['Assistant'])
     act(() => emit.stackCommand('toggle-panel'))
-    expect(panels()).toEqual(['Stacks', 'Assistant'])
+    expect(panels()).toEqual(['Page list', 'Assistant'])
     cleanup()
     window.innerWidth = 640
     render(<StackWindow />)

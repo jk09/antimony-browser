@@ -28,7 +28,7 @@ describe('ImportStep', () => {
     const status = screen.getByRole('status')
     await waitFor(() => expect(status.textContent).toContain('Imported 12 visits'))
     expect(status.textContent).toContain(
-      '(9 new pages) into history and 2 stacks, grouped by topic; skipped 2 rows',
+      '(9 new pages) into history and 2 tabs, grouped by topic; skipped 2 rows',
     )
     expect(status.textContent).toContain('/home/me/edge.csv')
     expect(api.import.run).toHaveBeenCalledWith('/home/me/edge.csv')

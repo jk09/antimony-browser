@@ -321,7 +321,7 @@ export function HistoryView() {
           <button
             type="button"
             aria-pressed="false"
-            title="Every stack, closed ones too, with pictures of its pages (/history-stacks)"
+            title="Every tab, closed ones too, with pictures of its pages (/history-tabs)"
             onClick={() => {
               api.stacks
                 .requestHistory(query)
@@ -329,7 +329,7 @@ export function HistoryView() {
                 .catch((reason: unknown) => console.error(reason))
             }}
           >
-            Stacks
+            Tabs
           </button>
         </div>
         <button

@@ -99,7 +99,7 @@ function follow(stack: Stack, url: string, now: number, branch: boolean) {
 /**
  * Applies a committed navigation of the stack's tab. `target`: the node the navigation was started
  * from (a click in the tree, back/forward, a restore); it becomes active and the tree keeps its shape.
- * `branch`: the user typed the address or pressed Ctrl/Cmd+T, so the page goes under the active node
+ * `branch`: the user typed the address, so the page goes under the active node
  * even if it's elsewhere in the stack. `inPage`: the document stayed (a fragment, pushState).
  */
 export function navigated(
@@ -264,9 +264,9 @@ export function pageRefs(all: StackRow[]): StackPageRow[] {
 export function pageOutline(stack: Stack, ref: string): string | null {
   const row = pageRefs(rows(stack)).find((candidate) => candidate.ref === ref)
   if (!row) return null
-  const current = row.id === stack.activeId ? ' (the stack’s current page)' : ''
+  const current = row.id === stack.activeId ? ' (the tab’s current page)' : ''
   return [
-    `Page @${stack.name ?? ''}/${ref} in navigation stack @${stack.name ?? ''}${current}:`,
+    `Page @${stack.name ?? ''}/${ref} in tab @${stack.name ?? ''}${current}:`,
     `${row.title || '(untitled)'} — ${row.url}`,
   ].join('\n')
 }
@@ -286,9 +286,7 @@ export function outline(stack: Stack, limit = OUTLINE_LIMIT): string {
     if (keep.size >= limit) break
     keep.add(row.id)
   }
-  const lines = [
-    `Navigation stack @${stack.name ?? ''} (${all.length} pages, tree of followed links):`,
-  ]
+  const lines = [`Tab @${stack.name ?? ''} (${all.length} pages, tree of followed links):`]
   for (const row of all) {
     if (!keep.has(row.id)) continue
     const current = row.id === stack.activeId ? ' ← current' : ''
@@ -366,7 +364,7 @@ export function removeBranch(stack: Stack, nodeId: number): boolean {
 export function restoreBranch(stack: Stack, branch: StackNode[]): void {
   const top = branch[0]
   const parent = top && top.parentId !== null ? stack.nodes[top.parentId] : undefined
-  if (!parent) throw new RangeError('restoreBranch expects a branch whose parent is in the stack')
+  if (!parent) throw new RangeError('restoreBranch expects a branch whose parent is in the tab')
   for (const node of branch) stack.nodes[node.id] = node
   parent.children = [...parent.children, top!.id].sort((a, b) => a - b)
 }

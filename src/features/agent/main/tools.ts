@@ -297,34 +297,34 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return 'Reload the page'
     case 'stop':
       return 'Stop loading'
-    case 'new_stack':
-      return input['url'] ? `Open a new stack at ${String(input['url'])}` : 'Open a new stack'
+    case 'new_tab':
+      return input['url'] ? `Open a new tab at ${String(input['url'])}` : 'Open a new tab'
     case 'get_page_state':
       return 'Check the page state'
-    case 'switch_stack':
-      return `Switch to @${String(input['stack']).replace(/^@/, '')}`
-    case 'close_stack':
-      return `Close stack @${String(input['stack']).replace(/^@/, '')}`
+    case 'switch_tab':
+      return `Switch to @${String(input['tab']).replace(/^@/, '')}`
+    case 'close_tab':
+      return `Close tab @${String(input['tab']).replace(/^@/, '')}`
     case 'close_page':
       return `Close ${String(input['page'])}`
-    case 'rename_stack':
-      return `Rename @${String(input['stack']).replace(/^@/, '')} to "${String(input['name'])}"`
-    case 'move_stack':
-      return `Move @${String(input['stack']).replace(/^@/, '')} to position ${String(input['position'])}`
-    case 'group_stacks':
+    case 'rename_tab':
+      return `Rename @${String(input['tab']).replace(/^@/, '')} to "${String(input['name'])}"`
+    case 'move_tab':
+      return `Move @${String(input['tab']).replace(/^@/, '')} to position ${String(input['position'])}`
+    case 'group_tabs':
       return /[^\s/]/.test(String(input['folder']))
-        ? `Put ${stackNames(input['stacks']).map(atName).join(', ')} into the folder ${String(input['folder'])}`
-        : `Take ${stackNames(input['stacks']).map(atName).join(', ')} out of their folder`
+        ? `Put ${stackNames(input['tabs']).map(atName).join(', ')} into the folder ${String(input['folder'])}`
+        : `Take ${stackNames(input['tabs']).map(atName).join(', ')} out of their folder`
     case 'move_folder':
       return `Move the folder ${String(input['folder'])} to ${String(input['to'])}`
     case 'remove_folder':
-      return `Remove the folder ${String(input['folder'])}, keeping its stacks`
+      return `Remove the folder ${String(input['folder'])}, keeping its tabs`
     case 'open_folder':
-      return `Open the stacks of ${String(input['folder'])} in windows side by side`
-    case 'list_stacks':
-      return input['stack']
-        ? `List the pages of @${String(input['stack']).replace(/^@/, '')}`
-        : 'List stacks'
+      return `Open the tabs of ${String(input['folder'])} in windows side by side`
+    case 'list_tabs':
+      return input['tab']
+        ? `List the pages of @${String(input['tab']).replace(/^@/, '')}`
+        : 'List tabs'
     case 'save_macro': {
       const steps = Array.isArray(input['steps']) ? input['steps'].length : 0
       return `Save macro /${String(input['name'])} (${steps} step${steps === 1 ? '' : 's'})`
@@ -652,12 +652,12 @@ const stackLabel = (stack: Pick<StackInfo, 'name'>) => (stack.name ? `@${stack.n
 /** `<browser_state>`'s stacks line: how many are open and which is current. */
 export function formatStackCount(stacks: StackInfo[]): string {
   const current = stacks.find((stack) => stack.current)
-  return `Open stacks: ${stacks.length}${current ? ` (current: ${stackLabel(current)})` : ''}`
+  return `Open tabs: ${stacks.length}${current ? ` (current: ${stackLabel(current)})` : ''}`
 }
 
-/** All stacks, one line each (list_stacks without a stack). Titles are untrusted. */
+/** All stacks, one line each (list_tabs without a stack). Titles are untrusted. */
 export function formatStackList(stacks: StackInfo[], folders: FolderInfo[] = []): string {
-  if (stacks.length === 0 && folders.length === 0) return 'No stacks are open.'
+  if (stacks.length === 0 && folders.length === 0) return 'No tabs are open.'
   const lines = stacks.map((stack) =>
     [
       stackLabel(stack),
@@ -671,15 +671,15 @@ export function formatStackList(stacks: StackInfo[], folders: FolderInfo[] = [])
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
   const listed = folders.map(
     (folder) =>
-      `${folder.path} – ${count(folder.stacks, 'stack')}, ${count(folder.folders, 'folder')}`,
+      `${folder.path} – ${count(folder.stacks, 'tab')}, ${count(folder.folders, 'folder')}`,
   )
   return [
-    `${count(stacks.length, 'open stack')} (in the user's order):\n${untrusted(lines.join('\n'))}`,
-    ...(listed.length > 0 ? [`Folders of stacks:\n${untrusted(listed.join('\n'))}`] : []),
+    `${count(stacks.length, 'open tab')} (in the user's order):\n${untrusted(lines.join('\n'))}`,
+    ...(listed.length > 0 ? [`Folders of tabs:\n${untrusted(listed.join('\n'))}`] : []),
   ].join('\n')
 }
 
-/** One stack's pages as an outline (list_stacks with a stack). Titles and URLs are untrusted. */
+/** One stack's pages as an outline (list_tabs with a stack). Titles and URLs are untrusted. */
 export function formatStackPages(stack: StackInfo): string {
   const shown = stack.pages.slice(0, MAX_LISTED_PAGES)
   const lines = shown.map(
@@ -688,20 +688,20 @@ export function formatStackPages(stack: StackInfo): string {
   )
   const more = stack.pages.length - shown.length
   return [
-    `${stackLabel(stack)}: ${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}${stack.current ? ', the current stack' : ''}`,
+    `${stackLabel(stack)}: ${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}${stack.current ? ', the current tab' : ''}`,
     untrusted(lines.join('\n') + (more > 0 ? `\n… ${more} more` : '')),
   ].join('\n')
 }
 
 function listStacks(stacks: StackPort | null, input: Input): ToolOutput {
-  if (!stacks) throw new ToolError('Stacks are not available.')
+  if (!stacks) throw new ToolError('Tabs are not available.')
   const all = stacks.list()
-  if (typeof input['stack'] !== 'string' || !input['stack'].trim()) {
+  if (typeof input['tab'] !== 'string' || !input['tab'].trim()) {
     return { text: formatStackList(all, stacks.folders?.list()) }
   }
-  const name = input['stack'].trim().replace(/^@/, '')
+  const name = input['tab'].trim().replace(/^@/, '')
   const stack = all.find((s) => s.name === name)
-  if (!stack) throw new ToolError(`No stack is named @${name}. Call list_stacks to see them.`)
+  if (!stack) throw new ToolError(`No tab is named @${name}. Call list_tabs to see them.`)
   return { text: formatStackPages(stack) }
 }
 
@@ -725,20 +725,19 @@ export function describeClosePage(stacks: StackInfo[], page: string): string {
   const branch = pageBranch(stacks, page)
   if (!branch) return `Close ${page}`
   const target = `@${branch.stack.name}/${branch.ref}`
-  if (branch.root) return `Close ${target}, the first page: the whole stack @${branch.stack.name}`
+  if (branch.root) return `Close ${target}, the first page: the whole tab @${branch.stack.name}`
   if (branch.below === 0) return `Close ${target}`
   return `Close ${target} and ${branch.below} ${branch.below === 1 ? 'page' : 'pages'} below it`
 }
 
 function closePage(stacks: StackPort | null, input: Input): ToolOutput {
-  if (!stacks) throw new ToolError('Stacks are not available.')
+  if (!stacks) throw new ToolError('Tabs are not available.')
   const page = String(input['page'])
   const branch = pageBranch(stacks.list(), page)
-  if (!branch)
-    throw new ToolError(`No page ${page}. Call list_stacks with the stack to see its pages.`)
+  if (!branch) throw new ToolError(`No page ${page}. Call list_tabs with the tab to see its pages.`)
   stacks.closePage(branch.stack.name, branch.ref)
   const target = `@${branch.stack.name}/${branch.ref}`
-  if (branch.root) return { text: `Closed ${target}, the first page, with the whole stack.` }
+  if (branch.root) return { text: `Closed ${target}, the first page, with the whole tab.` }
   const below =
     branch.below === 0
       ? ''
@@ -746,30 +745,30 @@ function closePage(stacks: StackPort | null, input: Input): ToolOutput {
   return { text: `Closed ${target}${below}.` }
 }
 
-/** Renames a stack (rename_stack). */
+/** Renames a stack (rename_tab). */
 function renameStack(stacks: StackPort | null, input: Input): ToolOutput {
-  if (!stacks) throw new ToolError('Stacks are not available.')
-  const old = String(input['stack']).trim().replace(/^@/, '')
+  if (!stacks) throw new ToolError('Tabs are not available.')
+  const old = String(input['tab']).trim().replace(/^@/, '')
   const result = stacks.rename(old, String(input['name']))
-  if (!result) throw new ToolError(`No stack is named @${old}. Call list_stacks to see them.`)
+  if (!result) throw new ToolError(`No tab is named @${old}. Call list_tabs to see them.`)
   if (!result.asked) {
-    throw new ToolError('rename_stack: the name needs letters or digits (a-z, 0-9).')
+    throw new ToolError('rename_tab: the name needs letters or digits (a-z, 0-9).')
   }
   if (result.name === old) return { text: `@${old} already has that name.` }
-  const taken = result.name !== result.asked ? ` (@${result.asked} is taken by another stack)` : ''
+  const taken = result.name !== result.asked ? ` (@${result.asked} is taken by another tab)` : ''
   return { text: `Renamed @${old} to @${result.name}${taken}.` }
 }
 
-/** Moves a stack to a position in the user's order (move_stack). */
+/** Moves a stack to a position in the user's order (move_tab). */
 function moveStack(stacks: StackPort | null, input: Input): ToolOutput {
-  if (!stacks) throw new ToolError('Stacks are not available.')
-  const name = String(input['stack']).trim().replace(/^@/, '')
+  if (!stacks) throw new ToolError('Tabs are not available.')
+  const name = String(input['tab']).trim().replace(/^@/, '')
   const position = input['position'] as number
-  if (position < 1) throw new ToolError('move_stack: position must be 1 or more (1 = top)')
+  if (position < 1) throw new ToolError('move_tab: position must be 1 or more (1 = top)')
   const all = stacks.list()
   const from = all.findIndex((stack) => stack.name === name)
   if (!name || from < 0) {
-    throw new ToolError(`No stack is named @${name}. Call list_stacks to see them.`)
+    throw new ToolError(`No tab is named @${name}. Call list_tabs to see them.`)
   }
   const to = Math.min(position, all.length)
   if (from + 1 === to) return { text: `@${name} already is at position ${to} of ${all.length}.` }
@@ -783,9 +782,9 @@ function manageFolders(folders: FolderPort | undefined, name: string, input: Inp
   const folder = String(input['folder'])
   try {
     switch (name) {
-      case 'group_stacks': {
-        const names = stackNames(input['stacks'])
-        if (names.length === 0) throw new ToolError('group_stacks: name at least one stack.')
+      case 'group_tabs': {
+        const names = stackNames(input['tabs'])
+        if (names.length === 0) throw new ToolError('group_tabs: name at least one tab.')
         const path = folders.group(names, folder)
         const which = names.map(atName).join(', ')
         return {
@@ -801,7 +800,7 @@ function manageFolders(folders: FolderPort | undefined, name: string, input: Inp
         const { opened, stacks } = folders.open(folder)
         const left = stacks > opened ? ` ${stacks - opened} more don't fit on the screen.` : ''
         return {
-          text: `Opened ${opened} of ${stacks} stacks in windows of their own, side by side.${left}`,
+          text: `Opened ${opened} of ${stacks} tabs in windows of their own, side by side.${left}`,
         }
       }
     }
@@ -811,30 +810,30 @@ function manageFolders(folders: FolderPort | undefined, name: string, input: Inp
   }
 }
 
-const folderTools = ['group_stacks', 'move_folder', 'remove_folder', 'open_folder']
+const folderTools = ['group_tabs', 'move_folder', 'remove_folder', 'open_folder']
 
-/** Switches to (switch_stack) or closes (close_stack) a stack by name. */
+/** Switches to (switch_tab) or closes (close_tab) a stack by name. */
 function manageStack(
   stacks: StackPort | null,
   browser: BrowserPort | null,
   name: string,
   input: Input,
 ): ToolOutput {
-  if (!stacks) throw new ToolError('Stacks are not available.')
-  const stack = String(input['stack']).trim().replace(/^@/, '')
+  if (!stacks) throw new ToolError('Tabs are not available.')
+  const stack = String(input['tab']).trim().replace(/^@/, '')
   const target = stacks.list().find((s) => s.name === stack)
   if (!stack || !target) {
-    throw new ToolError(`No stack is named @${stack}. Call list_stacks to see them.`)
+    throw new ToolError(`No tab is named @${stack}. Call list_tabs to see them.`)
   }
-  if (name === 'switch_stack') {
-    if (target.current) return { text: `@${stack} already is the current stack.` }
+  if (name === 'switch_tab') {
+    if (target.current) return { text: `@${stack} already is the current tab.` }
     stacks.switch(stack)
     const state = browser ? `\n${formatState(browser.state())}` : ''
     return { text: `Switched to @${stack}.${state}` }
   }
   stacks.close(stack)
   const left = stacks.list().length
-  return { text: `Closed @${stack}. ${left} ${left === 1 ? 'stack is' : 'stacks are'} open.` }
+  return { text: `Closed @${stack}. ${left} ${left === 1 ? 'tab is' : 'tabs are'} open.` }
 }
 
 /** Says why an address can't be opened, and what to type instead of another browser's page. */
@@ -881,12 +880,12 @@ export async function executeTool(
   if (name === 'help') return showHelp(ports.help, input)
   if (name === 'search_history') return searchHistory(ports.history ?? null, input)
   if (name === 'recall_history') return recallHistory(ports, input)
-  if (name === 'list_stacks') return listStacks(ports.stacks ?? null, input)
+  if (name === 'list_tabs') return listStacks(ports.stacks ?? null, input)
   if (name === 'close_page') return closePage(ports.stacks ?? null, input)
-  if (name === 'move_stack') return moveStack(ports.stacks ?? null, input)
-  if (name === 'rename_stack') return renameStack(ports.stacks ?? null, input)
+  if (name === 'move_tab') return moveStack(ports.stacks ?? null, input)
+  if (name === 'rename_tab') return renameStack(ports.stacks ?? null, input)
   if (folderTools.includes(name)) return manageFolders(ports.stacks?.folders, name, input)
-  if (name === 'switch_stack' || name === 'close_stack') {
+  if (name === 'switch_tab' || name === 'close_tab') {
     return manageStack(ports.stacks ?? null, browser, name, input)
   }
   if (name === 'import_browsing_data')
@@ -895,15 +894,15 @@ export async function executeTool(
   if (name === 'translate_page') return translatePage(ports.translator ?? null, input, ports.signal)
   if (toolNamed(name)?.kind === 'macro') return runMacroTool(ports.macros ?? null, name, input)
   if (!browser) throw new ToolError('The browser page is not available.')
-  if (name === 'new_stack') {
-    if (!ports.stacks) throw new ToolError('Stacks are not available.')
+  if (name === 'new_tab') {
+    if (!ports.stacks) throw new ToolError('Tabs are not available.')
     ports.stacks.open()
     if (typeof input['url'] === 'string' && input['url'].trim()) {
       const url = browser.load(input['url'])
       if (url === null) throw notAnAddress(input['url'])
     }
     await settle(browser)
-    return { text: `Opened a new stack. ${formatState(browser.state())}` }
+    return { text: `Opened a new tab. ${formatState(browser.state())}` }
   }
   const needsPage = !['navigate', 'get_page_state'].includes(name)
   if (needsPage && !browser.hasPage()) throw new ToolError('No page is loaded. Use navigate first.')

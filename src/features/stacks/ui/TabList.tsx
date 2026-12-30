@@ -136,16 +136,6 @@ export function TabList({
   const openWindow = () => {
     if (canOpenWindow && current) api.stacks.openWindow(current.id).catch(report)
   }
-  // Ctrl/Cmd+T: the home page as a new branch of the current stack (nothing without a home page);
-  // an empty or missing stack, and the browser's own pages, are New stack's business.
-  const newPage = () => {
-    if (running) return
-    if (activeId === null || onSystem) return newStack()
-    api.stacks
-      .home()
-      .then((home) => (home === null ? undefined : api.navigation.go(home)))
-      .catch(report)
-  }
   // Main closes the pages at once; the tree shows them go one after another.
   const close = (nodeId: number) => {
     const starts = leavingOrder(rows, nodeId, activeId)
@@ -199,7 +189,6 @@ export function TabList({
   const commands = useRef({
     reload,
     newStack,
-    newPage,
     openWindow,
     closeActive,
     focusTree,
@@ -211,7 +200,6 @@ export function TabList({
     commands.current = {
       reload,
       newStack,
-      newPage,
       openWindow,
       closeActive,
       focusTree,
@@ -226,7 +214,6 @@ export function TabList({
         const run = commands.current
         if (command === 'reload') run.reload()
         else if (command === 'new') run.newStack()
-        else if (command === 'new-page') run.newPage()
         else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
         else if (command === 'focus-tree') run.focusTree()
@@ -278,7 +265,7 @@ export function TabList({
   )
 
   return (
-    <section className="tab-list" aria-label="Pages of the stack" ref={panel}>
+    <section className="tab-list" aria-label="Pages of the tab" ref={panel}>
       <div className="stack-toolbar">
         {ownWindow ? (
           <span className="stack-switcher own-window">{title}</span>
@@ -290,8 +277,8 @@ export function TabList({
             aria-keyshortcuts="Control+Tab"
             title={
               running
-                ? 'Stop the assistant first to switch stacks'
-                : `All stacks (${OVERVIEW_SHORTCUT})`
+                ? 'Stop the assistant first to switch tabs'
+                : `All tabs (${OVERVIEW_SHORTCUT})`
             }
             disabled={running}
             onClick={() => api.stacks.requestOverview().catch(report)}
@@ -308,9 +295,7 @@ export function TabList({
             className="stack-action"
             aria-label="Move to the main window"
             title={
-              running
-                ? 'Stop the assistant first to move the stack'
-                : 'Move back to the main window'
+              running ? 'Stop the assistant first to move the tab' : 'Move back to the main window'
             }
             disabled={running}
             onClick={() => api.stacks.toMainWindow().catch(report)}
@@ -325,8 +310,8 @@ export function TabList({
               aria-label="Open in a new window"
               title={
                 running
-                  ? 'Stop the assistant first to move the stack'
-                  : 'Open this stack in a new window'
+                  ? 'Stop the assistant first to move the tab'
+                  : 'Open this tab in a new window'
               }
               disabled={!canOpenWindow}
               onClick={openWindow}
@@ -336,9 +321,9 @@ export function TabList({
             <button
               type="button"
               className="stack-action"
-              aria-label="New stack"
+              aria-label="New tab"
               title={
-                running ? 'Stop the assistant first to open a stack' : `New stack (${hint('new')})`
+                running ? 'Stop the assistant first to open a tab' : `New tab (${hint('new')})`
               }
               aria-keyshortcuts={ariaShortcut('new')}
               disabled={running}
@@ -422,7 +407,7 @@ export function TabList({
           <Tree
             // Another stack: another trail.
             key={shown.id}
-            label="Navigation stack"
+            label="Visited pages"
             hintId={keysId}
             rows={shown.rows}
             activeId={shownActiveId}

@@ -52,7 +52,7 @@ async function renderHeader(stacks: StacksState) {
   return fake
 }
 
-const tree = () => within(screen.getByRole('tree', { name: 'Navigation stack' }))
+const tree = () => within(screen.getByRole('tree', { name: 'Visited pages' }))
 const items = () =>
   tree()
     .getAllByRole('treeitem')
@@ -78,7 +78,7 @@ describe('TabList', () => {
     render(<TabList ownWindow />)
     await act(async () => {})
     expect(items()).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: /^(New stack|Open in a new window)$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(New tab|Open in a new window)$/ })).toBeNull()
     expect(document.querySelector('button.stack-switcher')).toBeNull()
     await act(async () => emit.stackCommand('new'))
     expect(api.stacks.create).not.toHaveBeenCalled()
@@ -92,7 +92,7 @@ describe('TabList', () => {
     expect(api.stacks.toMainWindow).toHaveBeenCalledOnce()
   })
 
-  it('shows the System stack like any other, without reload or Ctrl+T', async () => {
+  it('shows the System stack like any other, without reload', async () => {
     const web = state([row(1, 0)], 1)
     const own = { id: 1, url: '/history', title: 'History', depth: 0, last: true }
     const { api, emit } = await renderHeader({
@@ -113,11 +113,11 @@ describe('TabList', () => {
       recent: ['system', ...web.recent],
     })
     expect(items()).toEqual(['1:History'])
-    expect(screen.getByRole('button', { name: /^system/ }).title).toBe('All stacks (Ctrl+Tab)')
+    expect(screen.getByRole('button', { name: /^system/ }).title).toBe('All tabs (Ctrl+Tab)')
 
     act(() => emit.stackCommand('reload'))
     expect(api.navigation.reload).not.toHaveBeenCalled()
-    act(() => emit.stackCommand('new-page'))
+    act(() => emit.stackCommand('new'))
     expect(api.stacks.create).toHaveBeenCalled()
     act(() => emit.stackCommand('close-page'))
     expect(api.stacks.closeNode).toHaveBeenCalledWith(1)
@@ -209,7 +209,7 @@ describe('TabList', () => {
     expect(api.stacks.requestOverview).toHaveBeenCalledOnce()
     act(() => emit.state({ ...idleState, status: 'running' }))
     expect(switcher.disabled).toBe(true)
-    expect(switcher.title).toBe('Stop the assistant first to switch stacks')
+    expect(switcher.title).toBe('Stop the assistant first to switch tabs')
   })
 
   it('has a sound button for each other stack that plays or is muted', async () => {
@@ -247,10 +247,10 @@ describe('TabList', () => {
   it('reloads and opens a new stack from the buttons and the shortcuts, with hints', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
     const reload = screen.getByRole('button', { name: 'Reload page' })
-    const create = screen.getByRole('button', { name: 'New stack' })
+    const create = screen.getByRole('button', { name: 'New tab' })
     expect(reload.title).toBe('Reload page (Ctrl+R)')
     expect(reload.getAttribute('aria-keyshortcuts')).toBe('Control+R')
-    expect(create.title).toBe('New stack (Ctrl+N)')
+    expect(create.title).toBe('New tab (Ctrl+T)')
     fireEvent.click(reload)
     expect(api.navigation.reload).toHaveBeenCalledTimes(1)
     fireEvent.click(create)
@@ -267,34 +267,6 @@ describe('TabList', () => {
     expect(api.navigation.back).toHaveBeenCalledOnce()
     act(() => emit.stackCommand('page-forward'))
     expect(api.navigation.forward).toHaveBeenCalledOnce()
-  })
-
-  it('adds the home page to the current stack with Ctrl+T, or starts a stack when there is none', async () => {
-    const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
-    // No home page: nothing to add.
-    act(() => emit.stackCommand('new-page'))
-    await act(async () => {})
-    expect(api.navigation.go).not.toHaveBeenCalled()
-    expect(api.stacks.create).not.toHaveBeenCalled()
-
-    await api.stacks.setHome('https://home.example/')
-    act(() => emit.stackCommand('new-page'))
-    await act(async () => {})
-    expect(api.navigation.go).toHaveBeenCalledWith('https://home.example/')
-    expect(api.stacks.create).not.toHaveBeenCalled()
-
-    // The assistant is running: nothing.
-    act(() => emit.state({ ...idleState, status: 'running' }))
-    act(() => emit.stackCommand('new-page'))
-    await act(async () => {})
-    expect(api.navigation.go).toHaveBeenCalledTimes(1)
-  })
-
-  it('starts a stack with Ctrl+T when the current stack has no page', async () => {
-    const { api, emit } = await renderHeader({ ...state([], 0), current: null })
-    act(() => emit.stackCommand('new-page'))
-    expect(api.stacks.create).toHaveBeenCalledTimes(1)
-    expect(api.navigation.go).not.toHaveBeenCalled()
   })
 
   it('closes a page from its × or Delete, and the active one with the shortcut', async () => {
@@ -397,7 +369,7 @@ describe('TabList', () => {
   it('neither closes pages nor opens stacks while the assistant runs; reload still works', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
     act(() => emit.state({ ...idleState, status: 'running' }))
-    expect((screen.getByRole('button', { name: 'New stack' }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole('button', { name: 'New tab' }) as HTMLButtonElement).disabled).toBe(
       true,
     )
     expect(
@@ -465,7 +437,7 @@ describe('TabList', () => {
     })
     const focused = () => document.activeElement?.getAttribute('data-row-id')
     const type = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
-    const box = () => screen.getByRole('combobox', { name: 'Search page history in this stack' })
+    const box = () => screen.getByRole('combobox', { name: 'Search page history in this tab' })
     const glass = () => screen.getByRole('button', { name: 'Search page history' })
     const popup = () => screen.queryByRole('dialog', { name: 'Search page history' })
     const results = () =>

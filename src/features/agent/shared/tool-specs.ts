@@ -18,9 +18,8 @@ export const pageKeys = [
 ] as const
 export type PageKey = (typeof pageKeys)[number]
 
-const FOLDER =
-  'The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".'
-const STACK = 'The stack name, with or without the @ (e.g. @news).'
+const FOLDER = 'The folder as list_tabs names it, with the folders it is in: "Climbing/Howse Peak".'
+const TAB = 'The tab name, with or without the @ (e.g. @news).'
 const MACRO = 'Macro name without the slash: lowercase letters, digits and -, up to 32.'
 const SELECTOR = 'CSS selector of the element, from read_page.'
 
@@ -30,7 +29,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'navigation',
     kind: 'navigation',
     replayable: true,
-    summary: 'Load a web address in the current stack.',
+    summary: 'Load a web address in the current tab.',
     ask: 'open wikipedia.org',
     description:
       'Load a web address (http or https URL, or a host like example.com) in the page and wait for it to load.',
@@ -38,7 +37,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     returns: "The loaded page's address, title and loading state.",
     approval: 'to leave the site after the assistant read a page or your history',
     examples: [
-      { input: { url: 'example.com' }, explanation: 'Opens example.com in the current stack.' },
+      { input: { url: 'example.com' }, explanation: 'Opens example.com in the current tab.' },
       {
         input: { url: 'https://en.wikipedia.org/wiki/Lion' },
         explanation: 'Opens this exact page.',
@@ -93,14 +92,14 @@ export const toolSpecs: readonly ToolSpec[] = [
     examples: [{ input: {}, explanation: 'Stops a page that is still loading.' }],
   },
   {
-    name: 'new_stack',
+    name: 'new_tab',
     group: 'stacks',
     kind: 'navigation',
     replayable: true,
-    summary: 'Open a new stack, at the home page or at a web address.',
+    summary: 'Open a new tab, at the home page or at a web address.',
     ask: 'open wikipedia.org in a new tab',
     description:
-      'Open a new stack (the browser\'s tabs; like Ctrl/Cmd+N, "open a new window/tab") at the home page, or at url if given, and make it the current page.',
+      'Open a new tab (like Ctrl/Cmd+T; also for "open a new window") at the home page, or at url if given, and make it the current page.',
     params: [
       {
         name: 'url',
@@ -110,120 +109,118 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
     returns: "The new page's address, title and loading state.",
     examples: [
-      { input: {}, explanation: 'Opens a new stack at the home page.' },
-      { input: { url: 'example.com' }, explanation: 'Opens example.com in a new stack.' },
+      { input: {}, explanation: 'Opens a new tab at the home page.' },
+      { input: { url: 'example.com' }, explanation: 'Opens example.com in a new tab.' },
     ],
   },
   {
-    name: 'list_stacks',
+    name: 'list_tabs',
     group: 'stacks',
     kind: 'history',
     replayable: false,
-    summary: 'List the open stacks, or the pages of one stack.',
+    summary: 'List the open tabs, or the pages of one tab.',
     ask: 'which tabs are open?',
     description:
-      "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page, number of pages and folder, and all folders of stacks; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
-    params: [
-      { name: 'stack', type: 'string', description: 'A stack name, with or without the @.' },
-    ],
-    returns: 'The stacks with their first page and number of pages, or the pages as an outline.',
+      "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages and folder, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
+    params: [{ name: 'tab', type: 'string', description: 'A tab name, with or without the @.' }],
+    returns: 'The tabs with their first page and number of pages, or the pages as an outline.',
     examples: [
-      { input: {}, explanation: 'Lists all open stacks.' },
-      { input: { stack: '@news' }, explanation: 'Lists the pages of the stack @news.' },
+      { input: {}, explanation: 'Lists all open tabs.' },
+      { input: { tab: '@news' }, explanation: 'Lists the pages of the tab @news.' },
     ],
   },
   {
-    name: 'switch_stack',
+    name: 'switch_tab',
     group: 'stacks',
     kind: 'stack',
     replayable: true,
-    summary: 'Make another open stack the current one.',
+    summary: 'Make another open tab the current one.',
     ask: 'switch to my news tab',
     description:
-      'Make an open stack (a browser tab) the current one, by its name from list_stacks or <browser_state>; the page tools then act on its page.',
-    params: [{ name: 'stack', type: 'string', description: STACK, required: true }],
-    returns: "The name of the stack and its page's address and title.",
-    examples: [{ input: { stack: '@news' }, explanation: 'Switches to @news.' }],
+      'Make an open tab the current one, by its name from list_tabs or <browser_state>; the page tools then act on its page.',
+    params: [{ name: 'tab', type: 'string', description: TAB, required: true }],
+    returns: "The name of the tab and its page's address and title.",
+    examples: [{ input: { tab: '@news' }, explanation: 'Switches to @news.' }],
   },
   {
-    name: 'close_stack',
+    name: 'close_tab',
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Close a stack with all its pages.',
+    summary: 'Close a tab with all its pages.',
     ask: 'close this tab',
     description:
-      'Close an open stack (a browser tab) with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current stack makes the most recently used one current.',
-    params: [{ name: 'stack', type: 'string', description: STACK, required: true }],
-    returns: 'How many stacks are still open.',
+      'Close an open tab with all its pages, by its name. Only when the user asked to close it; the user is asked to approve. Closing the current tab makes the most recently used one current.',
+    params: [{ name: 'tab', type: 'string', description: TAB, required: true }],
+    returns: 'How many tabs are still open.',
     approval: 'every time',
-    examples: [{ input: { stack: '@news' }, explanation: 'Closes @news.' }],
+    examples: [{ input: { tab: '@news' }, explanation: 'Closes @news.' }],
   },
   {
-    name: 'rename_stack',
+    name: 'rename_tab',
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Rename a stack.',
+    summary: 'Rename a tab.',
     ask: 'rename this tab to recipes',
     description:
-      'Rename an open stack. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another stack has it, -2, -3… is added. The user then refers to the stack by the new @name.',
+      'Rename an open tab. The new name becomes lowercase letters, digits and dashes ("My Work" → @my-work, at most 32 characters); if another tab has it, -2, -3… is added. The user then refers to the tab by the new @name.',
     params: [
-      { name: 'stack', type: 'string', description: STACK, required: true },
+      { name: 'tab', type: 'string', description: TAB, required: true },
       { name: 'name', type: 'string', description: 'The new name.', required: true },
     ],
-    returns: 'The new name, which gets a number if another stack has it.',
+    returns: 'The new name, which gets a number if another tab has it.',
     examples: [
       {
-        input: { stack: '@news', name: 'Morning reading' },
+        input: { tab: '@news', name: 'Morning reading' },
         explanation: 'Renames @news to @morning-reading.',
       },
     ],
   },
   {
-    name: 'move_stack',
+    name: 'move_tab',
     group: 'stacks',
     kind: 'stack',
     replayable: true,
-    summary: 'Move a stack to another position in the list.',
+    summary: 'Move a tab to another position in the list.',
     ask: 'move this tab to the top',
     description:
-      "Move an open stack to a position in the user's order of stacks (as list_stacks and the stack switcher show it): 1 is the top; a position past the end puts it last.",
+      "Move an open tab to a position in the user's order of tabs (as list_tabs and the tab switcher show it): 1 is the top; a position past the end puts it last.",
     params: [
-      { name: 'stack', type: 'string', description: STACK, required: true },
+      { name: 'tab', type: 'string', description: TAB, required: true },
       { name: 'position', type: 'integer', description: '1 = top.', required: true },
     ],
     returns: 'The new position.',
-    examples: [{ input: { stack: '@news', position: 1 }, explanation: 'Moves @news to the top.' }],
+    examples: [{ input: { tab: '@news', position: 1 }, explanation: 'Moves @news to the top.' }],
   },
   {
-    name: 'group_stacks',
+    name: 'group_tabs',
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Put stacks into a folder, made if it is missing.',
+    summary: 'Put tabs into a folder, made if it is missing.',
     ask: 'put all tabs about climbing into a folder',
     description:
-      'Put open stacks into a folder of stacks. A stack is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_stacks shows when one fits, else a short name in the words of the user.',
+      'Put open tabs into a folder of tabs. A tab is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_tabs shows when one fits, else a short name in the words of the user.',
     params: [
       {
-        name: 'stacks',
+        name: 'tabs',
         type: 'string',
-        description: 'The stack names, separated by commas, e.g. "@news, @docs".',
+        description: 'The tab names, separated by commas, e.g. "@news, @docs".',
         required: true,
       },
       {
         name: 'folder',
         type: 'string',
-        description: `${FOLDER} Empty to take the stacks out of their folders.`,
+        description: `${FOLDER} Empty to take the tabs out of their folders.`,
         required: true,
       },
     ],
-    returns: 'The folder the stacks are in now.',
+    returns: 'The folder the tabs are in now.',
     examples: [
       {
-        input: { stacks: '@howse-peak, @david-lama', folder: 'Climbing/Howse Peak' },
-        explanation: 'Puts both stacks into the folder Howse Peak in the folder Climbing.',
+        input: { tabs: '@howse-peak, @david-lama', folder: 'Climbing/Howse Peak' },
+        explanation: 'Puts both tabs into the folder Howse Peak in the folder Climbing.',
       },
     ],
   },
@@ -232,10 +229,10 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Rename a folder of stacks or put it into another folder.',
+    summary: 'Rename a folder of tabs or put it into another folder.',
     ask: 'rename the folder climbing to mountains',
     description:
-      'Give a folder of stacks a new path: a new name, another folder to be in, or both. Everything in it stays in it.',
+      'Give a folder of tabs a new path: a new name, another folder to be in, or both. Everything in it stays in it.',
     params: [
       { name: 'folder', type: 'string', description: FOLDER, required: true },
       {
@@ -259,10 +256,10 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Remove a folder but keep the stacks in it.',
+    summary: 'Remove a folder but keep the tabs in it.',
     ask: 'remove the folder climbing',
     description:
-      'Remove a folder of stacks. Nothing is closed: the stacks and folders in it move to where the folder was. Only when the user asked to remove it.',
+      'Remove a folder of tabs. Nothing is closed: the tabs and folders in it move to where the folder was. Only when the user asked to remove it.',
     params: [{ name: 'folder', type: 'string', description: FOLDER, required: true }],
     returns: 'That the folder is gone.',
     examples: [{ input: { folder: 'Climbing' }, explanation: 'Removes the folder Climbing.' }],
@@ -272,16 +269,16 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'stacks',
     kind: 'stack',
     replayable: true,
-    summary: 'Show the stacks of a folder in windows side by side.',
+    summary: 'Show the tabs of a folder in windows side by side.',
     ask: 'open the folder climbing side by side',
     description:
-      'Show every stack of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold stacks and no other folders. Only when the user asked to see them together or in windows.',
+      'Show every tab of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold tabs and no other folders. Only when the user asked to see them together or in windows.',
     params: [{ name: 'folder', type: 'string', description: FOLDER, required: true }],
     returns: 'How many windows were opened, if not all fit on the screen.',
     examples: [
       {
         input: { folder: 'Climbing/Howse Peak' },
-        explanation: 'Opens each stack of the folder in a window.',
+        explanation: 'Opens each tab of the folder in a window.',
       },
     ],
   },
@@ -290,14 +287,14 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Close a page of a stack and the pages opened from it.',
+    summary: 'Close a page of a tab and the pages opened from it.',
     description:
-      "Close one page of a stack together with the pages opened from it (its branch), like the page's × in the stack's tree, by its @stack/ref from list_stacks. Closing a stack's first page closes the whole stack; closing the page a stack shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
+      "Close one page of a tab together with the pages opened from it (its branch), like the page's × in the tab's tree, by its @tab/ref from list_tabs. Closing a tab's first page closes the whole tab; closing the page a tab shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
     params: [
       {
         name: 'page',
         type: 'string',
-        description: 'The page as @stack/ref, e.g. @docs/manual.',
+        description: 'The page as @tab/ref, e.g. @docs/manual.',
         required: true,
       },
     ],
@@ -306,7 +303,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     examples: [
       {
         input: { page: '@docs/manual' },
-        explanation: 'Closes the page manual of the stack @docs and the pages below it.',
+        explanation: 'Closes the page manual of the tab @docs and the pages below it.',
       },
     ],
   },
@@ -404,7 +401,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Store a macro that you run by typing /name.',
     ask: 'go to wikipedia.org and save it as /wiki',
     description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_stack, switch_stack, move_stack, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @stack or @stack/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_tab, switch_tab, move_tab, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
       { name: 'name', type: 'string', description: MACRO, required: true },
       {
@@ -490,7 +487,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     replayable: true,
     summary: 'Import the browsing data exported from Edge.',
     description:
-      'Import the file Edge\'s "Export browsing data" created (a .csv) into the user\'s history and stacks: pages are grouped into stacks by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.',
+      'Import the file Edge\'s "Export browsing data" created (a .csv) into the user\'s history and tabs: pages are grouped into tabs by site and, when the assistant can tell, by topic. Only call it when the user asked to import a file in this request. Give the path they gave, or no path to open a file dialog where the user chooses. The user is asked to approve it.',
     params: [
       {
         name: 'path',
@@ -527,7 +524,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Open a translation of the page, with its look and links as they are.',
     ask: 'translate this page into German',
     description:
-      "Open a translation of the page: a new page after it in the stack, with the same layout and links; going back shows the original. Use it when the user wants to read this page in another language; with language 'original' it goes from a translation to its original. A long page is translated in parts: call it again only if the user asks for the rest.",
+      "Open a translation of the page: a new page after it in the tab, with the same layout and links; going back shows the original. Use it when the user wants to read this page in another language; with language 'original' it goes from a translation to its original. A long page is translated in parts: call it again only if the user asks for the rest.",
     params: [
       {
         name: 'language',
@@ -671,7 +668,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     replayable: false,
     summary: 'Show what the browser can do, or explain one word or command.',
     description:
-      "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, stack, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
+      "Show the user the browser's help in the conversation: a short overview of what they can type, or with name the explanation of one word (skill, macro, tab, page access), /command, macro or tool. Call it without name only when the user asks in general what they can do here; for a question about one thing answer it in a sentence or two, or call it with that name. Not to look something up for yourself. The user sees the text, so don't repeat it.",
     params: [
       {
         name: 'name',

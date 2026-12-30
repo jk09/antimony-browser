@@ -46,7 +46,7 @@ describe('topicRequest', () => {
 describe('parseAnswer', () => {
   it('reads the JSON even with text around it, and cleans names', () => {
     const answer = parseAnswer(
-      'Here you go:\n{"stacks":[{"name":"  Trip to Lisbon  ","groups":["g1",2],"pages":["p1"]},{"groups":[]},7]}',
+      'Here you go:\n{"tabs":[{"name":"  Trip to Lisbon  ","groups":["g1",2],"pages":["p1"]},{"groups":[]},7]}',
     )
     expect(answer).toEqual([
       { name: 'Trip to Lisbon', groups: ['g1'], pages: ['p1'] },
@@ -56,8 +56,8 @@ describe('parseAnswer', () => {
 
   it('rejects anything that is not the asked-for JSON', () => {
     expect(parseAnswer('no json')).toBeNull()
-    expect(parseAnswer('{"stacks": 3}')).toBeNull()
-    expect(parseAnswer('{"stacks": [')).toBeNull()
+    expect(parseAnswer('{"tabs": 3}')).toBeNull()
+    expect(parseAnswer('{"tabs": [')).toBeNull()
   })
 })
 
@@ -116,7 +116,7 @@ describe('applyAnswer', () => {
 describe('refineByTopics', () => {
   it('asks once and applies the answer', async () => {
     const complete = vi.fn(async (_request: { system: string; text: string }) => ({
-      text: '{"stacks":[{"name":"trip","groups":["g1","g2"],"pages":[]}]}',
+      text: '{"tabs":[{"name":"trip","groups":["g1","g2"],"pages":[]}]}',
     }))
     const result = await refineByTopics(complete, [group('a', 2), group('b', 2)], [])
     expect(complete).toHaveBeenCalledTimes(1)

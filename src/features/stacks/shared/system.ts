@@ -4,7 +4,7 @@ import { systemPageIds, type StackRow, type SystemPageId, type SystemState } fro
 /** Title, and the command that opens the page: shown and searched where other pages have a URL. */
 const pages: Record<SystemPageId, { title: string; command: string }> = {
   history: { title: 'History', command: '/history' },
-  'stack-history': { title: 'Stack history', command: '/history-stacks' },
+  'stack-history': { title: 'Tab history', command: '/history-tabs' },
   recall: { title: 'Recall', command: '/recall' },
   map: { title: 'History map', command: '/history-map' },
   skills: { title: 'Skills', command: '/skills' },

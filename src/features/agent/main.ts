@@ -129,7 +129,7 @@ export function provideMacros(port: MacroPort): void {
 }
 
 /**
- * Lets the assistant open and list stacks (new_stack, list_stacks); called by the stacks feature.
+ * Lets the assistant open and list stacks (new_tab, list_tabs); called by the stacks feature.
  * Each window's assistant has a port of its own: "current" is the stack its window shows.
  */
 export function provideStacks(portOf: (window: BrowserWindow) => StackPort): void {

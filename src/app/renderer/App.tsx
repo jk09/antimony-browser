@@ -33,7 +33,7 @@ export function App() {
         <StacksPanel />
       </Guard>
       {/* Before the assistant panel, so it gives the page back before the field of view covers it. */}
-      <Guard part="The overview of all stacks">
+      <Guard part="The overview of all tabs">
         <StackOverview />
       </Guard>
       <div className="shell-main">
@@ -61,7 +61,7 @@ export function App() {
           <Guard part="The map">
             <MapView />
           </Guard>
-          <Guard part="The stack history page">
+          <Guard part="The tab history page">
             <StackHistoryView />
           </Guard>
           <Guard part="The skills page">

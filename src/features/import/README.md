@@ -1,6 +1,6 @@
 # import
 
-Brings your Edge browsing data into Antimony: it reads the CSV file Edge's "Export browsing data" creates, adds its pages to history (searchable, in Recall and the map) and groups its pages into at most 30 stacks by how related their addresses are (site, then path) and, when the Claude CLI works, by topic. Start it from the Import step of the welcome page or by typing `/import-edge [path to the file]`; without a path a file dialog opens.
+Brings your Edge browsing data into Antimony: it reads the CSV file Edge's "Export browsing data" creates, adds its pages to history (searchable, in Recall and the map) and groups its pages into at most 30 tabs by how related their addresses are (site, then path) and, when the Claude CLI works, by topic. Start it from the Import step of the welcome page or by typing `/import-edge [path to the file]`; without a path a file dialog opens.
 
 ## Entry points
 - UI: `ui/ImportStep.tsx` – the welcome page's Import step (`importStep` slot filled in `App.tsx`): *Choose file…* opens the native dialog, then a spinner with the path while it runs, and the result or the error

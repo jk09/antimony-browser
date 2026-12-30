@@ -20,13 +20,13 @@ const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
 })
 
 describe('stack shortcuts', () => {
-  it('maps Ctrl+R, +N and +W off macOS and Cmd on macOS', () => {
+  it('maps Ctrl+R, +T, +N and +W off macOS and Cmd on macOS', () => {
     expect(stackCommandFor(key('r'), 'linux')).toBe('reload')
     expect(stackCommandFor(key('N'), 'win32')).toBe('new')
     expect(stackCommandFor(key('w'), 'linux')).toBe('close-page')
     expect(stackCommandFor(key('E'), 'linux')).toBe('focus-tree')
-    expect(stackCommandFor(key('t'), 'win32')).toBe('new-page')
-    expect(stackCommandFor(key('T', { control: false, meta: true }), 'darwin')).toBe('new-page')
+    expect(stackCommandFor(key('t'), 'win32')).toBe('new')
+    expect(stackCommandFor(key('T', { control: false, meta: true }), 'darwin')).toBe('new')
     expect(stackCommandFor(key('t', { shift: true }), 'linux')).toBeNull()
     expect(stackCommandFor(key('t', { alt: true }), 'linux')).toBeNull()
     expect(stackCommandFor(key('w'), 'darwin')).toBeNull()
@@ -77,8 +77,7 @@ describe('stack shortcuts', () => {
 
   it('labels the shortcuts per platform', () => {
     expect(shortcutLabel('reload', 'linux')).toBe('Ctrl+R')
-    expect(shortcutLabel('new', 'darwin')).toBe('Cmd+N')
-    expect(shortcutLabel('new-page', 'linux')).toBe('Ctrl+T')
+    expect(shortcutLabel('new', 'darwin')).toBe('Cmd+T')
     expect(shortcutLabel('close-page', 'win32')).toBe('Ctrl+W')
     expect(shortcutLabel('focus-tree', 'darwin')).toBe('Cmd+E')
   })

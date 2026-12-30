@@ -77,7 +77,7 @@ export const promptCommands: CommandInfo[] = [
     name: 'home',
     usage: '<url>',
     description:
-      'Set the page new stacks open at (Ctrl/Cmd+N); /home clear removes it, /home reset restores bing.com',
+      'Set the page new tabs open at (Ctrl/Cmd+T); /home clear removes it, /home reset restores bing.com',
     options: ['clear', 'reset'],
   },
   {
@@ -121,9 +121,9 @@ export const promptCommands: CommandInfo[] = [
     description: 'Show visited pages as a map of groups and relations',
   },
   {
-    name: 'history-stacks',
+    name: 'history-tabs',
     usage: '<search>',
-    description: 'Show every stack, closed ones too, with pictures of its pages; restore them',
+    description: 'Show every tab, closed ones too, with pictures of its pages; restore them',
   },
   {
     name: 'note',
@@ -146,10 +146,15 @@ export const promptCommands: CommandInfo[] = [
   {
     name: 'history-topics',
     usage: 'on|off',
-    description: 'Let the AI note what each page you visit is about, to find its stack later',
+    description: 'Let the AI note what each page you visit is about, to find its tab later',
     options: ['on', 'off'],
   },
 ]
+
+/** Former names of commands, which keep working when typed (and stay taken) → their name now. */
+export const renamedCommands: Readonly<Record<string, string>> = {
+  'history-stacks': 'history-tabs',
+}
 
 export interface PromptApi {
   /** Most recent first. */

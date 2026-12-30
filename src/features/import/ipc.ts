@@ -48,13 +48,13 @@ export function describeResult(result: ImportResult): string {
       ? 'grouped by topic'
       : `grouped by address${result.topicsError ? " (the assistant wasn't available)" : ''}`
   const parts = [
-    `Imported ${count(result.visitsImported, 'visit')} (${count(result.pagesCreated, 'new page')}) into history and ${count(result.stacksCreated, 'stack')}, ${how}`,
+    `Imported ${count(result.visitsImported, 'visit')} (${count(result.pagesCreated, 'new page')}) into history and ${count(result.stacksCreated, 'tab')}, ${how}`,
   ]
   const notes: string[] = []
   if (skipped > 0) notes.push(`skipped ${count(skipped, 'row')}`)
   if (result.duplicates > 0) notes.push(`${count(result.duplicates, 'row')} already in history`)
   if (result.stacksSkipped > 0) {
-    notes.push(`${count(result.stacksSkipped, 'group')} not made into stacks`)
+    notes.push(`${count(result.stacksSkipped, 'group')} not made into tabs`)
   }
   return `${parts[0]}${notes.length > 0 ? `; ${notes.join('; ')}` : ''}.`
 }

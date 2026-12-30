@@ -20,7 +20,7 @@ export type ToolKind =
 /** Headings of the help listing, in its order. */
 export const toolGroups = {
   navigation: 'Navigation',
-  stacks: 'Stacks',
+  stacks: 'Tabs',
   history: 'History',
   page: 'Page',
   actions: 'Page actions',

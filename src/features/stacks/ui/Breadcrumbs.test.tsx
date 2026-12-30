@@ -60,7 +60,7 @@ async function renderPanel(stacks: StacksState) {
   return fake
 }
 
-const trail = () => within(screen.getByRole('tree', { name: 'Navigation stack' }))
+const trail = () => within(screen.getByRole('tree', { name: 'Visited pages' }))
 const crumbs = () =>
   trail()
     .getAllByRole('treeitem')
@@ -84,7 +84,7 @@ describe('Breadcrumbs', () => {
     expect(api.stacks.setBreadcrumbs).toHaveBeenLastCalledWith(false)
     const { breadcrumbs: _, ...list } = state(all, 3)
     act(() => emit.stacks(list))
-    expect(screen.getByRole('separator', { name: 'Resize stacks panel' })).toBeTruthy()
+    expect(screen.getByRole('separator', { name: 'Resize page list' })).toBeTruthy()
     expect(trail().getAllByRole('treeitem')).toHaveLength(5)
     const back = screen.getByRole('button', { name: 'Show pages as breadcrumbs' })
     expect(document.activeElement).toBe(back)

@@ -19,7 +19,7 @@ export const suggestionId = (index: number) => `prompt-suggestion-${index}`
 /** What a screen reader says for an option: whether it's a stack or a page, and where it leads. */
 function accessibleName(suggestion: Suggestion): string | undefined {
   const detail = suggestion.detail ? `, ${suggestion.detail}` : ''
-  if (suggestion.kind === 'stack') return `Stack ${suggestion.label}${detail}`
+  if (suggestion.kind === 'stack') return `Tab ${suggestion.label}${detail}`
   if (suggestion.kind === 'page') {
     return `Page ${suggestion.label}${detail}${suggestion.current ? ', current page' : ''}`
   }

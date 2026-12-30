@@ -14,15 +14,16 @@ export interface KeyInput {
 
 const KEYS: Record<string, StackCommand> = {
   r: 'reload',
+  // The first key of a command is the one its hints show.
+  t: 'new',
   n: 'new',
-  t: 'new-page',
   w: 'close-page',
   e: 'focus-tree',
   b: 'toggle-panel',
   'shift+f': 'search',
 }
 
-/** Ctrl/Cmd+R, +N, +T, +W, +E, +B or +Shift+F pressed (not held) → its command, else null. */
+/** Ctrl/Cmd+R, +T, +N, +W, +E, +B or +Shift+F pressed (not held) → its command, else null. */
 export function stackCommandFor(input: KeyInput, platform: string): StackCommand | null {
   const command =
     platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta

@@ -2,11 +2,11 @@
 
 A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
 
-![Antimony: a web page between the list of stacks with the current stack's pages on the left and the single prompt docked on the right](docs/images/screenshot.png)
+![Antimony: a web page between the list of tabs with the current tab's pages on the left and the single prompt docked on the right](docs/images/screenshot.png)
 
 ## What it is
 
-Antimony is a desktop web browser organised around an AI assistant instead of a toolbar. Where mainstream browsers add AI as a side feature on top of tabs, menus and settings pages, Antimony has a single prompt: type a URL to open a page in a new stack, `/command` to run a command, or plain language to ask the assistant to do something.
+Antimony is a desktop web browser organised around an AI assistant instead of a toolbar. Where mainstream browsers add AI as a side feature on top of tabs, menus and settings pages, Antimony has a single prompt: type a URL to open a page in a new tab, `/command` to run a command, or plain language to ask the assistant to do something.
 
 **Who it is for:** people who spend their day in the browser and want to hand repetitive or multi-step web work to an assistant, without giving up control of what it does.
 
@@ -26,19 +26,19 @@ The assistant works in the open: it says what it is doing, and every action on a
 
 ![The assistant reading a page and asking permission to type a search into it, with Allow, Allow for this run and Deny buttons](docs/images/assistant.png)
 
-![A stack of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is highlighted, with the keys to walk the tree below](docs/images/stack-tree.png)
+![A tab of 20 pages shown as a branching tree: guide lines join each page to the page it was opened from, and the open page is highlighted, with the keys to walk the tree below](docs/images/stack-tree.png)
 
-![The overview of all stacks: cards with a picture, name, colour and icon, and a search field above them](docs/images/stack-overview.png)
+![The overview of all tabs: cards with a picture, name, colour and icon, and a search field above them](docs/images/stack-overview.png)
 
-`/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; picking a page opens it in the stack it belongs to, which is brought back if you closed it, and a note turns a page into a bookmark.
+`/history` searches every page you have visited by address or the words it contained (here, "sourdough" finds a page that only mentions it in passing), with matches marked; picking a page opens it in the tab it belongs to, which is brought back if you closed it, and a note turns a page into a bookmark.
 
 ![The history search for "sourdough": three matching pages with the matched words in bold and a pinned note on one of them](docs/images/history.png)
 
-`/history-stacks` (or **Stacks** in `/history`) shows every stack you ever had, closed ones too, as a square with a few thumbnails, its name, number of tabs and a short summary. A click shows pictures of all its pages; **Restore stack** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
+`/history-tabs` (or **Tabs** in `/history`) shows every tab you ever had, closed ones too, as a square with a few thumbnails, its name, number of pages and a short summary. A click shows pictures of all its pages; **Restore tab** brings it back with every page. The summary lists page titles until you press **Write summaries**, which sends names, page titles and sites to the selected model.
 
-To see two stacks at once, open one in a window of its own: the button beside the stack's name, or Shift+Enter on its card in the overview. Its pages move there as they are; closing the window puts the stack back. Each window has its own prompt and conversation, about its own page.
+To see two tabs at once, open one in a window of its own: the button beside the tab's name, or Shift+Enter on its card in the overview. Its pages move there as they are; closing the window puts the tab back. Each window has its own prompt and conversation, about its own page.
 
-The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a stack of their own, **system**, the first in the overview. Switch to and from it like any other stack: the pages stay open until you close them.
+The browser's own pages (`/history`, `/skills`, `/passwords`, `/settings theme`…) open in a tab of their own, **system**, the first in the overview. Switch to and from it like any other tab: the pages stay open until you close them.
 
 `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed, so you can see where a session went.
 

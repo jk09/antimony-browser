@@ -34,7 +34,7 @@ it('tells once what was damaged and shows where the files are', async () => {
   await tellDamaged(window)
   expect(electron.showMessageBox).toHaveBeenCalledOnce()
   const { detail } = electron.showMessageBox.mock.calls[0]![1] as { detail: string }
-  expect(detail).toContain('your open stacks')
+  expect(detail).toContain('your open tabs')
   expect(detail).toContain('your browsing history')
   const aside = electron.showItemInFolder.mock.calls[0]![0] as string
   expect(detail).toContain(aside)

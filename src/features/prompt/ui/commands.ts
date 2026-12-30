@@ -3,7 +3,7 @@ import { claudeModels, findModel, type AgentSettings } from '../../agent/ipc'
 import { themeNeeds } from '../../appearance/ipc'
 import type { Skill } from '../../skills/ipc'
 import { DEFAULT_HOME } from '../../stacks/ipc'
-import { promptCommands } from '../ipc'
+import { promptCommands, renamedCommands } from '../ipc'
 
 export interface CommandResult {
   /** Shown above the prompt's input; `fixes`: what the user may have meant, run by a click. */
@@ -33,7 +33,7 @@ export async function runCommand(
   const info = (text: string): CommandResult => ({ message: { kind: 'info', text } })
   const error = (text: string): CommandResult => ({ message: { kind: 'error', text } })
 
-  switch (name) {
+  switch (renamedCommands[name] ?? name) {
     case 'new':
       await api.agent.newConversation()
       return info('Started a new conversation.')
@@ -86,18 +86,18 @@ export async function runCommand(
         const home = await api.stacks.home()
         return info(
           home
-            ? `New stacks open at ${home}. Use /home <url> to change it or /home clear.`
-            : 'New stacks open empty. Use /home <url> to set a home page.',
+            ? `New tabs open at ${home}. Use /home <url> to change it or /home clear.`
+            : 'New tabs open empty. Use /home <url> to set a home page.',
         )
       }
       if (args === 'clear') {
         await api.stacks.setHome(null)
-        return info('Home page removed: new stacks open empty.')
+        return info('Home page removed: new tabs open empty.')
       }
       const url = args === 'reset' ? DEFAULT_HOME : api.navigation.toUrl(args)
       if (!url) return error(`${args} is not a web address.`)
       await api.stacks.setHome(url)
-      return info(`New stacks open at ${url}.`)
+      return info(`New tabs open at ${url}.`)
     }
     case 'settings': {
       const [what = '', ...rest] = args.split(/\s+/)
@@ -180,7 +180,7 @@ export async function runCommand(
     case 'history-map':
       await api.history.requestMap()
       return { close: true }
-    case 'history-stacks':
+    case 'history-tabs':
       await api.stacks.requestHistory(args)
       return { close: true }
     case 'note': {
@@ -232,7 +232,7 @@ export async function runCommand(
       return info(
         args === 'on'
           ? 'The selected model will note the topics of the pages you visit (their title and the start of their text are sent to it).'
-          : 'Page topics off. Stacks are still found by the words of their pages; nothing is sent.',
+          : 'Page topics off. Tabs are still found by the words of their pages; nothing is sent.',
       )
     }
   }

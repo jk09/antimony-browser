@@ -4,7 +4,7 @@ import type { MainContext } from '../../app/main/features'
 import { createJsonStore } from '../../app/main/json-store'
 import { checkStep, provideHelpTopics, provideMacros, replay } from '../agent/main'
 import { onPageArea } from '../navigation/main'
-import { promptCommands } from '../prompt/ipc'
+import { promptCommands, renamedCommands } from '../prompt/ipc'
 import { channels, type Skill, type SkillParam, type SkillStep } from './ipc'
 import { builtinSkills } from './shared/builtins'
 import { bindArgs, extractParams, fillParams, NAME_PATTERN, PARAM_PATTERN } from './shared/params'
@@ -15,6 +15,7 @@ const MAX_HINT = 80
 
 const reserved = new Set([
   ...promptCommands.map((command) => command.name),
+  ...Object.keys(renamedCommands),
   ...builtinSkills.map((skill) => skill.name),
 ])
 
@@ -121,9 +122,29 @@ function freeNames(macros: MacroDefinition[]): MacroDefinition[] {
   })
 }
 
+/** Tools a macro may have been saved with under a former name → their name now. */
+const renamedTools: Readonly<Record<string, string>> = {
+  new_stack: 'new_tab',
+  switch_stack: 'switch_tab',
+  move_stack: 'move_tab',
+}
+
+/** A macro saved when tabs were called stacks: its steps with today's tool and argument names. */
+function withTabs(macro: unknown): unknown {
+  if (!isRecord(macro) || !Array.isArray(macro['steps'])) return macro
+  const steps = macro['steps'].map((step: unknown) => {
+    if (!isRecord(step) || typeof step['tool'] !== 'string') return step
+    const tool = Object.hasOwn(renamedTools, step['tool']) ? renamedTools[step['tool']] : null
+    if (!tool || !isRecord(step['input'])) return step
+    const { stack, ...input } = step['input']
+    return { ...step, tool, input: stack === undefined ? input : { tab: stack, ...input } }
+  })
+  return { ...macro, steps }
+}
+
 function parseStore(raw: unknown): StoredSkills {
   if (!isRecord(raw) || !Array.isArray(raw['skills'])) throw new TypeError('expected { skills }')
-  return { skills: freeNames(raw['skills'].map(parseDefinition)) }
+  return { skills: freeNames(raw['skills'].map(withTabs).map(parseDefinition)) }
 }
 
 export function register({ ipc, everyWindow }: MainContext): void {

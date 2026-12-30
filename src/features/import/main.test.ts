@@ -74,7 +74,7 @@ describe('import main', () => {
     runImport.mockResolvedValue(result)
     expect(await call(channels.run, '/e.csv')).toEqual(result)
     expect(await port!.run('/e.csv')).toBe(
-      'Imported 3 visits (3 new pages) into history and 1 stack, grouped by address.',
+      'Imported 3 visits (3 new pages) into history and 1 tab, grouped by address.',
     )
     expect(() => call(channels.run, 7)).toThrow(TypeError)
   })

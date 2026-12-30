@@ -4,8 +4,8 @@ import { takeDamaged } from './damaged-files'
 
 /** What each stored file holds, in the user's words. */
 const contentsOf: Record<string, string> = {
-  'stacks.json': 'your open stacks',
-  'stack-history.sqlite': 'the history of closed stacks',
+  'stacks.json': 'your open tabs',
+  'stack-history.sqlite': 'the history of closed tabs',
   'history.sqlite': 'your browsing history',
   'history-settings.json': 'the history settings',
   'passwords.json': 'your saved logins',

@@ -294,7 +294,7 @@ describe('stack tree', () => {
     setTitle(stack, 'Cee')
     expect(outline(stack)).toBe(
       [
-        'Navigation stack @docs (3 pages, tree of followed links):',
+        'Tab @docs (3 pages, tree of followed links):',
         `- Home — ${A}`,
         `  - (untitled) — ${B}`,
         `  - Cee — ${C} ← current`,
