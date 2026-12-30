@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
   get app() {
     return mocks.app
   },
+  webContents: { getAllWebContents: () => [] },
 }))
 vi.mock('../navigation/main', () => ({
   onPageArea: (listener: never) => (mocks.onArea = listener),
