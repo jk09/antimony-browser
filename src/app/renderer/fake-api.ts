@@ -286,6 +286,7 @@ export function fakeApi(
       openPage: vi.fn(async (_stackId: string, _nodeId: number) => {}),
       searchIndex: vi.fn(async () => options.stackIndex ?? []),
       requestOverview: vi.fn(async () => stackCommand.emit('overview')),
+      coverForOverview: vi.fn(async (): Promise<string | null> => null),
       overviewShown: vi.fn(async (_shown: boolean) => {}),
       move: vi.fn(async (_stackId: string, _index: number) => {}),
       rename: vi.fn(async (_stackId: string, name: string) => name),

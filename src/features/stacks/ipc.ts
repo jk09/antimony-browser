@@ -18,6 +18,7 @@ export const channels = {
   openPage: 'stacks:open-page',
   searchIndex: 'stacks:search-index',
   requestOverview: 'stacks:request-overview',
+  coverForOverview: 'stacks:cover-for-overview',
   overviewShown: 'stacks:overview-shown',
   move: 'stacks:move',
   rename: 'stacks:rename',
@@ -381,7 +382,15 @@ export interface StacksApi {
   searchIndex(): Promise<IndexedStack[]>
   /** Opens the overview of all stacks; main answers with an `overview` command. */
   requestOverview(): Promise<void>
-  /** The overview opened or closed: it covers the window, so the page view is hidden meanwhile. */
+  /**
+   * The overview is about to open: a picture of the page (a JPEG data URL) to show through it, or
+   * null without a page in sight. The page itself stays visible until `overviewShown(true)`.
+   */
+  coverForOverview(): Promise<string | null>
+  /**
+   * The overview opened or closed: it covers the window, so the page view is hidden meanwhile.
+   * `true` is ignored if main has closed the overview since `coverForOverview`.
+   */
   overviewShown(shown: boolean): Promise<void>
   /** Moves a stack to `index` of the order (0 = top; past the end = last). */
   move(stackId: string, index: number): Promise<void>
