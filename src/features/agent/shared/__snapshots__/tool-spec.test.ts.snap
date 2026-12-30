@@ -365,6 +365,21 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "summarize_links",
   },
   {
+    "description": "Translate the visible text of the page in place: the page keeps its layout and links and shows the translation. Use it when the user wants to read this page in another language; with language 'original' it brings the original text back. A long page is translated in parts: call it again only if the user asks for the rest.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "description": "The language to translate into, e.g. German; omit for the browser's language; 'original' for the original text.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "translate_page",
+  },
+  {
     "description": "Read the visible text of the page and a numbered list of its interactive elements (role, name, CSS selector). Use the selectors with click and type_text.",
     "input_schema": {
       "additionalProperties": false,

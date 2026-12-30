@@ -97,7 +97,17 @@ const settingsOptions: OptionNode[] = [
 ]
 
 /** What people need most, listed after their own macros and before the other commands. */
-const common = ['back', 'reload', 'history', 'recall', 'link-summaries', 'note', 'settings', 'help']
+const common = [
+  'back',
+  'reload',
+  'history',
+  'recall',
+  'link-summaries',
+  'translate',
+  'note',
+  'settings',
+  'help',
+]
 const place = (command: SuggestCommand) =>
   command.macro ? -1 : common.includes(command.name) ? common.indexOf(command.name) : common.length
 

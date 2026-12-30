@@ -9,6 +9,7 @@
 // Asked for colour themes (appearance), it answers with two fixed candidates. Asked to organise
 // imported browsing history into stacks (import), it puts every group and page in one stack, "bread".
 // Asked to summarise linked pages (/link-summaries), it answers "<n>: Fake summary of <title>.".
+// Asked to translate a page (/translate), it answers in upper case.
 // Asked to describe stacks (stacks), it answers "<n>: Fake summary of <name>.".
 // FAKE_CLAUDE_LOGGED_IN=0 plays a logged-out CLI; FAKE_CLAUDE_LOG appends each run's arguments.
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -167,6 +168,10 @@ if (modelUrl && (configPath || process.env.FAKE_CLAUDE_MODEL_ALL)) {
 } else if ((flag('--system-prompt') ?? '').startsWith('You summarise linked web pages')) {
   const titles = [...text.matchAll(/^\[(\d+)\] URL: .*\nTitle: (.*)$/gm)]
   const answer = titles.map(([, n, title]) => `${n}: Fake summary of ${title}.`).join('\n')
+  assistant([{ type: 'text', text: answer }])
+  result({ result: answer })
+} else if ((flag('--system-prompt') ?? '').startsWith('You translate the text of a web page')) {
+  const answer = [...text.matchAll(/^\[\d+\] .*$/gm)].map(([line]) => line.toUpperCase()).join('\n')
   assistant([{ type: 'text', text: answer }])
   result({ result: answer })
 } else if ((flag('--system-prompt') ?? '').startsWith('You describe groups of web pages')) {

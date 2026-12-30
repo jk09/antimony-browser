@@ -188,6 +188,16 @@ describe('skills main', () => {
     ])
   })
 
+  it('runs /translate with a language of several words, or none', async () => {
+    const { call } = setup()
+    for (const language of ['Brazilian Portuguese', '']) {
+      await call(channels.run, 'translate', language)
+      expect(replay).toHaveBeenLastCalledWith(window, `/translate ${language}`.trim(), [
+        { tool: 'translate_page', input: { language } },
+      ])
+    }
+  })
+
   it('runs /import-edge with the typed path, spaces included', async () => {
     const { call } = setup()
     await call(channels.run, 'import-edge', ' ~/Downloads/Edge browsing data.csv ')

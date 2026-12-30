@@ -14,6 +14,7 @@ import type {
   HistoryPort,
   ImportPort,
   LinkSummaryPort,
+  TranslatePort,
   MacroInfo,
   MacroPort,
   StackInfo,
@@ -93,6 +94,7 @@ function setup(
     stacks?: StackPort | null
     importer?: ImportPort | null
     links?: LinkSummaryPort | null
+    translator?: TranslatePort | null
   } = {},
 ) {
   const { browser, state } = fakeBrowser(options.elements)
@@ -117,6 +119,7 @@ function setup(
     stacks: () => options.stacks ?? null,
     importer: () => options.importer ?? null,
     links: () => options.links ?? null,
+    translator: () => options.translator ?? null,
     language: () => 'English',
     helpTopics: () => ({
       commands: [{ name: 'model', usage: '<model>', description: 'Choose the model' }],
@@ -1074,6 +1077,49 @@ describe('summarize_links', () => {
       content: expect.stringContaining('Unknown tool summarize_links'),
     })
     expect(port.summarize).not.toHaveBeenCalled()
+  })
+})
+
+describe('translate_page', () => {
+  const said = 'Translated into Slovak. /translate original brings the original text back.'
+  const step = { tool: 'translate_page', input: { language: 'Slovak' } }
+
+  it('replays from the skill with page access, without approval, and says what it did', async () => {
+    const translator = { translate: vi.fn(async () => said) }
+    const off = setup([], { translator })
+    expect(await off.agent.replay('/translate Slovak', [step])).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('page access'),
+    })
+    expect(translator.translate).not.toHaveBeenCalled()
+
+    const { agent, states } = setup([], { translator, pageAccess: true })
+    expect(await agent.replay('/translate Slovak', [step])).toEqual({ ok: true })
+    expect(translator.translate).toHaveBeenCalledWith('Slovak', expect.any(AbortSignal))
+    expect(states.some((state) => state.status === 'awaiting-approval')).toBe(false)
+    expect(agent.state().items.slice(1)).toEqual([
+      {
+        kind: 'tool',
+        tool: 'translate_page',
+        summary: 'Translate the page into Slovak',
+        status: 'ok',
+      },
+      { kind: 'notice', text: said },
+    ])
+  })
+
+  it('runs when the model calls it, which then says so itself', async () => {
+    const translator = { translate: vi.fn(async () => said) }
+    const { agent, requests } = setup(
+      [
+        async () => response([toolUse('t1', 'translate_page', { language: 'Slovak' })], 'tool_use'),
+        async () => response([{ type: 'text', text: 'Done.' }]),
+      ],
+      { translator, pageAccess: true },
+    )
+    await agent.run(input('translate this page into Slovak'))
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain(said)
+    expect(agent.state().items.some((item) => item.kind === 'notice')).toBe(false)
   })
 })
 

@@ -37,4 +37,18 @@ export const builtinSkills: Skill[] = [
   },
   builtin('reload', 'reload', 'Reload the page'),
   builtin('stop', 'stop', 'Stop loading the page'),
+  {
+    name: 'translate',
+    description: 'Translate the page, with its look and links as they are',
+    params: [
+      {
+        name: 'language',
+        hint: 'e.g. German, or “original” to go back',
+        optional: true,
+      },
+    ],
+    steps: [{ tool: 'translate_page', input: { language: '{{language}}' } }],
+    ai: true,
+    builtin: true,
+  },
 ]

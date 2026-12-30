@@ -53,6 +53,7 @@ let macroStore: MacroPort | null = null
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
 let importer: ImportPort | null = null
 let summarizeLinks: SummarizeLinks | null = null
+let translatePage: TranslatePage | null = null
 let helpTopics: () => HelpTopics = () => ({ commands: [], skills: [] })
 let completer: ((request: CompletionRequest) => Promise<Completion>) | null = null
 
@@ -61,6 +62,16 @@ export type SummarizeLinks = (
   contents: WebContents | null,
   signal?: AbortSignal,
 ) => Promise<LinkSummary[]>
+
+/**
+ * Translates the text of `contents` in place (into the browser's language for '', back to the
+ * original for 'original'); resolves with a line for the user, rejects with a readable error.
+ */
+export type TranslatePage = (
+  contents: WebContents | null,
+  language: string,
+  signal?: AbortSignal,
+) => Promise<string>
 
 /** A single model request without tools or conversation (history summaries and search). */
 export interface CompletionRequest {
@@ -135,6 +146,11 @@ export function provideLinkSummaries(summarize: SummarizeLinks): void {
   summarizeLinks = summarize
 }
 
+/** Lets the assistant and /translate translate the page (translate_page); called by translate. */
+export function provideTranslator(translate: TranslatePage): void {
+  translatePage = translate
+}
+
 /** The commands and skills /help and the help tool list; called by the skills feature. */
 export function provideHelpTopics(topics: () => HelpTopics): void {
   helpTopics = topics
@@ -201,6 +217,10 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
       links: () =>
         summarizeLinks && {
           summarize: (signal) => summarizeLinks!(page.contents(), signal),
+        },
+      translator: () =>
+        translatePage && {
+          translate: (language, signal) => translatePage!(page.contents(), language, signal),
         },
       helpTopics: () => helpTopics(),
       language: browserLanguage,
