@@ -102,8 +102,10 @@ let clearedListener: ((all: boolean) => void) | null = null
 const fire = (event: PageEvent) => pageListener?.(event)
 
 const setHidden = vi.fn()
+/** The page's WebContents, as far as the overview's picture needs it. */
+let pageContents: { capturePage: () => Promise<unknown> } | null = null
 vi.mock('../navigation/main', () => ({
-  getPage: () => ({ setHidden }),
+  getPage: () => ({ setHidden, contents: () => pageContents }),
   getTabs: () => tabs,
   onPageEvent: (listener: (event: PageEvent) => void) => {
     pageListener = listener
@@ -195,6 +197,7 @@ function setup(dir?: string, home: string | null = null) {
   let onInput: ((event: { preventDefault(): void }, input: object) => void) | null = null
   const focusUi = vi.fn()
   setHidden.mockClear()
+  pageContents = null
   const shared = new Map<string, (...args: unknown[]) => unknown>()
   const extra = fakeWindow(shared)
   const main = {
@@ -1311,6 +1314,7 @@ describe('stacks main', () => {
     expect(press(forward!, held)).toBe(true)
     expect(sent()).toEqual(['page-back', 'page-forward'])
     expect(focusUi).not.toHaveBeenCalled()
+    void call(channels.coverForOverview)
     call(channels.overviewShown, true)
     expect(press(back!, held)).toBe(true)
     expect(sent()).toHaveLength(2)
@@ -1341,6 +1345,7 @@ describe('stacks main', () => {
     it('hides the page while it is open and closes for what must be seen', () => {
       const { press, send, call } = setup()
       expect(() => call(channels.overviewShown, 1)).toThrow(TypeError)
+      void call(channels.coverForOverview)
       call(channels.overviewShown, true)
       expect(setHidden).toHaveBeenLastCalledWith(true, 'stacks')
       // The page can't be seen: it isn't closed or reloaded blindly.
@@ -1350,9 +1355,43 @@ describe('stacks main', () => {
       press('n')
       expect(setHidden).toHaveBeenLastCalledWith(false, 'stacks')
       expect(commandsOf(send)).toEqual(['overview-close', 'new'])
+      void call(channels.coverForOverview)
       call(channels.overviewShown, true)
       call(channels.openSystemPage, 'history')
       expect(setHidden).toHaveBeenLastCalledWith(false, 'stacks')
+    })
+
+    it('gives a picture of the page to show through it, the page staying until it is drawn', async () => {
+      const { call, press } = setup()
+      const image = (width: number) => ({
+        getSize: () => ({ width, height: 10 }),
+        resize: ({ width }: { width: number }) => image(width),
+        toJPEG: () => Buffer.from(`${width} wide`),
+      })
+      const url = (text: string) => `data:image/jpeg;base64,${Buffer.from(text).toString('base64')}`
+      pageContents = { capturePage: async () => image(2560) }
+      expect(await call(channels.coverForOverview)).toBe(url('1280 wide'))
+      expect(setHidden).not.toHaveBeenCalled()
+
+      // Something else was asked for before the UI had drawn it: the page isn't hidden any more.
+      press('n')
+      call(channels.overviewShown, true)
+      expect(setHidden).not.toHaveBeenCalledWith(true, 'stacks')
+
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+      pageContents = { capturePage: () => Promise.reject(new Error('gone')) }
+      expect(await call(channels.coverForOverview)).toBeNull()
+      // A page that doesn't paint doesn't keep the overview from opening.
+      vi.useFakeTimers()
+      pageContents = { capturePage: () => new Promise(() => {}) }
+      const late = call(channels.coverForOverview)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(await late).toBeNull()
+      vi.useRealTimers()
+      // One of the browser's own pages is no view: it shows through by itself.
+      pageContents = { capturePage: async () => image(100) }
+      call(channels.openSystemPage, 'history')
+      expect(await call(channels.coverForOverview)).toBeNull()
     })
 
     it('sends the new order before Ctrl+Tab when a stack was just switched to', () => {
@@ -1382,6 +1421,7 @@ describe('stacks main', () => {
       visit(1, 'a')
       tabs.activate(2)
       visit(2, 'b')
+      void call(channels.coverForOverview)
       call(channels.overviewShown, true)
       focusUi.mockClear()
       call(channels.close, state().stacks[0]!.id)

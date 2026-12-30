@@ -565,6 +565,10 @@ test('Ctrl+Tab opens the overview, which stays until a stack is chosen or Escape
     await expect(overview).toBeVisible()
     await expect(selected).toContainText('page-a')
     await expect.poll(async () => (await pageView(app)).visible).toBe(false)
+    // The page shows through as a picture, right where it was.
+    const behind = window.locator('.overview-behind')
+    await expect(behind.locator('img')).toHaveAttribute('src', /^data:image\/jpeg/)
+    expect(await behind.boundingBox()).toEqual(await window.locator('.page-area').boundingBox())
     await window.waitForTimeout(500)
     await expect(overview).toBeVisible()
     expect(await shownUrl(app)).toBe(`${origin}/other`)

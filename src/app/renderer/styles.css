@@ -1038,16 +1038,44 @@ textarea {
   padding: 1px 8px;
 }
 
-/* The overview of all stacks (stacks): cards over the whole window; the page view is hidden. */
+/*
+ * The overview of all stacks (stacks): cards over the whole window, which shows through like behind
+ * Alt+Tab on Windows. The page view is hidden; .overview-behind shows its picture in its place.
+ */
+.overview-behind {
+  position: fixed;
+  z-index: 29;
+  overflow: hidden;
+  background: var(--toolbar-bg);
+}
+
+.overview-behind img {
+  display: block;
+  width: 100%;
+}
+
 .stack-overview {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: flex;
   flex-direction: column;
-  background: var(--toolbar-bg);
+  background: color-mix(in srgb, var(--toolbar-bg) 50%, transparent);
+  backdrop-filter: blur(5px);
   color: var(--text);
   line-height: 1.3;
+}
+
+/* The picture behind isn't there yet. */
+.stack-overview.opening {
+  opacity: 0;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .stack-overview {
+    background: var(--toolbar-bg);
+    backdrop-filter: none;
+  }
 }
 
 .overview-bar {
@@ -1071,7 +1099,12 @@ textarea {
 .overview-bar .stack-action {
   width: 34px;
   height: 34px;
+  background: var(--field-bg);
   font-size: 18px;
+}
+
+.overview-bar .stack-action:hover {
+  background: color-mix(in srgb, var(--text) 10%, var(--field-bg));
 }
 
 .overview-cards {
@@ -1084,6 +1117,7 @@ textarea {
   margin: 0;
   padding: 6px 24px 16px;
   overflow-y: auto;
+  scrollbar-color: var(--field-border) transparent;
   list-style: none;
 }
 
@@ -1096,6 +1130,7 @@ textarea {
   border: 1px solid var(--card-border);
   border-radius: 8px;
   background: var(--panel-bg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
   cursor: pointer;
 }
 
@@ -1229,8 +1264,14 @@ textarea {
   flex-shrink: 0;
   margin: 0;
   padding: 8px 16px;
+  background: var(--toolbar-bg);
   color: var(--muted);
   text-align: center;
+}
+
+.overview-empty {
+  align-self: center;
+  border-radius: 8px;
 }
 
 .overview-hint {

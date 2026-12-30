@@ -20,6 +20,7 @@ export const stacksBridge: StacksApi = {
   openPage: (stackId, nodeId) => ipcRenderer.invoke(channels.openPage, { stackId, nodeId }),
   searchIndex: () => ipcRenderer.invoke(channels.searchIndex),
   requestOverview: () => ipcRenderer.invoke(channels.requestOverview),
+  coverForOverview: () => ipcRenderer.invoke(channels.coverForOverview),
   overviewShown: (shown) => ipcRenderer.invoke(channels.overviewShown, shown),
   move: (stackId, index) => ipcRenderer.invoke(channels.move, { stackId, index }),
   rename: (stackId, name) => ipcRenderer.invoke(channels.rename, { stackId, name }),
