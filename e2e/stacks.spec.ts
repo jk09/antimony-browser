@@ -10,7 +10,7 @@ import {
   type Page,
 } from '@playwright/test'
 import type { AntimonyApi } from '../src/shared/api'
-import { newProfile } from './profile'
+import { MENU_BAR, newProfile } from './profile'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 
@@ -229,8 +229,8 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
     await expect.poll(async () => (await pageBox()).x).toBe(0)
     const under = await pageBox()
-    expect(under.y).toBeGreaterThan(20)
-    expect(under.y).toBeLessThan(60)
+    expect(under.y).toBeGreaterThan(MENU_BAR + 20)
+    expect(under.y).toBeLessThan(MENU_BAR + 60)
     expect(under.width).toBeGreaterThan(beside.width)
 
     // Back to B, whose other link starts a branch; the first one is in the list under the row.
@@ -261,7 +261,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     // All crumbs are equally wide.
     const widths = () =>
       trail.locator('.crumb').evaluateAll((items) => items.map((item) => item.clientWidth))
-    expect(new Set(await widths()).size).toBe(1)
+    await expect.poll(async () => new Set(await widths()).size).toBe(1)
 
     // Alt+← and Alt+→ in the page go along the row; the page keeps the keyboard, and the Alt key
     // doesn't bring up the menu bar, whichever key goes up first.
@@ -313,6 +313,10 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
         const focused = webContents.isFocused()
         return { url: webContents.getURL(), focused, box: view!.getBounds() }
       })
+    // Playwright keeps the chrome UI believing it has the focus, so a row used before with the keys
+    // would keep the hint row, which moves the page, though the page has the keyboard.
+    await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await expect.poll(pageBox).toEqual(under)
     await pressCtrl(app, 'F', 'page', true)
     const overlay = await openedOverlay()
     const box = overlay.getByRole('combobox')
@@ -323,9 +327,9 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect(overlay.getByRole('option')).toHaveCount(4)
     await expect.poll(async () => (await topView()).box.height).toBeGreaterThan(small.height + 60)
     expect(await topView()).toMatchObject({ url: 'about:blank', focused: true })
-    expect(small.y).toBeGreaterThan(20)
+    expect(small.y).toBeGreaterThan(MENU_BAR + 20)
     expect(small.y).toBeLessThan(under.y + 6)
-    expect(await pageBox()).toEqual(under)
+    await expect.poll(pageBox).toEqual(under)
     expect((await overlay.getByRole('dialog').boundingBox())!.width).toBe(listed.width)
     expect(await overlay.evaluate(() => 'antimony' in globalThis)).toBe(false)
     // Asked for again it selects its text.
@@ -362,7 +366,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
       ;(view as Electron.WebContentsView).webContents.focus()
     })
     await expect.poll(() => overlays().length).toBe(0)
-    expect(await pageBox()).toEqual(under)
+    await expect.poll(pageBox).toEqual(under)
 
     // Closing B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()
@@ -374,9 +378,9 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
 
     // Ctrl+B hides the row and shows it again.
     await pressCtrl(app, 'B', 'page')
-    await expect.poll(async () => (await pageBox()).y).toBe(0)
+    await expect.poll(async () => (await pageBox()).y).toBe(MENU_BAR)
     await pressCtrl(app, 'B', 'page')
-    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(20)
+    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(MENU_BAR + 20)
     await app.close()
 
     app = await launch()
@@ -386,7 +390,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect.poll(() => chrome() !== undefined).toBe(true)
     await chrome()!.getByRole('button', { name: 'Show pages as a list' }).click()
     await expect.poll(async () => (await pageBox()).x).toBeGreaterThan(200)
-    expect((await pageBox()).y).toBe(0)
+    expect((await pageBox()).y).toBe(MENU_BAR)
   } finally {
     await app.close()
   }
@@ -892,7 +896,7 @@ test('a stack opens in a window of its own with its page, and comes back when it
           return [box.x > 200, box.y, width - box.x - box.width, box.y + box.height === height]
         }),
       )
-      .toEqual([true, 0, 400, true])
+      .toEqual([true, MENU_BAR, 400, true])
 
     // Going back in its tree and typing an address act there, not in the browser window; the
     // address gets a stack of its own.

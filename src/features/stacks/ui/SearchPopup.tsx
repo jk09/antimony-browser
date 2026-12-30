@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import type { StackRow } from '../ipc'
 import { searchPages, urlPrefixLength } from '../shared/search'
 import { Highlight } from './parts'
-import { useDismiss } from './useDismiss'
+import { useDismiss } from '../../../app/renderer/useDismiss'
 
 /** The pages of the stack the search found; `selected` is what Enter opens. */
 function Results({

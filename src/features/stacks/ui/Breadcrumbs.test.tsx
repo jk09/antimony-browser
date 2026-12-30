@@ -202,7 +202,7 @@ describe('Breadcrumbs', () => {
     let view = await open()
     expect(window.open).toHaveBeenCalledWith('about:blank', 'stack-search')
     expect(api.stacks.placeSearch).toHaveBeenLastCalledWith(
-      expect.objectContaining({ y: 0, width: 267 + 48 }),
+      expect.objectContaining({ y: 0, width: 267 + 6 + 24 }),
     )
     const placed = api.stacks.placeSearch.mock.calls.length
     fireEvent.change(overlay().getByRole('combobox'), { target: { value: 'page' } })

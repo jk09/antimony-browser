@@ -32,7 +32,7 @@ The assistant panel docked on the right of every window, with a location bar sha
 - Escape closes suggestions, then stops a running assistant; it never hides the panel – `ui/Prompt.test.tsx`
 - A window opened too narrow for page and panel together starts without it (`startShown`); its shortcuts show it – `src/app/renderer/StackWindow.test.tsx › leaves the panels…`
 - The panel shows itself for an approval, and Ctrl/Cmd+Alt+B can't hide it while an approval is pending – `ui/AssistantPanel.test.tsx › shows itself…`, `› stays shown on Ctrl/Cmd+Alt+B…`
-- Ctrl/Cmd+Alt+B works with the page focused, and hiding leaves the page focused – `e2e/prompt.spec.ts › the menu bar is hidden…`
+- Ctrl/Cmd+Alt+B works with the page focused, and hiding leaves the page focused – `e2e/prompt.spec.ts › the native menu bar is hidden…`
 - Each Ctrl/Cmd+Alt+B press toggles exactly once (no menu double-fire; a held key's repeats are swallowed, not toggled), even when toggles arrive before a render; the panel has no close button – `main.test.ts › toggles once on Ctrl/Cmd+Alt+B…`, `ui/AssistantPanel.test.tsx › toggles every time…`, `› has no close button…`
 - Shown again, the panel never stays under the page view: the page view reaches the window's right edge while the panel is hidden and ends at the panel's edge when it is shown. The chrome UI window has `backgroundThrottling: false`, so it keeps rendering while the page covers it – `e2e/prompt.spec.ts › Ctrl+Alt+B hides and shows the assistant…`
 - Ctrl+Alt is AltGr: Ctrl+Alt+B is left to the page or prompt where the layout types a character with it (`{` on Czech and Slovak ones); File → Toggle Assistant and `/menu file toggle-assistant` still work there – `main.test.ts › leaves AltGr+B alone…`

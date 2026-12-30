@@ -217,6 +217,10 @@ export function fakeApi(
     menu: {
       items: vi.fn(async () => options.menu ?? []),
       run: vi.fn(async (_path: string[]): Promise<RunResult> => ({ ok: true })),
+      barOpening: vi.fn(async () => {}),
+      barPlace: vi.fn(async () => {}),
+      barPick: vi.fn(async (_path: string[]): Promise<RunResult> => ({ ok: true })),
+      barLeave: vi.fn(async () => {}),
     },
     navigation: {
       go: vi.fn(async () => {}),

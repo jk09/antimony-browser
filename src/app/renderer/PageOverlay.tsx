@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { SEARCH_POPUP } from '../ipc'
+import type { OverlayBox } from '../../shared/overlay'
 
-/** Room around the content for its shadow; the padding of `.page-overlay body`. */
+/** Room around the content for its shadow; the padding of `.page-overlay body`, less at the left edge. */
 const SHADOW = { top: 6, side: 24, bottom: 28 }
 /** The least space to the window's edges. */
 const EDGE = 6
@@ -28,21 +28,28 @@ async function copyLooks(from: Document, to: Document): Promise<void> {
 }
 
 /**
- * Draws its children over the web page, below `opener`. The page lies over the chrome UI, so they are
- * rendered into the document of a view of their own, which main puts on top (`main/search-popup.ts`).
+ * Draws its children over the web page, below `opener` (looked up again when they change). The page lies over the chrome UI, so they are
+ * rendered into the document of a view of their own, which main puts on top (`src/app/main/page-overlay.ts`,
+ * ADR 0038). `name` and `place` are the feature's: what it provided the view as, and its bridge call
+ * for the view's box.
  */
 export function PageOverlay({
+  name,
+  place: placeView,
   opener,
   width,
   children,
 }: {
+  name: string
+  /** A stable function. */
+  place: (box: OverlayBox) => Promise<void>
   opener: RefObject<HTMLElement | null>
   width: number
   children: ReactNode
 }) {
   const [view, setView] = useState<Window | null>(null)
   useEffect(() => {
-    const opened = window.open('about:blank', SEARCH_POPUP)
+    const opened = window.open('about:blank', name)
     if (!opened) return console.error('Could not open a view over the page')
     let closed = false
     void copyLooks(document, opened.document).then(() => {
@@ -52,7 +59,7 @@ export function PageOverlay({
       closed = true
       opened.close()
     }
-  }, [])
+  }, [name])
 
   useLayoutEffect(() => {
     if (!view) return
@@ -61,21 +68,21 @@ export function PageOverlay({
       const from = opener.current?.getBoundingClientRect()
       const content = body.firstElementChild
       if (!from || !content) return
-      const left = Math.max(SHADOW.side, Math.min(from.left, window.innerWidth - width - EDGE))
+      const left = Math.max(EDGE, Math.min(from.left, window.innerWidth - width - EDGE))
+      const side = Math.min(SHADOW.side, left)
       const top = from.bottom + EDGE
+      documentElement.style.setProperty('--overlay-left', `${side}px`)
       documentElement.style.setProperty('--overlay-width', `${width}px`)
       documentElement.style.setProperty(
         '--overlay-height',
         `${Math.max(0, window.innerHeight - top - EDGE)}px`,
       )
-      window.antimony.stacks
-        .placeSearch({
-          x: left - SHADOW.side,
-          y: Math.max(0, top - SHADOW.top),
-          width: width + 2 * SHADOW.side,
-          height: content.getBoundingClientRect().height + SHADOW.top + SHADOW.bottom,
-        })
-        .catch((reason: unknown) => console.error(reason))
+      placeView({
+        x: left - side,
+        y: Math.max(0, top - SHADOW.top),
+        width: width + side + SHADOW.side,
+        height: content.getBoundingClientRect().height + SHADOW.top + SHADOW.bottom,
+      }).catch((reason: unknown) => console.error(reason))
     }
     place()
     // Its content sets its height.
@@ -86,7 +93,7 @@ export function PageOverlay({
       changes.disconnect()
       window.removeEventListener('resize', place)
     }
-  }, [view, opener, width])
+  }, [view, opener, width, placeView])
 
   return view && createPortal(children, view.document.body)
 }
