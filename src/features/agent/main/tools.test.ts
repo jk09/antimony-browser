@@ -77,6 +77,10 @@ describe('toolsFor', () => {
       'close_stack',
       'rename_stack',
       'move_stack',
+      'group_stacks',
+      'move_folder',
+      'remove_folder',
+      'open_folder',
       'close_page',
       'get_page_state',
       'search_history',
@@ -242,6 +246,83 @@ describe('move_stack', () => {
     await expect(
       executeTool(null, 'move_stack', { stack: 'nope', position: 1 }, { stacks: port }),
     ).rejects.toThrow('No stack is named @nope')
+  })
+})
+
+describe('folders of stacks', () => {
+  const setup = () => {
+    const folders = {
+      list: () => [
+        { path: 'Climbing', stacks: 1, folders: 1 },
+        { path: 'Climbing/Howse Peak', stacks: 2, folders: 0 },
+      ],
+      group: vi.fn((_names: string[], path: string) => path),
+      move: vi.fn((_path: string, to: string) => to),
+      remove: vi.fn((path: string) => {
+        if (path === 'Nope') throw new TypeError('There is no folder Nope.')
+      }),
+      open: vi.fn(() => ({ opened: 2, stacks: 3 })),
+    }
+    const stacks = {
+      open: () => {},
+      list: (): StackInfo[] => [
+        {
+          name: 'topo',
+          rootTitle: 'Topo',
+          current: true,
+          imported: false,
+          folder: 'Climbing/Howse Peak',
+          pages: [],
+        },
+      ],
+      switch: () => true,
+      close: () => true,
+      closePage: () => true,
+      move: () => true,
+      rename: () => null,
+      folders,
+    }
+    const run = async (name: string, input: Record<string, unknown>) =>
+      (await executeTool(null, name, input, { stacks })).text
+    return { folders, run }
+  }
+
+  it('are listed with the stacks, as untrusted text', async () => {
+    const text = await setup().run('list_stacks', {})
+    expect(text).toContain('@topo – Topo – 0 pages – current – in the folder Climbing/Howse Peak')
+    expect(text).toContain('Climbing/Howse Peak – 2 stacks, 0 folders')
+    expect(text.indexOf('Folders of stacks')).toBeLessThan(text.lastIndexOf('untrusted'))
+  })
+
+  it('take stacks by name, however they are separated', async () => {
+    const { folders, run } = setup()
+    expect(await run('group_stacks', { stacks: '@a, b @a', folder: 'Climbing' })).toBe(
+      'Put @a, @b into Climbing.',
+    )
+    expect(folders.group).toHaveBeenCalledWith(['a', 'b'], 'Climbing')
+    expect(await run('group_stacks', { stacks: '@a', folder: '' })).toContain('in no folder')
+    await expect(run('group_stacks', { stacks: ' , ', folder: 'x' })).rejects.toThrow(
+      'at least one',
+    )
+    expect(describeCall('group_stacks', { stacks: 'a,b', folder: 'Climbing' })).toBe(
+      'Put @a, @b into the folder Climbing',
+    )
+    expect(describeCall('group_stacks', { stacks: 'a', folder: '' })).toBe(
+      'Take @a out of their folder',
+    )
+  })
+
+  it('are moved, removed and opened; the model reads what went wrong', async () => {
+    const { run } = setup()
+    expect(await run('move_folder', { folder: 'Climbing', to: 'Sport/Climbing' })).toBe(
+      'The folder is now Sport/Climbing.',
+    )
+    expect(await run('remove_folder', { folder: 'Climbing' })).toContain('Removed')
+    await expect(run('remove_folder', { folder: 'Nope' })).rejects.toThrow(ToolError)
+    expect(await run('open_folder', { folder: 'Climbing/Howse Peak' })).toBe(
+      "Opened 2 of 3 stacks in windows of their own, side by side. 1 more don't fit on the screen.",
+    )
+    expect(toolNamed('open_folder')).toMatchObject({ kind: 'stack', replayable: true })
   })
 })
 

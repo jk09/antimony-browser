@@ -61,6 +61,8 @@ export interface SearchableStack {
   id: string
   name: string
   rootTitle: string
+  /** The names of the folders it is in. */
+  folder?: string
   pages: (Searchable & { id: number; topics: string })[]
 }
 
@@ -79,9 +81,9 @@ export interface PreparedStack {
 
 /** Folds the stacks' texts once, so that a search on every key press only compares them. */
 export const prepareStacks = (stacks: SearchableStack[]): PreparedStack[] =>
-  stacks.map(({ id, name, rootTitle, pages }) => ({
+  stacks.map(({ id, name, rootTitle, folder = '', pages }) => ({
     id,
-    name: fold(`${name}\n${rootTitle}`),
+    name: fold(`${name}\n${rootTitle}\n${folder}`),
     pages: pages.map((page) => ({
       id: page.id,
       named: namedText(page),
@@ -123,6 +125,14 @@ export function searchStacks(stacks: PreparedStack[], query: string): StackHit[]
     ranked[rank]!.push({ id: stack.id, pages: [...named, ...topical] })
   }
   return ranked.flat()
+}
+
+/** The folders with every word of `query` in their names. */
+export const searchFolders = <T extends { name: string }>(folders: T[], query: string): T[] => {
+  const words = queryWords(query)
+  return folders.filter(
+    ({ name }) => words.length > 0 && words.every((w) => fold(name).includes(w)),
+  )
 }
 
 /** The part of `topics` around the first of the query's words in it, about `length` long. */

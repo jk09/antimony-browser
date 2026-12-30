@@ -10,6 +10,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test'
+import type { AntimonyApi } from '../src/shared/api'
 import { MENU_BAR, newProfile } from './profile'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
@@ -582,6 +583,52 @@ test('a question runs the assistant, which drives the browser and stores the act
     await prompt.press('Enter')
     await expect.poll(openPages).toEqual([`${origin}/hello`, `${origin}/hello`])
     expect(requests).toHaveLength(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('an answer is formatted, and its links go to open stacks and pages or open an address', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    const prompt = await openPrompt(app, window)
+    await prompt.fill(`${origin}/hello`)
+    await prompt.press('Enter')
+    const current = () =>
+      window.evaluate(async () => {
+        const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+        return (await antimony.stacks.state()).current?.name
+      })
+    await expect.poll(current).toBe('test-page')
+    await openPrompt(app, window)
+    await prompt.fill(`${origin}/other`)
+    await prompt.press('Enter')
+    await expect.poll(current).toBe('other')
+
+    script = () => [
+      {
+        type: 'text',
+        text: `Two are open:\n\n- **@test-page** says hello\n- [The other page](@other/other)\n- [Search form](${origin}/form) isn't open\n\n<img src="${origin}/pixel">`,
+      },
+    ]
+    await openPrompt(app, window)
+    await prompt.fill('show all pages about tests')
+    await prompt.press('Enter')
+    const answer = window.locator('.turn.assistant')
+    await expect(answer.getByRole('listitem')).toHaveCount(3)
+    await expect(answer.locator('strong')).toHaveText('@test-page')
+    await expect(answer).not.toContainText('**')
+    await expect(answer.locator('img')).toHaveCount(0)
+
+    await answer.getByRole('button', { name: '@test-page' }).click()
+    await expect.poll(current).toBe('test-page')
+    await answer.getByRole('button', { name: 'The other page' }).click()
+    await expect.poll(current).toBe('other')
+    await answer.getByRole('link', { name: 'Search form' }).click()
+    await expect.poll(() => pageUrls(app)).toContain(`${origin}/form`)
+    // The chrome UI itself went nowhere.
+    await expect(answer).toBeVisible()
   } finally {
     await app.close()
   }

@@ -75,7 +75,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "new_stack",
   },
   {
-    "description": "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page and number of pages; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
+    "description": "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page, number of pages and folder, and all folders of stacks; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -166,6 +166,84 @@ exports[`toolSpecs > give the model these definitions 1`] = `
       "type": "object",
     },
     "name": "move_stack",
+  },
+  {
+    "description": "Put open stacks into a folder of stacks. A stack is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_stacks shows when one fits, else a short name in the words of the user.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak". Empty to take the stacks out of their folders.",
+          "type": "string",
+        },
+        "stacks": {
+          "description": "The stack names, separated by commas, e.g. "@news, @docs".",
+          "type": "string",
+        },
+      },
+      "required": [
+        "stacks",
+        "folder",
+      ],
+      "type": "object",
+    },
+    "name": "group_stacks",
+  },
+  {
+    "description": "Give a folder of stacks a new path: a new name, another folder to be in, or both. Everything in it stays in it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "type": "string",
+        },
+        "to": {
+          "description": "The whole new path, e.g. "Sport/Climbing"; missing folders above it are made.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "folder",
+        "to",
+      ],
+      "type": "object",
+    },
+    "name": "move_folder",
+  },
+  {
+    "description": "Remove a folder of stacks. Nothing is closed: the stacks and folders in it move to where the folder was. Only when the user asked to remove it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "type": "string",
+        },
+      },
+      "required": [
+        "folder",
+      ],
+      "type": "object",
+    },
+    "name": "remove_folder",
+  },
+  {
+    "description": "Show every stack of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold stacks and no other folders. Only when the user asked to see them together or in windows.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".",
+          "type": "string",
+        },
+      },
+      "required": [
+        "folder",
+      ],
+      "type": "object",
+    },
+    "name": "open_folder",
   },
   {
     "description": "Close one page of a stack together with the pages opened from it (its branch), like the page's × in the stack's tree, by its @stack/ref from list_stacks. Closing a stack's first page closes the whole stack; closing the page a stack shows loads its parent. Only when the user asked to close it; the user is asked to approve.",

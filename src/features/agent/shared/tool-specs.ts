@@ -18,6 +18,8 @@ export const pageKeys = [
 ] as const
 export type PageKey = (typeof pageKeys)[number]
 
+const FOLDER =
+  'The folder as list_stacks names it, with the folders it is in: "Climbing/Howse Peak".'
 const STACK = 'The stack name, with or without the @ (e.g. @news).'
 const MACRO = 'Macro name without the slash: lowercase letters, digits and -, up to 32.'
 const SELECTOR = 'CSS selector of the element, from read_page.'
@@ -120,7 +122,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'List the open stacks, or the pages of one stack.',
     ask: 'which tabs are open?',
     description:
-      "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page and number of pages; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
+      "List the user's open stacks (the browser's tabs), in the user's order (move_stack changes it), with their root page, number of pages and folder, and all folders of stacks; with stack, list that stack's pages as an outline with their URLs. Use it to count stacks or find which stack holds a page.",
     params: [
       { name: 'stack', type: 'string', description: 'A stack name, with or without the @.' },
     ],
@@ -193,6 +195,95 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
     returns: 'The new position.',
     examples: [{ input: { stack: '@news', position: 1 }, explanation: 'Moves @news to the top.' }],
+  },
+  {
+    name: 'group_stacks',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: false,
+    summary: 'Put stacks into a folder, made if it is missing.',
+    ask: 'put all tabs about climbing into a folder',
+    description:
+      'Put open stacks into a folder of stacks. A stack is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_stacks shows when one fits, else a short name in the words of the user.',
+    params: [
+      {
+        name: 'stacks',
+        type: 'string',
+        description: 'The stack names, separated by commas, e.g. "@news, @docs".',
+        required: true,
+      },
+      {
+        name: 'folder',
+        type: 'string',
+        description: `${FOLDER} Empty to take the stacks out of their folders.`,
+        required: true,
+      },
+    ],
+    returns: 'The folder the stacks are in now.',
+    examples: [
+      {
+        input: { stacks: '@howse-peak, @david-lama', folder: 'Climbing/Howse Peak' },
+        explanation: 'Puts both stacks into the folder Howse Peak in the folder Climbing.',
+      },
+    ],
+  },
+  {
+    name: 'move_folder',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: false,
+    summary: 'Rename a folder of stacks or put it into another folder.',
+    ask: 'rename the folder climbing to mountains',
+    description:
+      'Give a folder of stacks a new path: a new name, another folder to be in, or both. Everything in it stays in it.',
+    params: [
+      { name: 'folder', type: 'string', description: FOLDER, required: true },
+      {
+        name: 'to',
+        type: 'string',
+        description:
+          'The whole new path, e.g. "Sport/Climbing"; missing folders above it are made.',
+        required: true,
+      },
+    ],
+    returns: 'The new path, with a number after the name if another folder there has it.',
+    examples: [
+      {
+        input: { folder: 'Climbing', to: 'Sport/Climbing' },
+        explanation: 'Puts the folder Climbing into the folder Sport.',
+      },
+    ],
+  },
+  {
+    name: 'remove_folder',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: false,
+    summary: 'Remove a folder but keep the stacks in it.',
+    ask: 'remove the folder climbing',
+    description:
+      'Remove a folder of stacks. Nothing is closed: the stacks and folders in it move to where the folder was. Only when the user asked to remove it.',
+    params: [{ name: 'folder', type: 'string', description: FOLDER, required: true }],
+    returns: 'That the folder is gone.',
+    examples: [{ input: { folder: 'Climbing' }, explanation: 'Removes the folder Climbing.' }],
+  },
+  {
+    name: 'open_folder',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: true,
+    summary: 'Show the stacks of a folder in windows side by side.',
+    ask: 'open the folder climbing side by side',
+    description:
+      'Show every stack of a folder at the same time, each in a window of its own, arranged side by side on the screen. The folder must hold stacks and no other folders. Only when the user asked to see them together or in windows.',
+    params: [{ name: 'folder', type: 'string', description: FOLDER, required: true }],
+    returns: 'How many windows were opened, if not all fit on the screen.',
+    examples: [
+      {
+        input: { folder: 'Climbing/Howse Peak' },
+        explanation: 'Opens each stack of the folder in a window.',
+      },
+    ],
   },
   {
     name: 'close_page',

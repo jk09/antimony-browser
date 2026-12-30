@@ -32,10 +32,13 @@ export function clampWidth(requested: number): number {
  * has no close button: it is only ever hidden, never removed); it also shows itself for an approval.
  */
 export function AssistantPanel({
+  startShown = true,
   pageActions,
   notice,
   conversation,
 }: {
+  /** Whether it is shown at first. */
+  startShown?: boolean
   /** Beside the page's title: what can be done with the page (viewer's button). */
   pageActions?: ReactNode
   /** Above the conversation, under the page's title (passwords' offer to save a login, history's note editor). */
@@ -44,7 +47,7 @@ export function AssistantPanel({
   conversation?: (fillPrompt: (text: string) => void) => ReactNode
 }) {
   const api = window.antimony
-  const [shown, setShown] = useState(true)
+  const [shown, setShown] = useState(startShown)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const [focusRequest, setFocusRequest] = useState(0)
   // The field of view: its page snapshot while open, and the last entry it handed to the prompt.

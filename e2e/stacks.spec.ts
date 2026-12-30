@@ -68,6 +68,14 @@ const shownUrl = (app: ElectronApplication) =>
     return (view as Electron.WebContentsView | undefined)?.webContents.getURL() ?? ''
   })
 
+/** The browser window's chrome UI; after a restart `firstWindow` can be a restored page. */
+const chromeWindow = async (app: ElectronApplication) => {
+  const find = () =>
+    app.windows().find((candidate) => /renderer\/index\.html$/.test(candidate.url()))
+  await expect.poll(find).toBeTruthy()
+  return find()!
+}
+
 const pageWindow = (app: ElectronApplication, path: string) =>
   expect
     .poll(() => app.windows().find((candidate) => candidate.url() === `${origin}${path}`))
@@ -253,7 +261,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     // All crumbs are equally wide.
     const widths = () =>
       trail.locator('.crumb').evaluateAll((items) => items.map((item) => item.clientWidth))
-    expect(new Set(await widths()).size).toBe(1)
+    await expect.poll(async () => new Set(await widths()).size).toBe(1)
 
     // Alt+← and Alt+→ in the page go along the row; the page keeps the keyboard, and the Alt key
     // doesn't bring up the menu bar, whichever key goes up first.
@@ -305,6 +313,10 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
         const focused = webContents.isFocused()
         return { url: webContents.getURL(), focused, box: view!.getBounds() }
       })
+    // Playwright keeps the chrome UI believing it has the focus, so a row used before with the keys
+    // would keep the hint row, which moves the page, though the page has the keyboard.
+    await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await expect.poll(pageBox).toEqual(under)
     await pressCtrl(app, 'F', 'page', true)
     const overlay = await openedOverlay()
     const box = overlay.getByRole('combobox')
@@ -317,7 +329,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     expect(await topView()).toMatchObject({ url: 'about:blank', focused: true })
     expect(small.y).toBeGreaterThan(MENU_BAR + 20)
     expect(small.y).toBeLessThan(under.y + 6)
-    expect(await pageBox()).toEqual(under)
+    await expect.poll(pageBox).toEqual(under)
     expect((await overlay.getByRole('dialog').boundingBox())!.width).toBe(listed.width)
     expect(await overlay.evaluate(() => 'antimony' in globalThis)).toBe(false)
     // Asked for again it selects its text.
@@ -354,7 +366,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
       ;(view as Electron.WebContentsView).webContents.focus()
     })
     await expect.poll(() => overlays().length).toBe(0)
-    expect(await pageBox()).toEqual(under)
+    await expect.poll(pageBox).toEqual(under)
 
     // Closing B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()
@@ -1057,4 +1069,82 @@ test('closing the browser window closes the stacks’ own windows and quits', as
       .close(),
   )
   expect(await exited).toBe(0)
+})
+
+test('stacks are grouped in folders, shown by folder and opened side by side in windows', async () => {
+  const profile = newProfile()
+  const launch = () => electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+  let app = await launch()
+  /** The windows of single stacks: what each shows, where it is and whether it is in use. */
+  const own = () =>
+    app.evaluate(({ BrowserWindow, screen }) => ({
+      area: screen.getPrimaryDisplay().workArea,
+      windows: BrowserWindow.getAllWindows()
+        .filter((each) => each.webContents.getURL().includes('view=stack') && each.isVisible())
+        .map((each) => ({
+          url: (each.contentView.children[0] as Electron.WebContentsView).webContents.getURL(),
+          box: each.getBounds(),
+        }))
+        .sort((a, b) => a.box.x - b.box.x),
+    }))
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    for (const path of ['/a', '/b', '/other']) {
+      await prompt.fill(`${origin}${path}`)
+      await prompt.press('Enter')
+      await expect.poll(() => shownUrl(app)).toBe(`${origin}${path}`)
+    }
+
+    // Two stacks marked in the flat view become a folder.
+    let overview = await openOverview(window)
+    const cards = () => overview.locator('.overview-card .overview-name')
+    await expect(cards()).toHaveText(['other-root', 'page-b', 'page-a'])
+    await overview.getByText('page-b', { exact: true }).click({ modifiers: ['Control'] })
+    await overview.getByText('page-a', { exact: true }).click({ modifiers: ['Control'] })
+    await overview.getByRole('button', { name: 'Group 2' }).click()
+    const name = overview.getByRole('textbox', { name: 'New name for New folder' })
+    await expect(name).toBeFocused()
+    await name.fill('Reading')
+    await name.press('Enter')
+    await expect(cards()).toHaveText(['Reading', 'other-root'])
+
+    // A second folder, dropped into the first, then taken out again over the path.
+    await overview.getByRole('button', { name: 'New folder' }).click()
+    await expect(name).toBeFocused()
+    await name.fill('Later')
+    await name.press('Enter')
+    await expect(cards()).toHaveText(['Later', 'Reading', 'other-root'])
+    const card = (text: string) => overview.locator('.overview-card', { hasText: text })
+    await card('Later').dragTo(card('Reading'))
+    await expect(cards()).toHaveText(['Reading', 'other-root'])
+    await card('Reading').click()
+    await expect(cards()).toHaveText(['Later', 'page-b', 'page-a'])
+    await expect(overview.getByRole('button', { name: /side by side/ })).toHaveCount(0)
+    await card('Later').dragTo(overview.getByRole('button', { name: 'All stacks' }))
+    await expect(cards()).toHaveText(['page-b', 'page-a'])
+
+    // Side by side over the whole screen, the first one with the keyboard.
+    await overview.getByRole('button', { name: 'Open 2 stacks side by side' }).click()
+    await expect.poll(async () => (await own()).windows.length).toBe(2)
+    const { area, windows } = await own()
+    expect(windows.map(({ url }) => url)).toEqual([`${origin}/b`, `${origin}/a`])
+    const half = { y: area.y, width: area.width / 2, height: area.height }
+    expect(windows.map(({ box }) => box)).toEqual([
+      { x: area.x, ...half },
+      { x: area.x + area.width / 2, ...half },
+    ])
+    // The browser window kept its stack.
+    const tab = (await chromeWindow(app)).locator('.stack-switcher-name')
+    await expect(tab).toHaveText('other-root')
+
+    // The folders and the view are there after a restart.
+    await app.close()
+    app = await launch()
+    const again = await chromeWindow(app)
+    overview = await openOverview(again)
+    await expect(cards()).toHaveText(['Later', 'Reading', 'other-root'])
+  } finally {
+    await app.close()
+  }
 })

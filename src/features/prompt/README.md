@@ -30,6 +30,7 @@ The assistant panel docked on the right of every window, with a location bar sha
 - Command and skill suggestions show no icon of their own: the label already starts with `/` – `ui/SuggestionList.tsx`
 - Tab completes a suggestion, Ctrl+Tab doesn't (it opens the overview of stacks) – `ui/Prompt.test.tsx › suggests stacks after @…`
 - Escape closes suggestions, then stops a running assistant; it never hides the panel – `ui/Prompt.test.tsx`
+- A window opened too narrow for page and panel together starts without it (`startShown`); its shortcuts show it – `src/app/renderer/StackWindow.test.tsx › leaves the panels…`
 - The panel shows itself for an approval, and Ctrl/Cmd+Alt+B can't hide it while an approval is pending – `ui/AssistantPanel.test.tsx › shows itself…`, `› stays shown on Ctrl/Cmd+Alt+B…`
 - Ctrl/Cmd+Alt+B works with the page focused, and hiding leaves the page focused – `e2e/prompt.spec.ts › the native menu bar is hidden…`
 - Each Ctrl/Cmd+Alt+B press toggles exactly once (no menu double-fire; a held key's repeats are swallowed, not toggled), even when toggles arrive before a render; the panel has no close button – `main.test.ts › toggles once on Ctrl/Cmd+Alt+B…`, `ui/AssistantPanel.test.tsx › toggles every time…`, `› has no close button…`

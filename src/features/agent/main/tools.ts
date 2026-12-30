@@ -123,8 +123,35 @@ export interface StackInfo {
   rootTitle: string
   current: boolean
   imported: boolean
+  /** The folder it is in, as `Outer/Inner`; missing at the top level. */
+  folder?: string
   /** Its pages in tree order (depth first). */
   pages: StackPageInfo[]
+}
+
+/** A folder of stacks as the stacks feature lists it for the agent. */
+export interface FolderInfo {
+  /** `Outer/Inner` */
+  path: string
+  /** Directly in it. */
+  stacks: number
+  folders: number
+}
+
+/** The folders of stacks, by path. The methods throw a TypeError the model can read. */
+export interface FolderPort {
+  list(): FolderInfo[]
+  /**
+   * Puts the named stacks into a folder, made with those above it if missing ('' = the top level).
+   * Returns its path; changes nothing if a stack is unknown.
+   */
+  group(names: string[], path: string): string
+  /** Gives a folder the path `to`: a new name, another folder to be in, or both. Returns its path. */
+  move(path: string, to: string): string
+  /** Removes a folder; what is in it moves to where the folder was. */
+  remove(path: string): void
+  /** Shows a folder's stacks in windows side by side: how many of them fit on the screen. */
+  open(path: string): { opened: number; stacks: number }
 }
 
 /** The stacks, provided by the stacks feature (provideStacks in main.ts). */
@@ -150,6 +177,8 @@ export interface StackPort {
    * there is no such page.
    */
   closePage(name: string, ref: string): boolean
+  /** The folders the stacks are in. */
+  folders?: FolderPort
 }
 
 /** History's search, provided by the history feature (provideHistorySearch in main.ts). */
@@ -241,6 +270,17 @@ export function validateInput(name: string, input: unknown): Input {
   return record
 }
 
+/** The stack names in a list such as "@a, @b". */
+const stackNames = (value: unknown): string[] => [
+  ...new Set(
+    String(value)
+      .split(/[\s,]+/)
+      .map((name) => name.replace(/^@/, ''))
+      .filter(Boolean),
+  ),
+]
+const atName = (name: string) => `@${name}`
+
 /** One line for the conversation and the approval prompt. */
 export function describeCall(name: string, input: Input, element?: ElementInfo): string {
   const target = element?.found
@@ -271,6 +311,16 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return `Rename @${String(input['stack']).replace(/^@/, '')} to "${String(input['name'])}"`
     case 'move_stack':
       return `Move @${String(input['stack']).replace(/^@/, '')} to position ${String(input['position'])}`
+    case 'group_stacks':
+      return /[^\s/]/.test(String(input['folder']))
+        ? `Put ${stackNames(input['stacks']).map(atName).join(', ')} into the folder ${String(input['folder'])}`
+        : `Take ${stackNames(input['stacks']).map(atName).join(', ')} out of their folder`
+    case 'move_folder':
+      return `Move the folder ${String(input['folder'])} to ${String(input['to'])}`
+    case 'remove_folder':
+      return `Remove the folder ${String(input['folder'])}, keeping its stacks`
+    case 'open_folder':
+      return `Open the stacks of ${String(input['folder'])} in windows side by side`
     case 'list_stacks':
       return input['stack']
         ? `List the pages of @${String(input['stack']).replace(/^@/, '')}`
@@ -387,6 +437,8 @@ export async function inspect(browser: BrowserPort, selector: string, focus = fa
 
 export const MAX_HISTORY_QUERY = 500
 const MAX_HISTORY_RESULTS = 20
+/** Long enough for nearly every address: a cut one can't be a link in the answer. */
+const MAX_HISTORY_URL = 1000
 
 const clip = (value: string, max: number) =>
   value.length > max ? `${value.slice(0, max)}…` : value
@@ -399,7 +451,7 @@ export function formatHistory(pages: HistoryHit[], notice?: string): string {
     const date = new Date(page.lastVisitAt).toISOString().slice(0, 10)
     const about = page.summary ?? page.description
     return [
-      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, 300)}`,
+      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, MAX_HISTORY_URL)}`,
       `last visited ${date}, ${visits}`,
       ...(page.note ? [`note: ${oneLine(clip(page.note, 500))}`] : []),
       ...(about ? [`about: ${oneLine(clip(about, 400))}`] : []),
@@ -436,7 +488,7 @@ export function formatRecall(result: HistoryRecall, shown: boolean): string {
   const lines = result.pages.slice(0, MAX_HISTORY_RESULTS).map((page, index) => {
     const date = new Date(page.lastVisitAt).toISOString().slice(0, 10)
     return [
-      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, 300)}`,
+      `${index + 1}. ${oneLine(clip(page.title, 200)) || '(untitled)'} – ${clip(page.url, MAX_HISTORY_URL)}`,
       `score ${page.score.toFixed(2)}`,
       `last visited ${date}`,
       ...(page.keywords.length > 0 ? [`keywords: ${page.keywords.join(', ')}`] : []),
@@ -604,8 +656,8 @@ export function formatStackCount(stacks: StackInfo[]): string {
 }
 
 /** All stacks, one line each (list_stacks without a stack). Titles are untrusted. */
-export function formatStackList(stacks: StackInfo[]): string {
-  if (stacks.length === 0) return 'No stacks are open.'
+export function formatStackList(stacks: StackInfo[], folders: FolderInfo[] = []): string {
+  if (stacks.length === 0 && folders.length === 0) return 'No stacks are open.'
   const lines = stacks.map((stack) =>
     [
       stackLabel(stack),
@@ -613,9 +665,18 @@ export function formatStackList(stacks: StackInfo[]): string {
       `${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}`,
       ...(stack.current ? ['current'] : []),
       ...(stack.imported ? ['imported'] : []),
+      ...(stack.folder ? [`in the folder ${stack.folder}`] : []),
     ].join(' – '),
   )
-  return `${stacks.length} open ${stacks.length === 1 ? 'stack' : 'stacks'} (in the user's order):\n${untrusted(lines.join('\n'))}`
+  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+  const listed = folders.map(
+    (folder) =>
+      `${folder.path} – ${count(folder.stacks, 'stack')}, ${count(folder.folders, 'folder')}`,
+  )
+  return [
+    `${count(stacks.length, 'open stack')} (in the user's order):\n${untrusted(lines.join('\n'))}`,
+    ...(listed.length > 0 ? [`Folders of stacks:\n${untrusted(listed.join('\n'))}`] : []),
+  ].join('\n')
 }
 
 /** One stack's pages as an outline (list_stacks with a stack). Titles and URLs are untrusted. */
@@ -636,7 +697,7 @@ function listStacks(stacks: StackPort | null, input: Input): ToolOutput {
   if (!stacks) throw new ToolError('Stacks are not available.')
   const all = stacks.list()
   if (typeof input['stack'] !== 'string' || !input['stack'].trim()) {
-    return { text: formatStackList(all) }
+    return { text: formatStackList(all, stacks.folders?.list()) }
   }
   const name = input['stack'].trim().replace(/^@/, '')
   const stack = all.find((s) => s.name === name)
@@ -716,6 +777,42 @@ function moveStack(stacks: StackPort | null, input: Input): ToolOutput {
   return { text: `Moved @${name} to position ${to} of ${all.length}.` }
 }
 
+/** Groups stacks in folders, changes the folders and opens one in windows. */
+function manageFolders(folders: FolderPort | undefined, name: string, input: Input): ToolOutput {
+  if (!folders) throw new ToolError('Folders are not available.')
+  const folder = String(input['folder'])
+  try {
+    switch (name) {
+      case 'group_stacks': {
+        const names = stackNames(input['stacks'])
+        if (names.length === 0) throw new ToolError('group_stacks: name at least one stack.')
+        const path = folders.group(names, folder)
+        const which = names.map(atName).join(', ')
+        return {
+          text: path ? `Put ${which} into ${path}.` : `${which}: at the top level, in no folder.`,
+        }
+      }
+      case 'move_folder':
+        return { text: `The folder is now ${folders.move(folder, String(input['to']))}.` }
+      case 'remove_folder':
+        folders.remove(folder)
+        return { text: `Removed the folder ${folder}. What was in it is where the folder was.` }
+      default: {
+        const { opened, stacks } = folders.open(folder)
+        const left = stacks > opened ? ` ${stacks - opened} more don't fit on the screen.` : ''
+        return {
+          text: `Opened ${opened} of ${stacks} stacks in windows of their own, side by side.${left}`,
+        }
+      }
+    }
+  } catch (error) {
+    if (error instanceof ToolError) throw error
+    throw new ToolError(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const folderTools = ['group_stacks', 'move_folder', 'remove_folder', 'open_folder']
+
 /** Switches to (switch_stack) or closes (close_stack) a stack by name. */
 function manageStack(
   stacks: StackPort | null,
@@ -788,6 +885,7 @@ export async function executeTool(
   if (name === 'close_page') return closePage(ports.stacks ?? null, input)
   if (name === 'move_stack') return moveStack(ports.stacks ?? null, input)
   if (name === 'rename_stack') return renameStack(ports.stacks ?? null, input)
+  if (folderTools.includes(name)) return manageFolders(ports.stacks?.folders, name, input)
   if (name === 'switch_stack' || name === 'close_stack') {
     return manageStack(ports.stacks ?? null, browser, name, input)
   }

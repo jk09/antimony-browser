@@ -1170,7 +1170,7 @@ textarea {
   align-self: center;
   gap: 8px;
   box-sizing: border-box;
-  width: min(640px, 100%);
+  width: min(820px, 100%);
   padding: 20px 16px 12px;
 }
 
@@ -1208,6 +1208,7 @@ textarea {
 
 .overview-card {
   display: flex;
+  position: relative;
   flex-direction: column;
   min-width: 0;
   height: 176px;
@@ -1243,6 +1244,141 @@ textarea {
 
 .overview-card.drop-after {
   box-shadow: 4px 0 0 var(--focus);
+}
+
+/* A stack or folder dropped here goes into the folder. */
+.overview-card.drop-into,
+.overview-path .drop-into {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Marked with Ctrl+click: moved and grouped together. */
+.overview-card.marked {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 22%, var(--panel-bg));
+}
+
+.overview-card.marked::after {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--focus);
+  color: var(--panel-bg);
+  content: '✓';
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+.overview-folder-icon {
+  display: flex;
+  flex-shrink: 0;
+  padding: 4px;
+  color: var(--stack-gold);
+}
+
+/* Like a large folder thumbnail: the stacks' pictures as sheets in it. */
+.overview-folder {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  border-top: 3px solid var(--stack-gold);
+  background: color-mix(in srgb, var(--stack-gold) 22%, var(--panel-bg));
+}
+
+.overview-folder .overview-picture {
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.overview-folder .overview-detail {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: var(--text);
+  text-align: center;
+}
+
+.overview-choice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.overview-choice:hover {
+  background: color-mix(in srgb, var(--text) 10%, var(--field-bg));
+}
+
+.overview-choice[aria-pressed='true'] {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 22%, var(--field-bg));
+}
+
+.overview-where {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 0 24px 8px;
+}
+
+.overview-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  list-style: none;
+}
+
+.overview-path li + li::before {
+  color: var(--muted);
+  content: '›';
+}
+
+.overview-path button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.overview-path button:hover {
+  background: var(--hover);
+}
+
+.overview-path [aria-current] {
+  font-weight: 600;
+}
+
+.overview-choice:focus-visible,
+.overview-path button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .overview-head {
@@ -1837,6 +1973,122 @@ textarea {
 .turn {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The assistant's Markdown, drawn by agent's Answer.tsx. */
+.answer {
+  white-space: normal;
+}
+
+.answer > * {
+  margin: 0 0 8px;
+}
+
+.answer > :last-child {
+  margin-bottom: 0;
+}
+
+.answer :is(h3, h4, h5, h6) {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+.answer > :first-child {
+  margin-top: 0;
+}
+
+.answer :is(ul, ol) {
+  padding-left: 20px;
+}
+
+.answer > ul {
+  list-style-type: disc;
+}
+
+.answer li {
+  margin: 3px 0;
+}
+
+.answer li > :is(p, ul, ol) {
+  margin: 3px 0;
+}
+
+.answer blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--card-border);
+  color: var(--muted);
+}
+
+.answer blockquote p {
+  margin: 0;
+}
+
+.answer hr {
+  border: 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.answer code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 12px;
+}
+
+.answer pre {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  overflow-x: auto;
+}
+
+.answer pre code {
+  padding: 0;
+  background: none;
+}
+
+.answer .turn-command {
+  display: block;
+}
+
+.answer-table {
+  overflow-x: auto;
+}
+
+.answer table {
+  border-collapse: collapse;
+}
+
+.answer :is(th, td) {
+  padding: 4px 8px;
+  border: 1px solid var(--card-border);
+  overflow-wrap: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+.answer-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.answer-link:is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+  text-decoration: none;
+}
+
+.answer-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .turn.user {

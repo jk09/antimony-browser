@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, screen } from 'electron'
 import type { BrowserWindow, WebContents } from 'electron'
 import type { ExtraWindow, MainContext } from '../../app/main/features'
 import { openOrSetAside } from '../../app/main/damaged-files'
@@ -38,6 +38,7 @@ import {
   type IndexedStack,
   type Stack,
   type StackAudio,
+  type StackFolder,
   type StackCommand,
   type StackCover,
   type StackNode,
@@ -48,6 +49,7 @@ import {
 } from './ipc'
 import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
+import { StackFolders } from './main/folders'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import {
@@ -58,6 +60,7 @@ import {
   pageStepKeys,
   stackCommandFor,
 } from './shared/keys'
+import { folderAt, isInside, pathName, splitPath } from './shared/folders'
 import { addressOf, mostlyKnown, stackFromImport } from './shared/imported'
 import {
   isSystemPage,
@@ -66,6 +69,7 @@ import {
   systemNodeId,
   systemPageAt,
 } from './shared/system'
+import { tiles, windowsThatFit, withBorder, type Box } from './shared/tiles'
 import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './shared/stored'
 import {
   backTarget,
@@ -190,6 +194,8 @@ export function register({
   let currentId: string | null = store.get().current
   let home: string | null = store.get().home
   let breadcrumbs = store.get().breadcrumbs ?? false
+  let folderView = store.get().folderView ?? false
+  const folders = new StackFolders(store.get().folders ?? [])
   const tabOfStack = new Map<string, number>()
   const stackOfTab = new Map<number, string>()
   /** The node a navigation was started from, per stack, until it commits or fails. */
@@ -291,6 +297,7 @@ export function register({
     color: stack.color,
     icon: stack.icon,
     ...(inOwnWindow(stack) && { ownWindow: true as const }),
+    ...(stack.folderId !== undefined && { folderId: stack.folderId }),
   })
   const currentOf = (stack: Stack) => ({
     id: stack.id,
@@ -338,7 +345,13 @@ export function register({
       recent: recentIds(),
       ...closedIn(null),
       ...(breadcrumbs && { breadcrumbs }),
+      ...storedFolders(),
     }
+  }
+
+  const storedFolders = () => {
+    const all = folders.list()
+    return { ...(all.length > 0 && { folders: all }), ...(folderView && { folderView }) }
   }
 
   let systemSent = JSON.stringify(system.state())
@@ -365,6 +378,7 @@ export function register({
       stacks: [...stacks.values()],
       home,
       ...(breadcrumbs && { breadcrumbs }),
+      ...storedFolders(),
     })
     record(() => archive.sync(stacks.values(), Date.now()))
     publish()
@@ -452,6 +466,8 @@ export function register({
 
   const addStack = (added = newStack(randomUUID(), Date.now())): LookedStack => {
     const stack = giveLook(added, stacks.values())
+    // A closed stack comes back; its folder may be gone.
+    if (!folders.get(stack.folderId)) delete stack.folderId
     // New stacks go on top of the order.
     place(stack, 0)
     // Keep at most MAX_STACKS: the least recently used other stacks go.
@@ -654,6 +670,9 @@ export function register({
       if (stack.id === currentId || inOwnWindow(stack)) trimToActive(stack)
       else closeStack(stack)
     }
+    // Their names tell what was read, too.
+    const kept = [...stacks.values()].map((stack) => stack.folderId)
+    folders.keepOnly((id) => kept.some((folderId) => isInside(folders.list(), folderId, id)))
     changed()
   })
 
@@ -849,7 +868,14 @@ export function register({
     }
     changed()
   }
-  ipc.handle(channels.create, openNewStack)
+  ipc.handle(channels.create, (folderId) => {
+    const folder = folderId === undefined ? null : parseFolder(channels.create, folderId)
+    openNewStack()
+    const stack = current()
+    if (!folder || !stack) return
+    stack.folderId = folder.id
+    changed()
+  })
 
   const parseAddress = (value: unknown): string => {
     const url = parseHome(value)
@@ -884,6 +910,17 @@ export function register({
   // The assistant's new_stack tool (and macros replaying it) open stacks like Ctrl/Cmd+N;
   // list_stacks and the stack count in its browser state read them; switch_stack, close_stack and
   // close_page act like the overview's cards and × and the tree's ×.
+  const stackNamed = (name: string): Stack => {
+    const stack = name ? byName(name) : undefined
+    if (!stack) throw new TypeError(`No stack is named @${name}. Call list_stacks to see them.`)
+    return stack
+  }
+  const folderNamed = (path: string): StackFolder => {
+    const folder = folderAt(folders.list(), splitPath(path))
+    if (!folder) throw new TypeError(`There is no folder ${path}. Call list_stacks to see them.`)
+    // The one kept, not the copy that was listed.
+    return folders.get(folder.id)!
+  }
   provideStacks((from) => ({
     open: () => {
       const own = windowIn(from)
@@ -896,6 +933,7 @@ export function register({
         rootTitle: rootTitle(stack),
         current: stack === (windowIn(from)?.stack ?? current()),
         imported: stack.imported !== undefined,
+        ...(stack.folderId !== undefined && { folder: pathName(folders.list(), stack.folderId) }),
         pages: pageRefs(rows(stack)).map((row) => ({
           title: row.title,
           url: row.url,
@@ -945,6 +983,39 @@ export function register({
       if (removeBranch(stack, row.id) && tabOfStack.has(stack.id)) goToNode(stack, stack.activeId!)
       changed()
       return true
+    },
+    folders: {
+      list: () =>
+        folders.list().map(({ id }) => ({
+          path: pathName(folders.list(), id),
+          stacks: inOrder().filter((stack) => stack.folderId === id).length,
+          folders: folders.list().filter((folder) => folder.parentId === id).length,
+        })),
+      group: (names, path) => {
+        const grouped = names.map(stackNamed)
+        const to = splitPath(path)
+        const folder = to.length === 0 ? null : folders.ensure(to)
+        grouped.forEach((stack) => putInto(stack, folder?.id ?? null))
+        changed()
+        return pathName(folders.list(), folder?.id)
+      },
+      move: (path, wanted) => {
+        const folder = folderNamed(path)
+        const to = splitPath(wanted)
+        const name = to.pop()
+        if (name === undefined) throw new TypeError('A folder needs a name.')
+        // Checked before a missing folder on the way is made.
+        const above = splitPath(path).map((part) => part.toLowerCase())
+        if (above.length <= to.length && above.every((part, n) => part === to[n]!.toLowerCase())) {
+          throw new TypeError('A folder can’t be put into itself or a folder inside it.')
+        }
+        folders.move(folder, to.length === 0 ? null : folders.ensure(to).id)
+        folders.rename(folder, name)
+        changed()
+        return pathName(folders.list(), folder.id)
+      },
+      remove: (path) => removeFolder(folderNamed(path)),
+      open: (path) => openFolder(folderNamed(path)),
     },
   }))
   /** Shows the next stack in the browser window after `leave` took the current one out of it. */
@@ -1071,6 +1142,133 @@ export function register({
     if (!inOwnWindow(stack)) raise(window)
     switchTo(stack)
   }
+
+  const parseFolder = (channel: string, value: unknown): StackFolder => {
+    const folder = folders.get(value)
+    if (!folder) throw new TypeError(`${channel} expects the id of a folder`)
+    return folder
+  }
+  /** A folder's id, or null for the top level. */
+  const parsePlace = (channel: string, value: unknown) =>
+    value === null ? null : parseFolder(channel, value).id
+  const parseFolderName = (channel: string, value: unknown): string => {
+    if (typeof value !== 'string' || value.length > 200) {
+      throw new TypeError(`${channel} expects a name of at most 200 characters`)
+    }
+    return value
+  }
+  const fieldsOf = (value: unknown) =>
+    (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const putInto = (stack: Stack, folderId: string | null) => {
+    if (folderId === null) delete stack.folderId
+    else stack.folderId = folderId
+  }
+  const removeFolder = (folder: StackFolder) => {
+    folders.remove(folder)
+    for (const stack of stacks.values()) {
+      if (stack.folderId === folder.id) putInto(stack, folder.parentId)
+    }
+    changed()
+  }
+  ipc.handle(channels.createFolder, (value) => {
+    const { name, parentId } = fieldsOf(value)
+    const { id } = folders.create(
+      parseFolderName(channels.createFolder, name),
+      parsePlace(channels.createFolder, parentId),
+    )
+    changed()
+    return id
+  })
+  ipc.handle(channels.renameFolder, (value) => {
+    const { folderId, name } = fieldsOf(value)
+    folders.rename(
+      parseFolder(channels.renameFolder, folderId),
+      parseFolderName(channels.renameFolder, name),
+    )
+    changed()
+  })
+  ipc.handle(channels.removeFolder, (value) =>
+    removeFolder(parseFolder(channels.removeFolder, value)),
+  )
+  ipc.handle(channels.moveToFolder, (value) => {
+    const { stackIds, folderIds, folderId } = fieldsOf(value)
+    if (!Array.isArray(stackIds) || !Array.isArray(folderIds)) {
+      throw new TypeError(`${channels.moveToFolder} expects { stackIds, folderIds, folderId }`)
+    }
+    const place = parsePlace(channels.moveToFolder, folderId)
+    const movedStacks = stackIds.map((id) => parseStackId(channels.moveToFolder, id))
+    const movedFolders = folderIds.map((id) => parseFolder(channels.moveToFolder, id))
+    // All or nothing.
+    if (movedFolders.some((folder) => !folders.canMove(folder, place))) {
+      throw new TypeError(`${channels.moveToFolder}: a folder can't be put into itself`)
+    }
+    movedFolders.forEach((folder) => folders.move(folder, place))
+    movedStacks.forEach((stack) => putInto(stack, place))
+    changed()
+  })
+  ipc.handle(channels.setFolderView, (value) => {
+    if (typeof value !== 'boolean') {
+      throw new TypeError(`${channels.setFolderView} expects a boolean`)
+    }
+    folderView = value
+    changed()
+  })
+
+  /** Puts a window where `box` is, whatever state it was in. */
+  const placeWindow = (target: BrowserWindow, box: Box) => {
+    if (target.isFullScreen()) target.setFullScreen(false)
+    if (target.isMinimized() || target.isMaximized()) target.restore()
+    // On Windows a window's bounds have an invisible border to resize it by, all but the outermost
+    // pixel of its frame: without it the windows would stand apart.
+    const frame =
+      process.platform === 'win32' ? target.getContentBounds().x - target.getBounds().x : 0
+    target.setBounds(withBorder(box, Math.max(0, frame - 1)))
+  }
+  /**
+   * Shows a folder's stacks in windows of their own that share the browser window's screen, the
+   * first one in use (ADR 0044). Returns how many of them fit.
+   */
+  const openFolder = (folder: StackFolder) => {
+    const inside = inOrder().filter((s) => s.folderId === folder.id && s.activeId !== null)
+    if (folders.hasFolders(folder.id)) {
+      throw new TypeError(`The folder ${folder.name} has folders inside; open one of those.`)
+    }
+    if (inside.length === 0) throw new TypeError(`The folder ${folder.name} has no pages to show.`)
+    const area = screen.getDisplayMatching(window.getBounds()).workArea
+    const shown = inside.slice(0, windowsThatFit(area))
+    const boxes = tiles(shown.length, area)
+    const opening = new Set<string>()
+    const useFirst = () => {
+      const first = windows.get(shown[0]!.id)
+      if (opening.size > 0 || !first) return
+      raise(first.window)
+      tabs.focus(tabOfStack.get(shown[0]!.id)!)
+    }
+    // The current one last: the browser window then goes on to a stack that stays there.
+    const isCurrent = (stack: Stack) => Number(stack.id === currentId)
+    for (const stack of [...shown].sort((a, b) => isCurrent(a) - isCurrent(b))) {
+      const isNew = !inOwnWindow(stack)
+      if (isNew) {
+        opening.add(stack.id)
+        showInWindow(stack)
+      }
+      const { window: target } = windows.get(stack.id)!
+      placeWindow(target, boxes[shown.indexOf(stack)]!)
+      if (!isNew) raise(target)
+      else {
+        target.once('show', () => {
+          opening.delete(stack.id)
+          useFirst()
+        })
+      }
+    }
+    useFirst()
+    return { opened: shown.length, stacks: inside.length }
+  }
+  ipc.handle(channels.openFolder, (value) => {
+    openFolder(parseFolder(channels.openFolder, value))
+  })
+
   ipc.handle(channels.openWindow, (value) => showInWindow(parseStackId(channels.openWindow, value)))
   ipc.handle(channels.close, (value) => {
     if (value === SYSTEM_STACK && system.size > 0) {

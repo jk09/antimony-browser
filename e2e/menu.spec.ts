@@ -7,6 +7,7 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from '@playwright/test'
 import { MENU_BAR, newProfile } from './profile'
@@ -53,6 +54,9 @@ const openMenu = async (app: ElectronApplication, window: Page, name: string) =>
   await expect(menu).toBeVisible()
   return menu
 }
+/** Clicks an item. The menu's view closes on the click, so a plain `click()` may lose its answer. */
+const pick = (item: Locator) =>
+  item.evaluate((button: HTMLElement) => void setTimeout(() => button.click()))
 /** Where the page view is, and what the keyboard goes to. */
 const pageView = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => {
@@ -98,7 +102,7 @@ test('the menu bar stays visible, opens over the page and acts where the user wa
     const edit = await openMenu(app, window, 'Edit')
     // Over the page, which stays where it is.
     expect((await pageView(app)).box).toEqual(box)
-    await edit.getByRole('menuitem', { name: 'Select All' }).click()
+    await pick(edit.getByRole('menuitem', { name: 'Select All' }))
     await expect.poll(selected).toBe('page text'.length)
     await expect.poll(() => popups(app).length).toBe(0)
     await expect.poll(async () => (await pageView(app)).focused).toBe(true)
@@ -112,7 +116,7 @@ test('the menu bar stays visible, opens over the page and acts where the user wa
 
     // A menu item that asks for the prompt gets it.
     const file = await openMenu(app, window, 'File')
-    await file.getByRole('menuitem', { name: /^Prompt…/ }).click()
+    await pick(file.getByRole('menuitem', { name: /^Prompt…/ }))
     await expect(prompt).toBeFocused()
 
     // Under the overview of all stacks it stays visible too.
