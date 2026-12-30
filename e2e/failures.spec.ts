@@ -76,6 +76,16 @@ async function go(window: Page, url: string) {
   await prompt.press('Escape')
   await prompt.press('Enter')
 }
+/** Follows a link of the page, so the next page opens in the same stack (typed ones get their own). */
+const follow = (app: ElectronApplication, url: string) =>
+  app.evaluate(({ BrowserWindow }, target) => {
+    const view = BrowserWindow.getAllWindows()[0]!.contentView.children.find(
+      (child) => 'webContents' in child,
+    ) as Electron.WebContentsView
+    void view.webContents
+      .executeJavaScript(`setTimeout(() => location.assign(${JSON.stringify(target)}))`, true)
+      .catch(() => {})
+  }, url)
 /** The page's address, and whether it is in view. */
 const page = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => {
@@ -94,7 +104,7 @@ test('a page that can’t load says why, tries again and leads back', async () =
     await go(window, `${origin}/first`)
     await expect.poll(() => page(app)).toEqual({ title: 'Fine /first', visible: true })
 
-    await go(window, 'http://no-such-host.invalid/')
+    await follow(app, 'http://no-such-host.invalid/')
     const heading = window.getByRole('heading', { level: 1 })
     await expect(heading).toHaveText('Can’t find no-such-host.invalid')
     expect((await page(app))?.visible).toBe(false)
@@ -120,13 +130,14 @@ test('a stuck page can be left, a slow one is waited for', async () => {
     await expect
       .poll(() => page(app), { timeout: 12_000 })
       .toEqual({ title: 'Fine /slow', visible: true })
-    await go(window, `${origin}/loop`)
+    await follow(app, `${origin}/loop`)
     await expect.poll(async () => (await page(app))?.title).toBe('Loop')
     await window.waitForTimeout(500)
-    await go(window, `${origin}/next`)
+    await window.evaluate('window.antimony.navigation.back()')
+    // The wait of /slow again, after the stuck page was ended.
     await expect
-      .poll(() => page(app), { timeout: 12_000 })
-      .toEqual({ title: 'Fine /next', visible: true })
+      .poll(() => page(app), { timeout: 15_000 })
+      .toEqual({ title: 'Fine /slow', visible: true })
     // Ended on purpose: nothing to report.
     expect(await popups(app)).toEqual([])
   } finally {

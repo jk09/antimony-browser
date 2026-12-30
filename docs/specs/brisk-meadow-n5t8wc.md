@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | An address typed in the prompt opens its page in a new stack |
 | **Spec ID** | brisk-meadow-n5t8wc |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 15:15 +00:00 |
-| **Last updated** | 2026-12-30 15:15 +00:00 |
+| **Last updated** | 2026-12-30 15:25 +00:00 |
 | **Affected features** | stacks, prompt, agent (its help text) |
 | **Target release** | 0.1.0 |
 | **Related links** | [branching-trail-k4w9zp](./branching-trail-k4w9zp.md) (stacks), [paired-beacon-w8n3qk](./paired-beacon-w8n3qk.md) (a prompt per window) |

@@ -80,7 +80,7 @@
 - [x] An unknown host, a refused connection and a self-signed certificate each show their own message; *Try again* loads the page once it is reachable.
 - [x] Back after a failed load shows the page that was open before.
 - [x] A crashed page shows a message, and reloading brings it back.
-- [x] Entering another address on a page in an endless loop loads that address, without a crash report.
+- [x] Going back from a page in an endless loop shows the page before it, without a crash report.
 - [x] A slow server doesn't end the page.
 - [x] After a crash of the chrome UI the prompt is back and the page is still there.
 - [x] A part of the chrome UI that throws is replaced by a message; the prompt still works.
@@ -98,3 +98,4 @@
 
 - The owner approved the list of missing things in the project instead of this file.
 - The bar for a page that doesn't respond has no automated test in the real app: Chromium doesn't report such pages while a debugger (Playwright) is attached. It was tried by script on Linux, which found that updating the page view inside Chromium's `responsive` event crashes the browser; the update now waits for the event to end.
+- An address typed in the prompt opens a new stack since PR 177, so a stuck page is left by going back, reloading or an address the assistant opens. The stuck page stays in its stack until then.
