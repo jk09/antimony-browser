@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The assistant's answers are formatted, and the pages they name can be clicked |
 | **Spec ID** | clickable-heron-q4v7md |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-30 16:12 +00:00 |
-| **Last updated** | 2026-12-30 16:26 +00:00 |
+| **Last updated** | 2026-12-30 16:45 +00:00 |
 | **Affected features** | agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0043](../adr/0043-draw-answers-from-marked-tokens.md) |
