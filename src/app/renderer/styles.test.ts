@@ -1,6 +1,6 @@
 // The built-in palettes follow the contrast rules generated themes must meet (WCAG 2.2 AA).
 import { describe, expect, it } from 'vitest'
-import { contrast, type Hex } from '../../features/appearance/shared/contrast'
+import { contrast, type Hex } from '../../shared/contrast'
 import {
   checkTheme,
   colorTokens,

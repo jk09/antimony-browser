@@ -2,7 +2,7 @@
 // light/dark scheme, checked against WCAG 2.2 AA. Pure; used by main (parsing the model's answer,
 // the store) and the UI (applying it).
 import type { StackColor } from '../../stacks/ipc'
-import { contrast, isHex, repair, type Hex } from './contrast'
+import { contrast, isHex, repair, type Hex } from '../../../shared/contrast'
 
 export const colorTokens = [
   'toolbar-bg',

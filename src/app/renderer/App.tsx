@@ -14,6 +14,7 @@ import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
 import { StackOverview } from '../../features/stacks/ui/StackOverview'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { ImportStep } from '../../features/import/ui/ImportStep'
+import { ViewerBar } from '../../features/viewer/ui/ViewerBar'
 import { WelcomeView } from '../../features/welcome/ui/WelcomeView'
 import { Assistant } from './Assistant'
 
@@ -38,6 +39,7 @@ export function App() {
                   Chromium {chrome} · Electron {electron}
                 </p>
               </PageArea>
+              <ViewerBar />
               <FindBar />
             </div>
           </ActingFrame>

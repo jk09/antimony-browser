@@ -452,6 +452,10 @@ describe('Prompt', () => {
     press(box, 'Enter')
     await waitFor(() => expect(api.history.requestMap).toHaveBeenCalled())
 
+    type(box, '/viewer')
+    press(box, 'Enter')
+    await waitFor(() => expect(api.viewer.toggle).toHaveBeenCalled())
+
     api.history.current.mockResolvedValue({
       id: 7,
       url: 'https://example.com/',

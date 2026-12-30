@@ -1,6 +1,7 @@
 import type { PageControls } from '../../navigation/main'
 import { filledPassword } from '../../passwords/main'
-import { scriptSource } from '../shared/page-scripts'
+import { leaveSimplified } from '../../viewer/main'
+import { inspectElement, scriptSource, scrollPage } from '../shared/page-scripts'
 import type { PageKey } from '../shared/tool-specs'
 import { ToolError, type BrowserPort } from './tools'
 
@@ -41,8 +42,15 @@ export function pageBrowser(page: PageControls): BrowserPort {
     stop: () => page.stop(),
     waitForLoad: (timeoutMs) => page.waitForLoad(timeoutMs),
     hasPage: () => page.contents() !== null,
-    run: (script, args) =>
-      contents().executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: scriptSource(script, args) }]),
+    async run(script, args) {
+      const target = contents()
+      // Acting needs the page itself, not its simplified copy over it.
+      const acts: unknown[] = [inspectElement, scrollPage]
+      if (acts.includes(script)) await leaveSimplified(target)
+      return target.executeJavaScriptInIsolatedWorld(WORLD_ID, [
+        { code: scriptSource(script, args) },
+      ])
+    },
     async capture() {
       const target = contents()
       if ((await filledPassword(target)).shown) {
@@ -70,6 +78,7 @@ export function pageBrowser(page: PageControls): BrowserPort {
     },
     async pressKey(key) {
       const target = contents()
+      await leaveSimplified(target)
       target.focus()
       const keyCode = keyCodes[key]
       target.sendInputEvent({ type: 'keyDown', keyCode })

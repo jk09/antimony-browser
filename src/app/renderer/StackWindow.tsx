@@ -6,6 +6,7 @@ import { FindBar } from '../../features/find/ui/FindBar'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { StacksPanel } from '../../features/stacks/ui/StacksPanel'
 import { useLive } from '../../features/stacks/ui/parts'
+import { ViewerBar } from '../../features/viewer/ui/ViewerBar'
 import type { StacksState } from '../../features/stacks/ipc'
 import { Assistant } from './Assistant'
 
@@ -31,6 +32,7 @@ export function StackWindow() {
           <ActingFrame>
             <div className="page-column">
               <PageArea />
+              <ViewerBar />
               <FindBar />
             </div>
           </ActingFrame>
