@@ -70,7 +70,7 @@ describe('StackOverview', () => {
     expect(dialog()).toBeNull()
     await command('overview-next')
     expect(dialog()).toBeTruthy()
-    expect(api.stacks.overviewShown).toHaveBeenLastCalledWith(true)
+    await vi.waitFor(() => expect(api.stacks.overviewShown).toHaveBeenLastCalledWith(true))
     expect(document.activeElement).toBe(box())
     expect(names()).toEqual(['news', 'home', 'docs'])
     expect(selected()).toEqual(['docs'])
@@ -126,6 +126,38 @@ describe('StackOverview', () => {
     expect(api.stacks.switch).toHaveBeenCalledWith('s3')
     expect(dialog()).toBeNull()
     expect(api.prompt.focusPage).not.toHaveBeenCalled()
+  })
+
+  it('shows the page through it, hiding the page itself only then', async () => {
+    const { api, command, emit } = await setup()
+    let arrive = (_picture: string | null) => {}
+    api.stacks.coverForOverview.mockImplementation(
+      () => new Promise((resolve) => (arrive = resolve)),
+    )
+    const behind = () => document.querySelector('.overview-behind')
+    await command('overview')
+    // It has the keyboard at once, but can't be seen yet.
+    expect(document.activeElement).toBe(box())
+    expect(dialog()!.classList).toContain('opening')
+    expect(api.stacks.overviewShown).not.toHaveBeenCalled()
+    await act(async () => arrive('data:image/jpeg;base64,AA'))
+    expect(dialog()!.classList).not.toContain('opening')
+    expect(behind()!.querySelector('img')!.src).toBe('data:image/jpeg;base64,AA')
+    await vi.waitFor(() => expect(api.stacks.overviewShown).toHaveBeenCalledWith(true))
+
+    // Another stack is current now: its page isn't the one in the picture.
+    await act(async () => emit.stacks({ ...three, current: { ...three.current!, id: 's2' } }))
+    expect(behind()!.querySelector('img')).toBeNull()
+
+    // Closed before the picture came: neither the overview nor a hidden page is left behind.
+    await key('Escape')
+    api.stacks.overviewShown.mockClear()
+    await command('overview')
+    await key('Escape')
+    await act(async () => arrive('data:image/jpeg;base64,AA'))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(behind()).toBeNull()
+    expect(api.stacks.overviewShown).not.toHaveBeenCalledWith(true)
   })
 
   it('goes by an order that arrived just ahead of the keys', async () => {

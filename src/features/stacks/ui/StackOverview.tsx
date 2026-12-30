@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -29,6 +30,47 @@ import { useNear } from './useNear'
 const MAX_LISTED = 3
 
 const report = (reason: unknown) => console.error(reason)
+
+/** The page behind the overview: its picture and the stack it was taken in. */
+interface Behind {
+  picture: string | null
+  stackId: string | null
+}
+
+/** Resolves when the picture can be drawn at once, or never will be. */
+async function decoded(url: string): Promise<void> {
+  const image = new Image()
+  image.src = url
+  await image.decode?.().catch(report)
+}
+
+/** Resolves after the next frame; a window out of sight draws none, so not much later than that. */
+const painted = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 50)
+    requestAnimationFrame(() => setTimeout(resolve))
+  })
+
+/** The page's picture where the page is, under the see-through overview. */
+function PagePicture({ picture }: { picture: string | null }) {
+  const [style, setStyle] = useState<CSSProperties>()
+  useLayoutEffect(() => {
+    const place = () => {
+      const area = document.querySelector('.page-area')?.getBoundingClientRect()
+      if (area) {
+        setStyle({ left: area.left, top: area.top, width: area.width, height: area.height })
+      }
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [])
+  return (
+    <div className="overview-behind" style={style} aria-hidden="true">
+      {picture && <img src={picture} alt="" draggable={false} />}
+    </div>
+  )
+}
 
 /** The picture of the page last visited in a stack, asked for when its card comes into view. */
 function CardPicture({ stack }: { stack: StackSummary }) {
@@ -62,7 +104,7 @@ function CardPicture({ stack }: { stack: StackSummary }) {
 /**
  * All stacks as cards over the whole window, to switch between them. Ctrl+Tab opens it on the
  * stack used before the current one and, pressed again, goes on to older ones; it stays open when
- * the keys go up, until a stack is chosen or Escape is pressed. Typing searches the stacks' names and
+ * the keys go up, until a stack is chosen or Escape is pressed. The window shows through it. Typing searches the stacks' names and
  * their pages' titles, addresses and topics. The page view would cover it, so main hides that
  * while it is open (`overviewShown`).
  */
@@ -81,6 +123,13 @@ export function StackOverview() {
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null)
   /** The stack whose colour and icon are being chosen, and where. */
   const [styling, setStyling] = useState<{ id: string; left: number; top: number } | null>(null)
+  /**
+   * What shows through: the page's picture, over the page area, and the stack it belongs to. Null
+   * while that is fetched; the overview has the keyboard already but can't be seen.
+   */
+  const [behind, setBehind] = useState<Behind | null>(null)
+  /** Counts openings, so that a picture arriving after the overview closed is dropped. */
+  const opening = useRef(0)
   const box = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const recent = useRef<string[] | null>(null)
@@ -125,7 +174,9 @@ export function StackOverview() {
   }, [api])
 
   const dismiss = useCallback(() => {
+    opening.current++
     setOpen(false)
+    setBehind(null)
     setQuery('')
     setDrag(null)
     setRenaming(null)
@@ -179,7 +230,21 @@ export function StackOverview() {
     if (open) return
     setOpen(true)
     loadIndex()
-    api.stacks.overviewShown(true).catch(report)
+    void reveal()
+  }
+  /** Shows the overview over a picture of the page, then lets main hide the page itself. */
+  const reveal = async () => {
+    const mine = ++opening.current
+    const picture = await api.stacks.coverForOverview().catch((reason: unknown) => {
+      report(reason)
+      return null
+    })
+    if (picture) await decoded(picture)
+    if (mine !== opening.current) return
+    setBehind({ picture, stackId: currentId })
+    // Drawn before the page goes, or the empty page area would flash.
+    await painted()
+    if (mine === opening.current) await api.stacks.overviewShown(true).catch(report)
   }
 
   // A command can arrive before the state sent just ahead of it is rendered.
@@ -358,226 +423,232 @@ export function StackOverview() {
   const cardId = (stack: StackSummary) => `${id}-${stack.id}`
 
   return (
-    <div
-      ref={box}
-      className="stack-overview"
-      role="dialog"
-      aria-modal="true"
-      aria-label="All stacks"
-      onKeyDown={onKeyDown}
-      onMouseDown={(event) => {
-        // A press beside the cards must not take the keyboard from the search.
-        if (
-          !(event.target as Element).closest('button, input, .overview-card, .stack-look-picker')
-        ) {
-          event.preventDefault()
-        }
-      }}
-    >
-      <div className="overview-bar">
-        <input
-          ref={search}
-          className="stack-search"
-          type="text"
-          role="combobox"
-          aria-label="Search all stacks"
-          aria-autocomplete="list"
-          aria-expanded={shown.length > 0}
-          aria-controls={`${id}-cards`}
-          aria-activedescendant={target && cardId(target.stack)}
-          placeholder={`Search ${counted(all.length, 'stack')} by name, page or topic`}
-          spellCheck={false}
-          autoComplete="off"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setSelected(null)
-          }}
-        />
-        <button
-          type="button"
-          className="stack-action"
-          aria-label="Open a new stack"
-          title={`New stack (${hint('new')})`}
-          onClick={() => {
-            close()
-              .then(() => api.stacks.create())
-              .catch(report)
-          }}
-        >
-          +
-        </button>
-      </div>
-      <span className="visually-hidden" role="status">
-        {searching ? `${counted(shown.length, 'stack')}, ${counted(pageCount, 'page')}` : ''}
-      </span>
-      {searching && shown.length === 0 && <p className="overview-empty">No matching stacks</p>}
-      <ul id={`${id}-cards`} className="overview-cards">
-        {shown.map(({ stack, pages }, n) => (
-          <li
-            key={stack.id}
-            id={cardId(stack)}
-            data-stack-id={stack.id}
-            className={[
-              'overview-card',
-              stack.id === currentId && 'current',
-              n === at && 'selected',
-              drag?.id === stack.id && 'dragging',
-              drag?.gap === n && 'drop-before',
-              drag?.gap === n + 1 && n === shown.length - 1 && 'drop-after',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            aria-selected={n === at}
-            draggable={canReorder && !stack.system && renaming === null}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move'
-              event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
-              setDrag({ id: stack.id, gap: null })
+    <>
+      {/* Another stack's page took its place (the current one was closed here): not this picture. */}
+      {behind && <PagePicture picture={behind.stackId === currentId ? behind.picture : null} />}
+      <div
+        ref={box}
+        className={behind ? 'stack-overview' : 'stack-overview opening'}
+        role="dialog"
+        aria-modal="true"
+        aria-label="All stacks"
+        onKeyDown={onKeyDown}
+        onMouseDown={(event) => {
+          // A press beside the cards must not take the keyboard from the search.
+          if (
+            !(event.target as Element).closest('button, input, .overview-card, .stack-look-picker')
+          ) {
+            event.preventDefault()
+          }
+        }}
+      >
+        <div className="overview-bar">
+          <input
+            ref={search}
+            className="stack-search"
+            type="text"
+            role="combobox"
+            aria-label="Search all stacks"
+            aria-autocomplete="list"
+            aria-expanded={shown.length > 0}
+            aria-controls={`${id}-cards`}
+            aria-activedescendant={target && cardId(target.stack)}
+            placeholder={`Search ${counted(all.length, 'stack')} by name, page or topic`}
+            spellCheck={false}
+            autoComplete="off"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSelected(null)
             }}
-            onDragOver={(event) => onDragOver(event, n)}
-            onDrop={onDrop}
-            onDragEnd={() => setDrag(null)}
-            // Anything on the card that isn't a control of its own switches to the stack.
-            onClick={(event) => {
-              if ((event.target as Element).closest('button, input')) return
-              if (event.shiftKey) openWindow(stack)
-              else void choose(stack.id)
+          />
+          <button
+            type="button"
+            className="stack-action"
+            aria-label="Open a new stack"
+            title={`New stack (${hint('new')})`}
+            onClick={() => {
+              close()
+                .then(() => api.stacks.create())
+                .catch(report)
             }}
           >
-            <div className="overview-head">
-              {stack.system ? (
-                <span className="stack-look system">
-                  <StackBadge color={stack.color} icon={stack.icon} system />
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="stack-look"
-                  aria-label={`Colour and icon of ${labelOf(stack)}`}
-                  aria-haspopup="dialog"
-                  aria-expanded={styling?.id === stack.id}
-                  title="Change colour and icon"
-                  onClick={(event) => toggleLook(event, stack)}
-                >
-                  <StackBadge color={stack.color} icon={stack.icon} />
-                </button>
-              )}
-              {renaming?.id === stack.id ? (
-                <span className="overview-title stack-rename">
-                  <input
-                    className="stack-rename-input"
-                    aria-label={`New name for ${labelOf(stack)}`}
-                    aria-describedby={`${id}-rename-note`}
-                    value={renaming.text}
-                    spellCheck={false}
-                    autoComplete="off"
-                    // Takes focus with the name selected, ready to be typed over.
-                    ref={(input) => {
-                      if (input && document.activeElement !== input) {
-                        input.focus()
-                        input.select()
-                      }
-                    }}
-                    onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter' && event.key !== 'Escape') return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      endRename(event.key === 'Enter')
-                    }}
-                    onBlur={() => endRename(false, false)}
-                  />
-                  <span id={`${id}-rename-note`} className="overview-detail">
-                    {renamePreview(renaming)
-                      ? `Enter: ${renamePreview(renaming)} · Escape: cancel`
-                      : 'Use letters or digits · Escape: cancel'}
+            +
+          </button>
+        </div>
+        <span className="visually-hidden" role="status">
+          {searching ? `${counted(shown.length, 'stack')}, ${counted(pageCount, 'page')}` : ''}
+        </span>
+        {searching && shown.length === 0 && <p className="overview-empty">No matching stacks</p>}
+        <ul id={`${id}-cards`} className="overview-cards">
+          {shown.map(({ stack, pages }, n) => (
+            <li
+              key={stack.id}
+              id={cardId(stack)}
+              data-stack-id={stack.id}
+              className={[
+                'overview-card',
+                stack.id === currentId && 'current',
+                n === at && 'selected',
+                drag?.id === stack.id && 'dragging',
+                drag?.gap === n && 'drop-before',
+                drag?.gap === n + 1 && n === shown.length - 1 && 'drop-after',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-selected={n === at}
+              draggable={canReorder && !stack.system && renaming === null}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('text/plain', stack.name ? `@${stack.name}` : '')
+                setDrag({ id: stack.id, gap: null })
+              }}
+              onDragOver={(event) => onDragOver(event, n)}
+              onDrop={onDrop}
+              onDragEnd={() => setDrag(null)}
+              // Anything on the card that isn't a control of its own switches to the stack.
+              onClick={(event) => {
+                if ((event.target as Element).closest('button, input')) return
+                if (event.shiftKey) openWindow(stack)
+                else void choose(stack.id)
+              }}
+            >
+              <div className="overview-head">
+                {stack.system ? (
+                  <span className="stack-look system">
+                    <StackBadge color={stack.color} icon={stack.icon} system />
                   </span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="overview-title"
-                  aria-current={stack.id === currentId ? 'true' : undefined}
-                  title={stack.rootTitle}
-                  onClick={(event) => (event.shiftKey ? openWindow(stack) : void choose(stack.id))}
-                >
-                  <span className="overview-name">
-                    <Highlight text={labelOf(stack)} query={query} />
+                ) : (
+                  <button
+                    type="button"
+                    className="stack-look"
+                    aria-label={`Colour and icon of ${labelOf(stack)}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={styling?.id === stack.id}
+                    title="Change colour and icon"
+                    onClick={(event) => toggleLook(event, stack)}
+                  >
+                    <StackBadge color={stack.color} icon={stack.icon} />
+                  </button>
+                )}
+                {renaming?.id === stack.id ? (
+                  <span className="overview-title stack-rename">
+                    <input
+                      className="stack-rename-input"
+                      aria-label={`New name for ${labelOf(stack)}`}
+                      aria-describedby={`${id}-rename-note`}
+                      value={renaming.text}
+                      spellCheck={false}
+                      autoComplete="off"
+                      // Takes focus with the name selected, ready to be typed over.
+                      ref={(input) => {
+                        if (input && document.activeElement !== input) {
+                          input.focus()
+                          input.select()
+                        }
+                      }}
+                      onChange={(event) => setRenaming({ ...renaming, text: event.target.value })}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== 'Escape') return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        endRename(event.key === 'Enter')
+                      }}
+                      onBlur={() => endRename(false, false)}
+                    />
+                    <span id={`${id}-rename-note`} className="overview-detail">
+                      {renamePreview(renaming)
+                        ? `Enter: ${renamePreview(renaming)} · Escape: cancel`
+                        : 'Use letters or digits · Escape: cancel'}
+                    </span>
                   </span>
-                  <span className="overview-detail">
-                    {stack.ownWindow && 'Own window · '}
-                    {counted(stack.pages, 'page')} ·{' '}
-                    <Highlight text={stack.rootTitle} query={query} />
-                  </span>
-                </button>
-              )}
-              <AudioButton stack={stack} label={labelOf(stack)} />
-              {!stack.system && renaming?.id !== stack.id && (
+                ) : (
+                  <button
+                    type="button"
+                    className="overview-title"
+                    aria-current={stack.id === currentId ? 'true' : undefined}
+                    title={stack.rootTitle}
+                    onClick={(event) =>
+                      event.shiftKey ? openWindow(stack) : void choose(stack.id)
+                    }
+                  >
+                    <span className="overview-name">
+                      <Highlight text={labelOf(stack)} query={query} />
+                    </span>
+                    <span className="overview-detail">
+                      {stack.ownWindow && 'Own window · '}
+                      {counted(stack.pages, 'page')} ·{' '}
+                      <Highlight text={stack.rootTitle} query={query} />
+                    </span>
+                  </button>
+                )}
+                <AudioButton stack={stack} label={labelOf(stack)} />
+                {!stack.system && renaming?.id !== stack.id && (
+                  <button
+                    type="button"
+                    className="stack-action overview-more"
+                    aria-label={`Rename ${labelOf(stack)}`}
+                    title="Rename (F2)"
+                    onClick={() => startRename(stack)}
+                  >
+                    ✎
+                  </button>
+                )}
+                {!stack.system && !stack.ownWindow && stack.pages > 0 && (
+                  <button
+                    type="button"
+                    className="stack-action overview-more"
+                    aria-label={`Open ${labelOf(stack)} in a new window`}
+                    title="Open in a new window (Shift+Enter)"
+                    onClick={() => openWindow(stack)}
+                  >
+                    <WindowIcon />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="stack-action overview-more"
-                  aria-label={`Rename ${labelOf(stack)}`}
-                  title="Rename (F2)"
-                  onClick={() => startRename(stack)}
+                  aria-label={`Close ${labelOf(stack)}`}
+                  title="Close stack"
+                  onClick={() => closeStack(stack)}
                 >
-                  ✎
+                  ×
                 </button>
+              </div>
+              {pages.length > 0 && (
+                <FoundPages
+                  stack={stack}
+                  found={pages}
+                  pages={pagesOf.get(stack.id)}
+                  query={query}
+                  onPick={(page) => void choose(stack.id, page)}
+                />
               )}
-              {!stack.system && !stack.ownWindow && stack.pages > 0 && (
-                <button
-                  type="button"
-                  className="stack-action overview-more"
-                  aria-label={`Open ${labelOf(stack)} in a new window`}
-                  title="Open in a new window (Shift+Enter)"
-                  onClick={() => openWindow(stack)}
-                >
-                  <WindowIcon />
-                </button>
-              )}
-              <button
-                type="button"
-                className="stack-action overview-more"
-                aria-label={`Close ${labelOf(stack)}`}
-                title="Close stack"
-                onClick={() => closeStack(stack)}
-              >
-                ×
-              </button>
-            </div>
-            {pages.length > 0 && (
-              <FoundPages
-                stack={stack}
-                found={pages}
-                pages={pagesOf.get(stack.id)}
-                query={query}
-                onPick={(page) => void choose(stack.id, page)}
-              />
-            )}
-            <CardPicture stack={stack} />
-          </li>
-        ))}
-      </ul>
-      <p className="overview-hint">
-        {searching
-          ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
-          : 'Tab or arrows: choose · Enter: switch · Shift+Enter: new window · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
-      </p>
-      {styling && styled && (
-        <LookPicker
-          key={styled.id}
-          stack={styled}
-          label={labelOf(styled)}
-          left={styling.left}
-          top={styling.top}
-          onChange={(look) => api.stacks.setLook(styled.id, look).catch(report)}
-          onClose={(refocus) => {
-            setStyling(null)
-            if (refocus) focusSearch()
-          }}
-        />
-      )}
-    </div>
+              <CardPicture stack={stack} />
+            </li>
+          ))}
+        </ul>
+        <p className="overview-hint">
+          {searching
+            ? 'Tab or arrows: choose · Enter: switch · Ctrl+Enter: open the first page found · Esc: close'
+            : 'Tab or arrows: choose · Enter: switch · Shift+Enter: new window · F2: rename · Del: close stack · Alt+↑ ↓: move · Esc: close'}
+        </p>
+        {styling && styled && (
+          <LookPicker
+            key={styled.id}
+            stack={styled}
+            label={labelOf(styled)}
+            left={styling.left}
+            top={styling.top}
+            onChange={(look) => api.stacks.setLook(styled.id, look).catch(report)}
+            onClose={(refocus) => {
+              setStyling(null)
+              if (refocus) focusSearch()
+            }}
+          />
+        )}
+      </div>
+    </>
   )
 }
 

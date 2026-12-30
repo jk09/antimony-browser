@@ -95,6 +95,9 @@ import {
 } from './shared/tree'
 
 const PUBLISH_DELAY_MS = 16
+/** The page's picture behind the overview: blurred there, so it needn't be sharp. */
+const COVER_WIDTH = 1280
+const COVER_TIMEOUT_MS = 300
 const MAX_HOME_LENGTH = 2048
 /** Pictures on a square of the stack history. */
 const MAX_COVERS = 4
@@ -1155,11 +1158,37 @@ export function register({
   // is open, and tells the UI to close it when something else asks to be seen.
   let overview = false
   const showOverview = (shown: boolean) => {
-    if (overview === shown) return
+    // Not open: closed already, or closed here while the UI was still opening it.
+    if (!overview) return
     overview = shown
     getPage()?.setHidden(shown, 'stacks')
     if (!shown) ipc.send(channels.command, 'overview-close')
   }
+  // The page shows through the overview as a picture, as its view would lie on top.
+  ipc.handle(channels.coverForOverview, async () => {
+    overview = true
+    const contents = system.shown ? null : getPage()?.contents()
+    if (!contents) return null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const image = await Promise.race([
+        contents.capturePage(),
+        // A page that doesn't paint must not keep the overview from opening.
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), COVER_TIMEOUT_MS)
+        }),
+      ])
+      const width = image?.getSize().width ?? 0
+      if (!image || width === 0) return null
+      const scaled = width > COVER_WIDTH ? image.resize({ width: COVER_WIDTH }) : image
+      return `data:image/jpeg;base64,${scaled.toJPEG(70).toString('base64')}`
+    } catch (error) {
+      console.warn('Could not capture the page', error)
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  })
   ipc.handle(channels.overviewShown, (value) => {
     if (typeof value !== 'boolean') {
       throw new TypeError(`${channels.overviewShown} expects a boolean`)
