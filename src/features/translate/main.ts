@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { app, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import { browserLanguage } from '../../app/main/language'
+import { onWebPage } from '../../app/main/web-pages'
 import {
   originalUrl,
   sameDocument,
@@ -224,8 +225,7 @@ export function register({ browsingSession }: MainContext): void {
 
   // A translated page and its original are one document at two addresses: which text it shows
   // follows the address, when the user goes back, forward, or reloads.
-  app.on('web-contents-created', (_event, contents) => {
-    if (contents.session !== browsingSession) return
+  onWebPage(browsingSession, (contents) => {
     let place: Place = { url: '', index: -1 }
     let changed = false
     const follow = async () => {

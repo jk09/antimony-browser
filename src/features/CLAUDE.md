@@ -15,6 +15,7 @@ One folder per feature (`kebab-case`), all processes together:
 - Channel names: `<feature>:<verb>` (`navigation:go`); main → UI events: `<feature>:<noun>-changed`.
 - Application menu items: push onto `ctx.fileMenu` in `register` (ADR 0003); never call `Menu.setApplicationMenu`.
 - Every window has a chrome UI and an assistant (ADR 0036). `ctx.ipc` is the browser window's only; register what is about a window's page per window with navigation's `onPageArea`, and what is the same everywhere (settings, lists) on `ctx.everyWindow`.
+- To follow every web page use `onWebPage` (`src/app/main/web-pages.ts`): the first tab opens before the features after `stacks` are registered, so `web-contents-created` alone misses it.
 - ESLint enforces the process boundaries; don't disable those rules.
 - Another feature's code may be used only through its `ipc.ts` types or functions exported from its `main.ts`; list it under Dependencies in the README.
 - A page of the browser's own (over the page area) belongs in the System stack: add its id to `systemPageIds` (`stacks/ipc.ts`) and title and command to `stacks/shared/system.ts`, follow it with `followSystemPage` (`src/shared/system-page.ts`), and render a `section` with class `system-page` and `hidden={!page.shown}`.
