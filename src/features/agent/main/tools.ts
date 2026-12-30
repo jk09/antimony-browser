@@ -174,6 +174,12 @@ export interface LinkSummaryPort {
   summarize(signal?: AbortSignal): Promise<LinkSummary[]>
 }
 
+/** Translates the page in place, provided by translate (provideTranslator in main.ts). */
+export interface TranslatePort {
+  /** '' for the browser's language, 'original' for the original text; resolves with a line for the user. */
+  translate(language: string, signal?: AbortSignal): Promise<string>
+}
+
 const byName = new Map(toolSpecs.map((tool) => [tool.name, tool]))
 
 export function toolNamed(name: string): ToolSpec | undefined {
@@ -293,6 +299,11 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return input['name'] ? `Show help for ${String(input['name'])}` : 'Show help'
     case 'summarize_links':
       return 'Summarise the linked pages'
+    case 'translate_page': {
+      const language = String(input['language'] ?? '').trim()
+      if (language.toLowerCase() === 'original') return 'Show the original text'
+      return `Translate the page${language ? ` into ${language.replace(/^(in)?to\s+/i, '')}` : ''}`
+    }
     case 'read_page':
       return 'Read the page'
     case 'find_in_page':
@@ -321,6 +332,8 @@ export interface ToolOutput {
   thumbnail?: string
   /** Linked pages to show in the conversation (summarize_links). */
   links?: LinkSummary[]
+  /** A line for the user when a skill ran the tool; the model says it in its own words. */
+  notice?: string
   /** Help text to show in the conversation (help). */
   help?: string
 }
@@ -566,6 +579,20 @@ async function summarizeLinks(
   return { text: `Summarised ${summarized} of ${links.length} linked pages.`, links }
 }
 
+async function translatePage(
+  port: TranslatePort | null,
+  input: Input,
+  signal?: AbortSignal,
+): Promise<ToolOutput> {
+  if (!port) throw new ToolError('Translation is not available.')
+  try {
+    const text = await port.translate(String(input['language'] ?? ''), signal)
+    return { text, notice: text }
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : String(error))
+  }
+}
+
 export const MAX_LISTED_PAGES = 200
 
 const stackLabel = (stack: Pick<StackInfo, 'name'>) => (stack.name ? `@${stack.name}` : 'New tab')
@@ -735,6 +762,7 @@ export interface ToolPorts {
   stacks?: StackPort | null
   importer?: ImportPort | null
   links?: LinkSummaryPort | null
+  translator?: TranslatePort | null
   /** The help text for a name ('' for everything). */
   help?: (name: string) => HelpText
   /** Images attached to the current request (recall_history). */
@@ -766,6 +794,7 @@ export async function executeTool(
   if (name === 'import_browsing_data')
     return importBrowsingData(ports.importer ?? null, input, ports.signal)
   if (name === 'summarize_links') return summarizeLinks(ports.links ?? null, ports.signal)
+  if (name === 'translate_page') return translatePage(ports.translator ?? null, input, ports.signal)
   if (toolNamed(name)?.kind === 'macro') return runMacroTool(ports.macros ?? null, name, input)
   if (!browser) throw new ToolError('The browser page is not available.')
   if (name === 'new_stack') {

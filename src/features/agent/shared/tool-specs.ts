@@ -429,6 +429,30 @@ export const toolSpecs: readonly ToolSpec[] = [
     examples: [{ input: {}, explanation: 'What /link-summaries runs.' }],
   },
   {
+    name: 'translate_page',
+    group: 'page',
+    kind: 'read',
+    replayable: false,
+    summary: 'Translate the page, with its look and links as they are.',
+    ask: 'translate this page into German',
+    description:
+      "Translate the visible text of the page in place: the page keeps its layout and links and shows the translation. Use it when the user wants to read this page in another language; with language 'original' it brings the original text back. A long page is translated in parts: call it again only if the user asks for the rest.",
+    params: [
+      {
+        name: 'language',
+        type: 'string',
+        description:
+          "The language to translate into, e.g. German; omit for the browser's language; 'original' for the original text.",
+      },
+    ],
+    returns: 'One line saying what was translated.',
+    examples: [
+      { input: {}, explanation: "Translates the page into the browser's language." },
+      { input: { language: 'German' }, explanation: 'Translates the page into German.' },
+      { input: { language: 'original' }, explanation: 'Shows the original text again.' },
+    ],
+  },
+  {
     name: 'read_page',
     group: 'page',
     kind: 'read',
