@@ -1,6 +1,6 @@
 # 0044. Place a folder's windows ourselves, in the shapes of snap layouts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Features: stacks
 - Spec: nested-orchard-g5w8kt
