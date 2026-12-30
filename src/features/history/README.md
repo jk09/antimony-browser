@@ -16,6 +16,7 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 - Shared: `shared/canonical-url.ts`, `shared/fts-query.ts`, `shared/page-meta.ts` (the page script)
 
 ## Invariants
+- A translated page (`#translated=…`, translate) counts as its original, whose text, details and pictures are never read from the translation – `main.test.ts › reads nothing from a translated page`
 - History, Recall and the map stay open in the System stack while another page is shown, with their search and answer; closing Recall cancels its request – `ui/HistoryView.test.tsx › opens a page without closing…`, `ui/RecallView.test.tsx › lists the pages of a keyword…`, `ui/MapView.test.tsx`
 - Imported visits create or widen pages by canonical URL, keep existing titles and data, and never repeat a visit already there (same page and time) – `main/db.test.ts › importVisits`
 - One page per canonical URL: no tracking parameters, credentials, default ports or anchors; sorted query; hash routes kept; rel=canonical only for the same path – `shared/canonical-url.test.ts`
@@ -49,4 +50,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040

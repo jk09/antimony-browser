@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { applyText, collectText, restoreText, type Collected } from './page-scripts'
+import {
+  applyText,
+  collectText,
+  markEntry,
+  openTranslation,
+  restoreText,
+  type Collected,
+} from './page-scripts'
 
 const collect = (language = 'Slovak', maxChars = 10_000, run = 'r1') =>
   collectText({ run, language, maxChars })
@@ -104,5 +111,24 @@ describe('applyText and restoreText', () => {
     expect(read(found)).toEqual(['One ⏎ Two'])
     shout(found)
     expect(document.querySelector('p')!.textContent).toBe('ONE\nTWO')
+  })
+})
+
+describe('the entry of the translation', () => {
+  it('opens for the page of the run only, and keeps the page’s state', () => {
+    history.replaceState({ page: 1 }, '', '/lions')
+    const from = location.href
+    const to = `${from}#translated=Slovak`
+    collect()
+    expect(openTranslation({ run: 'other', from, to })).toBe(false)
+    expect(openTranslation({ run: 'r1', from: `${from}#part`, to })).toBe(false)
+    const entries = history.length
+    expect(openTranslation({ run: 'r1', from, to })).toBe(true)
+    expect(history.length).toBe(entries + 1)
+    expect(location.href).toBe(to)
+    expect(history.state).toEqual({ page: 1 })
+    markEntry({ from: to, to: `${from}#part&translated=Slovak` })
+    expect(history.length).toBe(entries + 1)
+    expect(location.hash).toBe('#part&translated=Slovak')
   })
 })

@@ -611,6 +611,7 @@ export function register({
             entry: event.entry,
             target: targets.get(stack.id) ?? null,
             branch: event.type === 'navigated' && event.transition === 'typed',
+            inPage: event.type === 'navigated-in-page',
           },
           Date.now(),
         )

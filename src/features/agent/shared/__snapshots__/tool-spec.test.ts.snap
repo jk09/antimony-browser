@@ -365,12 +365,12 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "summarize_links",
   },
   {
-    "description": "Translate the visible text of the page in place: the page keeps its layout and links and shows the translation. Use it when the user wants to read this page in another language; with language 'original' it brings the original text back. A long page is translated in parts: call it again only if the user asks for the rest.",
+    "description": "Open a translation of the page: a new page after it in the stack, with the same layout and links; going back shows the original. Use it when the user wants to read this page in another language; with language 'original' it goes from a translation to its original. A long page is translated in parts: call it again only if the user asks for the rest.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "language": {
-          "description": "The language to translate into, e.g. German; omit for the browser's language; 'original' for the original text.",
+          "description": "The language to translate into, e.g. German; omit for the browser's language; 'original' to go to the original page.",
           "type": "string",
         },
       },

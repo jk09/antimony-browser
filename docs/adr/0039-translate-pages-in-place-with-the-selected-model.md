@@ -1,6 +1,6 @@
 # 0039. Translate pages in place with the selected model
 
-- Status: Accepted
+- Status: Superseded by 0040
 - Date: 2026-12-30
 - Features: translate, agent, skills
 - Spec: borrowed-tongue-r6k2wm

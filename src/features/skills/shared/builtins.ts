@@ -39,7 +39,7 @@ export const builtinSkills: Skill[] = [
   builtin('stop', 'stop', 'Stop loading the page'),
   {
     name: 'translate',
-    description: 'Translate the page, with its look and links as they are',
+    description: 'Open a translation of the page, with its look and links as they are',
     params: [
       {
         name: 'language',
