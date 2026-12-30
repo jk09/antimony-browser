@@ -1,6 +1,6 @@
 # 0037. Simplify pages in place with our own script
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Features: viewer, agent
 - Spec: quiet-column-v9k4tr
