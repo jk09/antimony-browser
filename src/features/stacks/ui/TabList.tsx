@@ -16,6 +16,7 @@ import {
   WindowIcon,
 } from './parts'
 import { KeyHint, Tree, type Leaving } from './PageTree'
+import { PageOverlay } from './PageOverlay'
 import { SearchPopup } from './SearchPopup'
 import { StackBadge } from './StackBadge'
 import { UndoClose } from './UndoClose'
@@ -74,9 +75,12 @@ export function TabList({
   onReveal,
   ownWindow = false,
   breadcrumbs = false,
+  searchWidth = 0,
 }: {
   onReveal?: () => void
   breadcrumbs?: boolean
+  /** How wide the search popup is over the page: as wide as in the list. */
+  searchWidth?: number
   ownWindow?: boolean
 }) {
   const api = window.antimony
@@ -86,13 +90,13 @@ export function TabList({
   const [navigation, setNavigation] = useState<NavigationState | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
+  const glass = useRef<HTMLButtonElement>(null)
   const keysId = useId()
   /** The open search: what it starts with, how often it was asked for, and where from. */
   const [search, setSearch] = useState<{
     text: string
     asked: number
     inTree: boolean
-    left: number
   } | null>(null)
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => api.navigation.onStateChanged(setNavigation), [api])
@@ -112,14 +116,16 @@ export function TabList({
   const openSearch = (text?: string) => {
     if (rows.length === 0) return
     onReveal?.()
-    const glass = panel.current?.querySelector('.stack-search-button')?.getBoundingClientRect()
-    const edge = panel.current?.getBoundingClientRect()
-    const left = Math.max(0, (glass?.left ?? 0) - (edge?.left ?? 0))
+    // The search has the keyboard now, not a breadcrumb.
+    const focused = document.activeElement
+    if (breadcrumbs && focused instanceof HTMLElement && tree.current?.contains(focused)) {
+      focused.blur()
+    }
     setSearch((open) => ({
-      text: text ?? '',
+      // Typed while it was on its way.
+      text: (open?.text ?? '') + (text ?? ''),
       asked: (open?.asked ?? 0) + 1,
       inTree: text !== undefined,
-      left,
     }))
   }
   /** Closes the search and gives the keyboard back to where it came from. */
@@ -127,6 +133,10 @@ export function TabList({
     setSearch(null)
     if (search?.inTree) focusActiveRow()
     else void api.prompt.focusPage()
+  }
+  // Ctrl/Cmd+B hides the panel, and the search over the page with it.
+  const leaveSearch = () => {
+    if (search) endSearch()
   }
   const currentStackId = current?.id
   const allStacks = stacks?.stacks ?? []
@@ -220,6 +230,7 @@ export function TabList({
     closeActive,
     focusTree,
     openSearch,
+    leaveSearch,
     step,
   })
   useEffect(() => {
@@ -231,6 +242,7 @@ export function TabList({
       closeActive,
       focusTree,
       openSearch,
+      leaveSearch,
       step,
     }
   })
@@ -245,6 +257,7 @@ export function TabList({
         else if (command === 'close-page') run.closeActive()
         else if (command === 'focus-tree') run.focusTree()
         else if (command === 'search') run.openSearch()
+        else if (command === 'toggle-panel') run.leaveSearch()
         else if (command === 'page-back') run.step('back')
         else if (command === 'page-forward') run.step('forward')
       }),
@@ -277,6 +290,21 @@ export function TabList({
       )}
       <span className="stack-switcher-name">{shown ? labelOf(shown) : 'New tab'}</span>
     </>
+  )
+
+  const searchPopup = search && rows.length > 0 && (
+    <SearchPopup
+      text={search.text}
+      asked={search.asked}
+      rows={rows}
+      activeId={activeId}
+      onPick={(row) => {
+        pick(row)
+        endSearch()
+      }}
+      onClose={endSearch}
+      onDismiss={() => setSearch(null)}
+    />
   )
 
   return (
@@ -351,6 +379,7 @@ export function TabList({
           </>
         )}
         <button
+          ref={glass}
           type="button"
           className="stack-action stack-search-button"
           aria-label="Search page history"
@@ -388,20 +417,12 @@ export function TabList({
           <LayoutIcon breadcrumbs={!breadcrumbs} />
         </button>
       </div>
-      {search && rows.length > 0 && (
-        <SearchPopup
-          text={search.text}
-          asked={search.asked}
-          left={search.left}
-          rows={rows}
-          activeId={activeId}
-          onPick={(row) => {
-            pick(row)
-            endSearch()
-          }}
-          onClose={endSearch}
-          onDismiss={() => setSearch(null)}
-        />
+      {!breadcrumbs && searchPopup}
+      {searchPopup && breadcrumbs && (
+        // The page would cover it, or it would push the page down.
+        <PageOverlay opener={glass} width={searchWidth}>
+          {searchPopup}
+        </PageOverlay>
       )}
       {currentRow && !breadcrumbs && (
         <CurrentPage

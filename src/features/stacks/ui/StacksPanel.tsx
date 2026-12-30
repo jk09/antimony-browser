@@ -56,6 +56,7 @@ export function StacksPanel({ ownWindow = false }: { ownWindow?: boolean }) {
       <TabList
         ownWindow={ownWindow}
         breadcrumbs={breadcrumbs}
+        searchWidth={width - 13}
         onReveal={() => flushSync(() => show(true))}
       />
       {!breadcrumbs && (

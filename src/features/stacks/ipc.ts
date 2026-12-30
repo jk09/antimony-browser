@@ -11,6 +11,7 @@ export const channels = {
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
   setBreadcrumbs: 'stacks:set-breadcrumbs',
+  placeSearch: 'stacks:place-search',
   openWindow: 'stacks:open-window',
   toMainWindow: 'stacks:to-main-window',
   pages: 'stacks:pages',
@@ -62,6 +63,17 @@ export type StackCommand =
   | 'overview-next'
   | 'overview-previous'
   | 'overview-close'
+
+/** The name the chrome UI opens the search popup's own view with (`window.open`). */
+export const SEARCH_POPUP = 'stack-search'
+
+/** Where a popup goes in the window, in the chrome UI's CSS pixels. */
+export interface PopupBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 /** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
 export const stackColors = [
@@ -321,7 +333,7 @@ export interface StacksState {
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs` and `toMainWindow` there.
+ * main answers `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -354,6 +366,8 @@ export interface StacksApi {
   setMuted(stackId: string, muted: boolean): Promise<void>
   /** Shows the pages as breadcrumbs over the page, or as a list beside it; kept after a restart. */
   setBreadcrumbs(breadcrumbs: boolean): Promise<void>
+  /** Shows the search popup's view (the window opened as `SEARCH_POPUP`) there, over the page. */
+  placeSearch(box: PopupBox): Promise<void>
   /**
    * The stack's outline as text for the model, or, for `name/ref`, that page; null if no stack
    * (or page) has that name.

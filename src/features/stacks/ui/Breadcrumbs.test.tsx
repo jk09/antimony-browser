@@ -1,12 +1,28 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, idleState } from '../../../app/renderer/fake-api'
 import type { StackRow, StacksState } from '../ipc'
 import { StacksPanel } from './StacksPanel'
 
+/** The view over the page: another document, as from `window.open` (main makes it a view). */
+let overlays: HTMLIFrameElement[] = []
+beforeEach(() => {
+  overlays = []
+  vi.spyOn(window, 'open').mockImplementation(() => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    overlays.push(frame)
+    const view = frame.contentWindow!
+    view.close = () => frame.remove()
+    return view
+  })
+})
+const overlay = () => within(overlays.at(-1)!.contentDocument!.body)
+
 afterEach(() => {
   cleanup()
+  overlays.forEach((frame) => frame.remove())
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -163,15 +179,64 @@ describe('Breadcrumbs', () => {
     press('Home')
     press('ArrowDown')
     press('5')
-    const box = screen.getByRole('combobox')
-    expect(document.activeElement).toBe(box)
+    await act(async () => {})
+    const box = overlay().getByRole('combobox')
+    expect(box.ownerDocument.activeElement).toBe(box)
     expect(branches()).toBeNull()
     // The way to the current page stays in view.
     expect(crumbs()).toHaveLength(3)
-    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(overlay().getAllByRole('option')).toHaveLength(1)
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(api.stacks.goToNode).toHaveBeenCalledWith(5)
     expect(focused()).toBe('3')
+  })
+
+  it('draws the search over the page, as wide as in the list, and closes it like a menu', async () => {
+    const { api, emit } = await renderPanel(state(all, 3))
+    const glass = screen.getByRole('button', { name: 'Search page history' })
+    const open = async () => {
+      fireEvent.click(glass)
+      await act(async () => {})
+      return overlays.at(-1)!
+    }
+    let view = await open()
+    expect(window.open).toHaveBeenCalledWith('about:blank', 'stack-search')
+    expect(api.stacks.placeSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ y: 0, width: 267 + 48 }),
+    )
+    const placed = api.stacks.placeSearch.mock.calls.length
+    fireEvent.change(overlay().getByRole('combobox'), { target: { value: 'page' } })
+    await act(async () => {})
+    expect(overlay().getAllByRole('option')).toHaveLength(5)
+    // It grows with what it finds.
+    expect(api.stacks.placeSearch.mock.calls.length).toBeGreaterThan(placed)
+    // Escape, its button, its shadow, the rest of the window, Ctrl+B and the page close it.
+    fireEvent.keyDown(overlay().getByRole('combobox'), { key: 'Escape' })
+    expect(view.isConnected).toBe(false)
+    expect(api.prompt.focusPage).toHaveBeenCalledOnce()
+    view = await open()
+    fireEvent.click(glass)
+    expect(view.isConnected).toBe(false)
+    view = await open()
+    fireEvent.pointerDown(view.contentDocument!.body)
+    expect(view.isConnected).toBe(false)
+    view = await open()
+    fireEvent.pointerDown(document.body)
+    expect(view.isConnected).toBe(false)
+    view = await open()
+    act(() => emit.stackCommand('toggle-panel'))
+    expect(view.isConnected).toBe(false)
+    act(() => emit.stackCommand('toggle-panel'))
+    view = await open()
+    const handover = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)))
+    // A press of the button takes the keyboard before its click.
+    fireEvent.blur(view.contentWindow!)
+    fireEvent.pointerDown(glass)
+    await handover()
+    expect(view.isConnected).toBe(true)
+    fireEvent.blur(view.contentWindow!)
+    await handover()
+    expect(view.isConnected).toBe(false)
   })
 
   it('has the current page’s sound and ×, which is off while the assistant runs', async () => {

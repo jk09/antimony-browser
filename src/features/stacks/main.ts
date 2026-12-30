@@ -46,6 +46,7 @@ import {
 } from './ipc'
 import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
 import { StackArchive } from './main/archive'
+import { provideSearchPopup } from './main/search-popup'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import {
@@ -1019,6 +1020,7 @@ export function register({
       raise(window)
     })
     catchKeys(own.window.webContents)
+    provideSearchPopup(own.window, own.ipc, (contents) => catchKeys(contents, () => own))
     // Closed by the user: the stack goes back to the others, its page as it is. Before the window
     // is gone, or it would take the page view with it.
     own.window.on('close', () => {
@@ -1183,6 +1185,11 @@ export function register({
   const keepsFocus = (name: StackCommand) =>
     name === 'toggle-panel' || name === 'page-back' || name === 'page-forward'
   const command = (name: StackCommand, own = focusedWindow()) => {
+    // Over the page the search takes the keyboard itself; asked for again it keeps it. By way of the
+    // chrome UI a breadcrumb would have it for a moment, whose key hints move the page.
+    if (name === 'search' && breadcrumbs) {
+      return (own?.ipc ?? ipc).send(channels.command, name)
+    }
     if (own && name !== 'new' && !name.startsWith('overview')) {
       if (!keepsFocus(name)) own.window.webContents.focus()
       own.ipc.send(channels.command, name)
@@ -1271,30 +1278,31 @@ export function register({
     },
   )
 
-  const catchKeys = (contents: WebContents) =>
+  const catchKeys = (contents: WebContents, owner = () => windowOf(contents)) =>
     contents.on('before-input-event', (event, input) => {
       // Ctrl+[Shift+]Tab opens the overview, which stays open when the keys go up, and steps
       // through it. A held key steps once: its repeats would race through the stacks.
       const step = overviewKeyFor(input)
       if (step) {
         event.preventDefault()
-        if (!input.isAutoRepeat) command(`overview-${step}`, windowOf(contents))
+        if (!input.isAutoRepeat) command(`overview-${step}`, owner())
         return
       }
       // One page per press: a held key would run through them, loading each.
       const pageStep = pageStepFor(input, process.platform)
       if (pageStep) {
         event.preventDefault()
-        if (!input.isAutoRepeat) command(pageStep, windowOf(contents))
+        if (!input.isAutoRepeat) command(pageStep, owner())
         return
       }
       if (isHeldToggle(input, process.platform)) return event.preventDefault()
       const name = stackCommandFor(input, process.platform)
       if (name === null) return
       event.preventDefault()
-      command(name, windowOf(contents))
+      command(name, owner())
     })
   catchKeys(window.webContents)
+  provideSearchPopup(window, ipc, catchKeys)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === browsingSession) catchKeys(contents)
   })

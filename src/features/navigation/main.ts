@@ -353,7 +353,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     if (area.attached) area.window.contentView.removeChildView(area.attached.view)
     area.attached = wanted
     if (wanted) {
-      area.window.contentView.addChildView(wanted.view)
+      // Under a popup over the page (stacks).
+      area.window.contentView.addChildView(wanted.view, 0)
       wanted.view.setVisible(area.hiddenBy.size === 0)
       layout(area)
     }
