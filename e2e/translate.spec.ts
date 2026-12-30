@@ -57,10 +57,17 @@ test('/translate opens the translation as a page of its own; back shows the orig
   try {
     const { window, location } = await prompt(app)
     const enter = async (text: string) => {
-      // A command typed while another runs is refused.
-      await expect(window.locator('.turn.tool.running')).toHaveCount(0)
       await location.fill(text)
       await location.press('Enter')
+    }
+    // Enters a command and waits for its end: one typed while another runs is refused.
+    const run = async (text: string) => {
+      const turns = window.locator('.turn.tool')
+      const before = await turns.count()
+      await enter(text)
+      await expect(turns).toHaveCount(before + 1)
+      const stop = window.getByRole('button', { name: 'Stop', exact: true })
+      await expect(stop).toHaveCount(0, { timeout: 20_000 })
     }
     const url = `${origin}/article`
     await enter(url)
@@ -73,7 +80,7 @@ test('/translate opens the translation as a page of its own; back shows the orig
     await enter('/translate Slovak')
     await expect(conversation).toContainText('This needs page access')
     await enter('/page-access on')
-    await enter('/translate Slovak')
+    await run('/translate Slovak')
     await expect(conversation).toContainText('Translated into Slovak.', { timeout: 20_000 })
     await expect(page.locator('h1')).toHaveText('LIONS')
     await expect(page.locator('#text')).toHaveText('LIONS SLEEP A LOT. RUN roar() NOW.')
@@ -106,28 +113,28 @@ test('/translate opens the translation as a page of its own; back shows the orig
     await page.locator('#top').click()
     await expect.poll(() => page.url()).toBe(`${url}#text&translated=Slovak`)
     await expect(page.locator('h1')).toHaveText('LIONS')
-    await enter('/translate original')
+    await run('/translate original')
     await expect(conversation).toContainText('This is the original page.')
     await expect(page.locator('h1')).toHaveText('Lions')
     expect(page.url()).toBe(url)
     expect(await page.evaluate(() => document.body.innerHTML)).toBe(before)
 
     // Forward and back like any two pages; a reload shows the translation again.
-    await enter('/forward')
+    await run('/forward')
     await expect(page.locator('h1')).toHaveText('LIONS')
-    await enter('/reload')
+    await run('/reload')
     await expect(page.locator('h1')).toHaveText('LIONS')
-    await enter('/back')
+    await run('/back')
     await expect(page.locator('h1')).toHaveText('Lions')
 
     // Following a link of the translation and coming back.
-    await enter('/forward')
+    await run('/forward')
     await expect(page.locator('h1')).toHaveText('LIONS')
     await page.locator('#link').click()
     await expect.poll(() => app.windows().some((p) => p.url() === `${origin}/next`)).toBe(true)
-    await enter('/back')
+    await run('/back')
     await expect(page.locator('#text')).toHaveText('LIONS SLEEP A LOT. RUN roar() NOW.')
-    await enter('/back')
+    await run('/back')
     await expect(page.locator('h1')).toHaveText('Lions')
     await expect(tree.getByRole('treeitem')).toHaveCount(3)
   } finally {
