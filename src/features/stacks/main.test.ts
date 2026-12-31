@@ -528,16 +528,12 @@ describe('stacks main', () => {
 
     it('names the other stacks to the window, but changes only its own there', () => {
       const { call, id, extra, own } = two()
-      const other = id('a')
       call(channels.openWindow, id('b'))
       expect(own().stacks.map((s) => s.name)).toEqual(['b', 'a'])
       expect(own().current!.name).toBe('b')
       for (const refused of [channels.close, channels.create, channels.rename, channels.move]) {
         expect(extra.channels()).not.toContain(refused)
       }
-      expect(() => extra.call(channels.setMuted, { stackId: other, muted: true })).toThrow(
-        TypeError,
-      )
       expect(() => extra.call(channels.goToNode, 99)).toThrow(TypeError)
       extra.call(channels.goToNode, own().current!.rows[0]!.id)
       expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
@@ -1753,8 +1749,10 @@ describe('stacks main', () => {
     title(1, 'Page 3')
     expect(send).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(20)
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(send.mock.calls[0]![0]).toBe(channels.stateChanged)
+    expect(send.mock.calls.map(([channel]) => channel)).toEqual([
+      channels.stateChanged,
+      channels.soundChanged,
+    ])
   })
 
   it('lists every stack’s pages with refs and opens a page of another stack', () => {
@@ -1848,6 +1846,48 @@ describe('stacks main', () => {
     ]) {
       expect(() => call(channels.setMuted, bad)).toThrow(TypeError)
     }
+  })
+
+  it('mutes all loaded pages from any window and tells every window their sound', async () => {
+    const { call, visit, state, send, extra } = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    visit(1, 'Video')
+    fire({ tabId: 2, type: 'opened', openerId: 1, active: false })
+    tabs.open.add(2)
+    visit(2, 'Music')
+    const [video, music] = ['video', 'music'].map((name) =>
+      state().stacks.find((stack) => stack.name === name),
+    )
+    call(channels.openWindow, music!.id)
+    await vi.advanceTimersByTimeAsync(20)
+    send.mockClear()
+    extra.ipc.send.mockClear()
+
+    tabs.sound.set(2, { audible: true, muted: false })
+    fire({ tabId: 2, type: 'audio', audible: true, muted: false })
+    await vi.advanceTimersByTimeAsync(20)
+    const sounds = expect.arrayContaining([
+      { stackId: video!.id, name: 'video', title: 'Video', audible: false, muted: false },
+      { stackId: music!.id, name: 'music', title: 'Music', audible: true, muted: false },
+    ])
+    expect(send).toHaveBeenCalledWith(channels.soundChanged, sounds)
+    expect(extra.ipc.send).toHaveBeenCalledWith(channels.soundChanged, sounds)
+    expect(extra.call(channels.sound)).toEqual(sounds)
+
+    tabs.calls.length = 0
+    extra.call(channels.muteAll, true)
+    expect(tabs.calls.sort()).toEqual(['setMuted 1 true', 'setMuted 2 true'])
+    extra.call(channels.setMuted, { stackId: video!.id, muted: false })
+    expect(tabs.calls.at(-1)).toBe('setMuted 1 false')
+    expect(() => call(channels.muteAll, 'yes')).toThrow(TypeError)
+
+    // The assistant's tool.
+    expect(stackPort!.mute(null, true)).toBe(2)
+    expect(stackPort!.mute('music', false)).toBe(1)
+    expect(tabs.calls.at(-1)).toBe('setMuted 2 false')
+    expect(stackPort!.mute('nope', true)).toBeNull()
+    expect(stackPort!.list().find((stack) => stack.name === 'music')!.audio).toBe('playing')
   })
 
   it('persists stacks and restores only the current one in a tab', () => {

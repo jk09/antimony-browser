@@ -10,11 +10,18 @@ import {
 } from 'react'
 import { PageOverlay } from '../../../app/renderer/PageOverlay'
 import { MENU_POPUP, type MenuEntry } from '../ipc'
-import { findItem, ICON_ITEMS, ribbonFolders } from '../shared/ribbon'
-import { FolderPopup } from './FolderPopup'
+import { findItem, ICON_ITEMS, ribbonFolders, type FolderName } from '../shared/ribbon'
+import { FolderItems } from './FolderItems'
 import { chevron, folderIcons, icons } from './icons'
+import { MenuPopup } from './MenuPopup'
+import { SoundItems } from './SoundItems'
 
 const POPUP_WIDTH = 300
+/** Titles of pages are longer than commands. */
+const SOUND_WIDTH = 380
+
+/** What opens below the ribbon: a folder, or the list of pages to mute. */
+type PopupName = FolderName | 'sound'
 
 const report = (reason: unknown) => console.error(reason)
 
@@ -51,15 +58,17 @@ interface IconButton {
 
 /**
  * The ribbon on the top edge of every window (ADR 0047): icons for what acts at once on the page
- * (back, reload, zoom, viewer mode) and folder buttons for the rest of the application menu. Alt does
+ * (back, reload, zoom, viewer mode) or on all pages (mute, with a list to mute single ones), and folder buttons for the rest of the application menu. Alt does
  * nothing here: it belongs to shortcuts such as Alt+→. macOS keeps its own menu bar, so no folders there.
  */
 export function Ribbon() {
-  const { menu: api, navigation, viewer } = window.antimony
+  const { menu: api, navigation, stacks, viewer } = window.antimony
   const page = usePageState(navigation.state, navigation.onStateChanged)
   const viewerMode = usePageState(viewer.state, viewer.onStateChanged)?.mode ?? 'none'
+  const sounds = usePageState(stacks.sound, stacks.onSoundChanged) ?? []
+  const allMuted = sounds.length > 0 && sounds.every((sound) => sound.muted)
   const [menus, setMenus] = useState<MenuEntry[]>([])
-  const [open, setOpen] = useState<{ index: number; byKeys: boolean } | null>(null)
+  const [open, setOpen] = useState<{ name: PopupName; byKeys: boolean } | null>(null)
   /** The button with the ribbon's tab stop. */
   const [stop, setStop] = useState('back')
   const ribbon = useRef<HTMLDivElement>(null)
@@ -72,14 +81,16 @@ export function Ribbon() {
   useEffect(load, [load])
 
   const folders = mac ? [] : ribbonFolders(menus)
-  const current = open && folders[open.index]
+  const current = folders.find((folder) => folder.name === open?.name)
+  /** In the ribbon's order. */
+  const popups: PopupName[] = ['sound', ...folders.map((folder) => folder.name)]
 
   const pressed = () => {
     if (!open) void api.barOpening().catch(report)
   }
-  const show = (index: number, byKeys: boolean) => {
-    setStop(folders[index]!.name)
-    setOpen({ index, byKeys })
+  const show = (name: PopupName, byKeys: boolean) => {
+    setStop(name)
+    setOpen({ name, byKeys })
   }
   const close = () => {
     setOpen(null)
@@ -97,7 +108,6 @@ export function Ribbon() {
       .barPick(path)
       .then((result) => !result.ok && report(result.error))
       .catch(report)
-  const beside = (index: number, step: number) => (index + step + folders.length) % folders.length
 
   const onKeyDown = (event: KeyboardEvent) => {
     const buttons = Array.from(ribbon.current!.querySelectorAll('button'))
@@ -119,6 +129,36 @@ export function Ribbon() {
     name,
     tabIndex: name === stop ? 0 : -1,
     onMouseDown: (event: MouseEvent) => event.preventDefault(),
+  })
+  /** What a button that opens a popup has besides. */
+  const opens = (name: PopupName) => ({
+    ...common(name),
+    ref: open?.name === name ? opener : undefined,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': open?.name === name,
+    onPointerDown: () => {
+      pressed()
+      if (!open) load()
+    },
+    onClick: (event: MouseEvent) => {
+      const byKeys = event.detail === 0
+      if (open?.name === name) {
+        close()
+        leave()
+        return
+      }
+      if (byKeys) pressed()
+      show(name, byKeys)
+    },
+    onPointerEnter: () => {
+      if (open && open.name !== name) show(name, false)
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown') return
+      event.preventDefault()
+      pressed()
+      show(name, true)
+    },
   })
 
   const url = page?.url ?? ''
@@ -224,6 +264,19 @@ export function Ribbon() {
         },
       ],
     },
+    {
+      label: 'Sound',
+      buttons: [
+        {
+          name: 'mute',
+          label: allMuted ? 'Unmute all pages' : 'Mute all pages',
+          show: allMuted ? icons.muted : icons.sound,
+          disabled: sounds.length === 0,
+          pressed: allMuted,
+          run: () => stacks.muteAll(!allMuted),
+        },
+      ],
+    },
   ]
 
   const onIcon = (event: MouseEvent, { disabled, path, run }: IconButton) => {
@@ -267,41 +320,27 @@ export function Ribbon() {
               {button.show}
             </button>
           ))}
+          {label === 'Sound' && (
+            <button
+              {...opens('sound')}
+              className="ribbon-more"
+              aria-label="Mute single pages"
+              title="Mute single pages"
+            >
+              {chevron}
+            </button>
+          )}
         </div>
       ))}
       {folders.length > 0 && (
         <div className="ribbon-group" role="group" aria-label="More commands">
-          {folders.map((folder, index) => (
+          {folders.map((folder) => (
             <button
               key={folder.name}
-              {...common(folder.name)}
-              ref={open?.index === index ? opener : undefined}
+              {...opens(folder.name)}
               className="ribbon-folder"
               aria-label={folder.label}
               title={folder.label}
-              aria-haspopup="menu"
-              aria-expanded={open?.index === index}
-              onPointerDown={() => {
-                pressed()
-                if (!open) load()
-              }}
-              onClick={(event) => {
-                const byKeys = event.detail === 0
-                if (open?.index === index) {
-                  close()
-                  leave()
-                  return
-                }
-                if (byKeys) pressed()
-                show(index, byKeys)
-              }}
-              onPointerEnter={() => open && open.index !== index && show(index, false)}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowDown') return
-                event.preventDefault()
-                pressed()
-                show(index, true)
-              }}
             >
               {folderIcons[folder.name]}
               <span className="ribbon-label">{folder.label}</span>
@@ -310,22 +349,41 @@ export function Ribbon() {
           ))}
         </div>
       )}
-      {open && current && (
-        <PageOverlay name={MENU_POPUP} place={api.barPlace} opener={opener} width={POPUP_WIDTH}>
-          <FolderPopup
-            folder={current}
+      {open && (current || open.name === 'sound') && (
+        <PageOverlay
+          name={MENU_POPUP}
+          place={api.barPlace}
+          opener={opener}
+          width={current ? POPUP_WIDTH : SOUND_WIDTH}
+        >
+          <MenuPopup
+            label={current?.label ?? 'Mute single pages'}
             byKeys={open.byKeys}
-            onPick={(picked) => {
-              close()
-              pick(picked.path)
+            onStep={(step) => {
+              const at = popups.indexOf(open.name) + step
+              show(popups[(at + popups.length) % popups.length]!, true)
             }}
-            onStep={(step) => show(beside(open.index, step), true)}
             onClose={() => {
               close()
               leave()
             }}
             onDismiss={() => setOpen(null)}
-          />
+          >
+            {current ? (
+              <FolderItems
+                folder={current}
+                onPick={(picked) => {
+                  close()
+                  pick(picked.path)
+                }}
+              />
+            ) : (
+              <SoundItems
+                pages={sounds}
+                onMute={(page, muted) => void stacks.setMuted(page.stackId, muted).catch(report)}
+              />
+            )}
+          </MenuPopup>
         </PageOverlay>
       )}
     </div>

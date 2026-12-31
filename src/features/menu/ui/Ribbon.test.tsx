@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
 import type { NavigationState } from '../../navigation/ipc'
+import type { PageSound } from '../../stacks/ipc'
 import type { MenuEntry } from '../ipc'
 import { Ribbon } from './Ribbon'
 
@@ -141,6 +142,78 @@ describe('Ribbon icons', () => {
     await setup()
     expect(button('Back')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+})
+
+describe('Ribbon sound', () => {
+  const sound = (stackId: string, changes: Partial<PageSound> = {}): PageSound => ({
+    stackId,
+    name: stackId,
+    title: `Page of ${stackId}`,
+    audible: false,
+    muted: false,
+    ...changes,
+  })
+  const setup = async () => {
+    const fake = fakeApi({ menu })
+    render(<Ribbon />)
+    await settle()
+    const sounds = (...pages: PageSound[]) => act(() => fake.emit.sound(pages))
+    return { ...fake.api, sounds }
+  }
+  const rows = () =>
+    popup()
+      .getAllByRole('menuitemcheckbox')
+      .map((row) => `${row.getAttribute('aria-label')} ${row.getAttribute('aria-checked')}`)
+
+  it('mutes all pages, and unmutes them once all are muted', async () => {
+    const { stacks, sounds } = await setup()
+    expect(disabled('Mute all pages')).toBe(true)
+    await click('Mute all pages')
+    expect(stacks.muteAll).not.toHaveBeenCalled()
+    sounds(sound('news', { muted: true }), sound('music'))
+    await click('Mute all pages')
+    expect(stacks.muteAll).toHaveBeenLastCalledWith(true)
+    sounds(sound('news', { muted: true }), sound('music', { muted: true }))
+    expect(button('Unmute all pages').getAttribute('aria-pressed')).toBe('true')
+    await click('Unmute all pages')
+    expect(stacks.muteAll).toHaveBeenLastCalledWith(false)
+  })
+
+  it('lists the pages, playing ones first, and mutes them one by one', async () => {
+    const { stacks, sounds } = await setup()
+    sounds(sound('news'), sound('music', { audible: true }))
+    await click('Mute single pages')
+    expect(rows()).toEqual([
+      'Mute Page of music, music, playing false',
+      'Mute Page of news, news, silent false',
+    ])
+    fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /music/ }))
+    expect(stacks.setMuted).toHaveBeenLastCalledWith('music', true)
+    // It stays open, and the row where it is.
+    sounds(sound('news'), sound('music', { audible: true, muted: true }))
+    expect(rows()).toEqual([
+      'Mute Page of music, music, muted true',
+      'Mute Page of news, news, silent false',
+    ])
+    fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /music/ }))
+    expect(stacks.setMuted).toHaveBeenLastCalledWith('music', false)
+    sounds()
+    expect(popup().getByText('No page is loaded.')).toBeTruthy()
+  })
+
+  it('has its list beside the folders for the keys and the pointer', async () => {
+    const { sounds } = await setup()
+    sounds(sound('news'))
+    fireEvent.keyDown(button('Mute single pages'), { key: 'ArrowDown' })
+    await settle()
+    expect(focused()).toContain('Page of news')
+    fireEvent.keyDown(overlays.at(-1)!.contentDocument!.activeElement!, { key: 'ArrowRight' })
+    await settle()
+    expect(popup().getByRole('menu', { name: 'Page' })).toBeTruthy()
+    fireEvent.pointerEnter(button('Mute single pages'))
+    await settle()
+    expect(popup().getByRole('menu', { name: 'Mute single pages' })).toBeTruthy()
   })
 })
 

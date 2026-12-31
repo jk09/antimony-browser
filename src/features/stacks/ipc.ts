@@ -13,6 +13,9 @@ export const channels = {
   home: 'stacks:home',
   setHome: 'stacks:set-home',
   setMuted: 'stacks:set-muted',
+  muteAll: 'stacks:mute-all',
+  sound: 'stacks:sound',
+  soundChanged: 'stacks:sound-changed',
   setBreadcrumbs: 'stacks:set-breadcrumbs',
   placeSearch: 'stacks:place-search',
   openWindow: 'stacks:open-window',
@@ -245,6 +248,18 @@ export interface StackRow {
 /** A stack's tab muted, playing sound (not muted), or neither (also without a live tab). */
 export type StackAudio = 'playing' | 'muted' | null
 
+/** The page a live tab shows, for the ribbon's list of pages to mute. */
+export interface PageSound {
+  stackId: string
+  /** The tab's name; '' without one yet. */
+  name: string
+  /** The page's title, else its address. */
+  title: string
+  /** Chromium's view, also while muted; it lags a couple of seconds behind silence. */
+  audible: boolean
+  muted: boolean
+}
+
 export interface StackSummary extends StackLook {
   id: string
   /** '' for a stack without a name yet. */
@@ -368,7 +383,7 @@ export interface StacksState {
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `openAddress`, `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
+ * main answers `openAddress`, `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -407,6 +422,11 @@ export interface StacksApi {
   setHome(url: string | null): Promise<void>
   /** Mutes or unmutes the stack's tab; a stack without a live tab is ignored. */
   setMuted(stackId: string, muted: boolean): Promise<void>
+  /** Mutes or unmutes the page of every live tab, in all windows; tabs opened later aren't. */
+  muteAll(muted: boolean): Promise<void>
+  /** The pages of all live tabs, in the user's order of tabs. The same in every window. */
+  sound(): Promise<PageSound[]>
+  onSoundChanged(listener: (pages: PageSound[]) => void): () => void
   /** Shows the pages as breadcrumbs over the page, or as a list beside it; kept after a restart. */
   setBreadcrumbs(breadcrumbs: boolean): Promise<void>
   /** Shows the search popup's view (the window opened as `SEARCH_POPUP`) there, over the page. */

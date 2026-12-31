@@ -1,6 +1,7 @@
 import { ipcRenderer } from 'electron'
 import {
   channels,
+  type PageSound,
   type StackCommand,
   type StacksApi,
   type StacksState,
@@ -38,6 +39,13 @@ export const stacksBridge: StacksApi = {
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
   setMuted: (stackId, muted) => ipcRenderer.invoke(channels.setMuted, { stackId, muted }),
+  muteAll: (muted) => ipcRenderer.invoke(channels.muteAll, muted),
+  sound: () => ipcRenderer.invoke(channels.sound),
+  onSoundChanged: (listener) => {
+    const wrapped = (_: unknown, pages: PageSound[]) => listener(pages)
+    ipcRenderer.on(channels.soundChanged, wrapped)
+    return () => ipcRenderer.off(channels.soundChanged, wrapped)
+  },
   setBreadcrumbs: (breadcrumbs) => ipcRenderer.invoke(channels.setBreadcrumbs, breadcrumbs),
   placeSearch: (box) => ipcRenderer.invoke(channels.placeSearch, box),
   history: (query) => ipcRenderer.invoke(channels.history, query),
