@@ -60,6 +60,7 @@ export function parseStack(raw: unknown): Stack {
     nextNodeId,
     lastUsedAt,
     startRoot,
+    searchName,
     imported,
     color,
     ownIcon,
@@ -103,6 +104,7 @@ export function parseStack(raw: unknown): Stack {
     nextNodeId,
     lastUsedAt,
     ...(startRoot === true && { startRoot }),
+    ...(searchName === true && { searchName }),
     ...(typeof imported === 'number' && { imported }),
     // An unknown look (from another version) isn't worth losing the stack for: it gets a new one.
     ...(isStackColor(color) && { color }),

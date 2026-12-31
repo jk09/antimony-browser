@@ -23,6 +23,7 @@ const pages: Record<string, string> = {
   '/v?v=1': '<!doctype html><title>Report 1</title><a href="/v?v=2">to 2</a>',
   '/v?v=2': '<!doctype html><title>Report 2</title><a href="/v?v=1">to 1</a>',
   '/other': '<!doctype html><title>Other root</title>',
+  '/find?q=Two+words': '<!doctype html><title>Results</title><a href="/a">to A</a>',
 }
 
 const svg = (color: string) =>
@@ -44,9 +45,9 @@ test.afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())
 
 const env = { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') }
 
-/** Opens the overview of all stacks from the button over the tab list. */
+/** Opens the overview of all stacks from the ribbon. */
 const openOverview = async (window: Page) => {
-  await window.locator('.stack-switcher').click()
+  await window.getByRole('toolbar').getByRole('button', { name: 'All tabs' }).click()
   const overview = window.getByRole('dialog', { name: 'All tabs' })
   await expect(overview).toBeVisible()
   return overview
@@ -595,7 +596,7 @@ const pressCtrl = (
     { keyCode, target, extra },
   )
 
-test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the home page with Ctrl+N', async () => {
+test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the home page with Ctrl+T', async () => {
   const profile = newProfile()
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
   try {
@@ -658,14 +659,14 @@ test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the ho
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
     await expect(window.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 
-    // Ctrl+N opens a new stack at the home page.
+    // Ctrl+T opens a new stack at the home page.
     await prompt.fill(`/home ${origin}/c2`)
     await prompt.press('Enter')
-    await pressCtrl(app, 'N', 'ui')
+    await pressCtrl(app, 'T', 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
 
-    // Ctrl+T does the same, and leaves the tab shown before as it was.
+    // Pressed in the page it does the same, and leaves the tab shown before as it was.
     await prompt.fill(`${origin}/a`)
     await prompt.press('Enter')
     await expect.poll(titles).toEqual(['Page C2', 'Page A'])
@@ -673,9 +674,9 @@ test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the ho
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
 
-    // A second later a spare tab waits at the home page: the next Ctrl+N shows it, focused.
+    // A second later a spare tab waits at the home page: the next Ctrl+T shows it, focused.
     await window.waitForTimeout(1500)
-    await pressCtrl(app, 'N', 'ui')
+    await pressCtrl(app, 'T', 'ui')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await expect.poll(titles).toEqual(['Page C2'])
     await expect
@@ -686,6 +687,62 @@ test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the ho
         }),
       )
       .toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a tab is called after the page its search led to; its name and icon are edited over the pages', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
+  const popup = () => app.windows().find((candidate) => candidate.url() === 'about:blank')
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    const name = window.locator('.stack-switcher-name')
+    await prompt.fill(`/home ${origin}/start`)
+    await prompt.press('Enter')
+    await pressCtrl(app, 'T', 'ui')
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/start`)
+    await expect(name).toHaveText('New tab')
+    const page = await pageWindow(app, '/start')
+    await page.evaluate(() => void (location.href = '/find?q=Two+words'))
+    await expect(name).toHaveText('two-words')
+    await (await pageWindow(app, '/find?q=Two+words')).getByRole('link', { name: 'to A' }).click()
+    await expect(name).toHaveText('page-a')
+
+    // The editor lies over the page, with the keyboard in the name.
+    await name.click()
+    await expect.poll(() => popup() !== undefined).toBe(true)
+    const editor = popup()!.getByRole('dialog', { name: 'Edit tab page-a' })
+    await expect(editor.getByRole('textbox', { name: 'Name' })).toBeFocused()
+    await editor.getByRole('radio', { name: 'cup' }).evaluate((radio: HTMLElement) => radio.click())
+    await expect(window.locator('.stack-switcher .stack-badge')).toHaveAttribute('data-icon', 'cup')
+    await editor.getByRole('textbox', { name: 'Name' }).fill('My films')
+    // The view closes on Enter, so `press` may lose its answer.
+    await editor
+      .getByRole('textbox', { name: 'Name' })
+      .press('Enter')
+      .catch(() => {})
+    await expect(name).toHaveText('my-films')
+    await expect.poll(popup).toBeUndefined()
+
+    // Ctrl+N opens a window with a new tab, which goes with it as it wasn't used.
+    await pressCtrl(app, 'N', 'page')
+    await expect.poll(windows).toBe(2)
+    const own = () => app.windows().find((candidate) => candidate.url().includes('view=stack'))
+    await expect.poll(() => own() !== undefined).toBe(true)
+    await expect(own()!.locator('.stack-row-title')).toHaveText('Missing')
+    await expect(name).toHaveText('my-films')
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((candidate) => candidate.webContents.getURL().includes('view=stack'))!
+        .close(),
+    )
+    await expect.poll(windows).toBe(1)
+    const tabs = (await openOverview(window)).locator('.overview-card')
+    await expect(tabs.filter({ hasText: 'my-films' })).toHaveCount(1)
+    await expect(tabs.filter({ hasText: 'New tab' })).toHaveCount(0)
   } finally {
     await app.close()
   }

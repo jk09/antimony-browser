@@ -478,17 +478,15 @@ textarea {
   cursor: pointer;
 }
 
-.stack-switcher:not(:disabled):hover {
+.stack-switcher:hover,
+.stack-switcher[aria-expanded='true'] {
   background: var(--hover);
 }
 
-.stack-switcher.own-window:hover {
+.stack-switcher.fixed,
+.stack-switcher.fixed:hover {
   background: transparent;
-}
-
-.stack-switcher:disabled {
   cursor: default;
-  opacity: 0.5;
 }
 
 .stack-switcher-name {
@@ -559,6 +557,39 @@ textarea {
   width: var(--overlay-width);
   max-height: var(--overlay-height);
   line-height: 1.3;
+}
+
+.stack-editor {
+  box-sizing: border-box;
+  width: var(--overlay-width);
+  max-height: var(--overlay-height);
+  padding: 8px 12px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
+  line-height: 1.3;
+}
+
+.stack-editor-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.stack-editor-name .stack-search {
+  min-width: 0;
+  height: 26px;
+}
+
+.stack-editor-note {
+  margin: 4px 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
 }
 
 .stack-search-popup .stack-search {
@@ -744,7 +775,7 @@ textarea {
   background: var(--panel-bg);
 }
 
-.stack-look-picker fieldset {
+.stack-look-fields fieldset {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   gap: 2px;
@@ -753,12 +784,12 @@ textarea {
   border: 0;
 }
 
-.stack-look-picker legend {
+.stack-look-fields legend {
   padding: 4px 0;
   color: var(--muted);
 }
 
-.stack-look-picker label {
+.stack-look-fields label {
   position: relative;
   display: flex;
   align-items: center;
@@ -768,15 +799,15 @@ textarea {
   cursor: pointer;
 }
 
-.stack-look-picker label:hover {
+.stack-look-fields label:hover {
   background: var(--hover);
 }
 
-.stack-look-picker label:has(:checked) {
+.stack-look-fields label:has(:checked) {
   box-shadow: inset 0 0 0 2px var(--text);
 }
 
-.stack-look-picker label:has(:focus-visible) {
+.stack-look-fields label:has(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { StackCommand, StackSummary } from '../ipc'
 import { pageStepKeys, shortcutLabel } from '../shared/keys'
 import { matchRanges } from '../shared/search'
+import { slug, uniqueName } from '../shared/tree'
 
 /** A value the bridge serves once and then reports changes of. */
 export function useLive<T>(
@@ -28,6 +29,13 @@ export function useLive<T>(
 
 /** A stack's name as shown; `@name` is only how the prompt refers to it. */
 export const labelOf = (stack: { name: string }) => stack.name || 'New tab'
+
+/** The name `text` would give the stack: slugged, -2… when another stack has it; '' without one. */
+export const namePreview = (text: string, stackId: string, stacks: StackSummary[]) => {
+  const asked = slug(text)
+  const others = new Set(stacks.filter(({ id }) => id !== stackId).map(({ name }) => name))
+  return asked && uniqueName(asked, others)
+}
 
 const platform = () => (/Mac/.test(navigator.userAgent) ? 'darwin' : 'other')
 /** `Ctrl+R` (`Cmd+R` on macOS) as a hint, and `Control+R` (`Meta+R`) for aria-keyshortcuts. */

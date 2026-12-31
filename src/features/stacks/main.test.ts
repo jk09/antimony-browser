@@ -532,10 +532,16 @@ describe('stacks main', () => {
       call(channels.openWindow, id('b'))
       expect(own().stacks.map((s) => s.name)).toEqual(['b', 'a'])
       expect(own().current!.name).toBe('b')
-      for (const refused of [channels.close, channels.create, channels.rename, channels.move]) {
+      for (const refused of [channels.close, channels.create, channels.move]) {
         expect(extra.channels()).not.toContain(refused)
       }
       expect(() => extra.call(channels.goToNode, 99)).toThrow(TypeError)
+      const look = { color: 'red', icon: 'cup' }
+      expect(extra.call(channels.rename, { stackId: id('b'), name: 'My B' })).toBe('my-b')
+      extra.call(channels.setLook, { stackId: id('my-b'), ...look })
+      expect(own().stacks[0]).toMatchObject({ name: 'my-b', ...look })
+      expect(() => extra.call(channels.rename, { stackId: id('a'), name: 'x' })).toThrow(TypeError)
+      expect(() => extra.call(channels.setLook, { stackId: id('a'), ...look })).toThrow(TypeError)
       extra.call(channels.goToNode, own().current!.rows[0]!.id)
       expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
       expect(() => call(channels.openWindow, 'nope')).toThrow(TypeError)
@@ -549,6 +555,46 @@ describe('stacks main', () => {
       expect(tabs.open.has(2)).toBe(true)
       expect(state().current!.name).toBe('a')
       expect(state().stacks.some((s) => s.ownWindow)).toBe(false)
+    })
+
+    it('opens with a new tab for Ctrl/Cmd+N, which goes with it unless it was used', () => {
+      const { press, state, extra, extras, nav, title } = setup(undefined, 'https://start.example/')
+      nav(1, 'https://start.example/')
+      vi.advanceTimersByTime(1000)
+      expect(press('n')).toBe(true)
+      expect(press('n', { isAutoRepeat: true })).toBe(true)
+      expect(extras).toHaveLength(1)
+      // The spare tab, waiting at the home page; the browser window stays as it was.
+      expect(tabs.calls).toContain('window 2')
+      expect(tabs.activeId).toBe(1)
+      nav(2, 'https://start.example/')
+      extra.appear()
+      expect(tabs.focused.at(-1)).toBe(2)
+      expect(state().stacks).toHaveLength(2)
+      extra.window.close()
+      expect(state().stacks).toHaveLength(1)
+      expect(tabs.open.has(2)).toBe(false)
+
+      stackPort!.openWindow!()
+      const again = extras[1]!
+      const tab = Number(
+        tabs.calls
+          .filter((call) => call.startsWith('window'))
+          .at(-1)!
+          .slice(7),
+      )
+      nav(tab, 'https://start.example/')
+      nav(tab, 'https://site.example/a')
+      title(tab, 'A')
+      again.window.close()
+      expect(state().stacks.map((s) => s.name)).toEqual(['a', ''])
+    })
+
+    it('starts at its prompt without a home page', () => {
+      const { press, extra } = setup()
+      press('n')
+      extra.appear()
+      expect(extra.ipc.send).toHaveBeenCalledWith('prompt:open', null)
     })
 
     it('shows the stack in the browser window again when asked, there or by the assistant', () => {
@@ -1606,11 +1652,44 @@ describe('stacks main', () => {
     expect(tabs.calls).toEqual(['create 1 active', 'close 1'])
   })
 
-  it('sends Ctrl/Cmd+R, +N, +T and +W to the UI and lists them in the File menu', () => {
+  it('gives a tab the name of the page its search led to, unless the user named it', () => {
+    const { dir, call, state, nav, title } = setup(undefined, 'https://www.bing.com/')
+    nav(1, 'https://www.bing.com/')
+    expect(state().current!.name).toBe('')
+    nav(1, 'https://www.bing.com/search?q=netflix')
+    expect(state().current!.name).toBe('netflix')
+    nav(1, 'https://www.netflix.com/')
+    title(1, 'Home - Netflix')
+    expect(state().current!.name).toBe('home-netflix')
+
+    call(channels.create)
+    const tab = tabs.activeId!
+    nav(tab, 'https://www.bing.com/')
+    nav(tab, 'https://www.bing.com/search?q=films')
+    call(channels.rename, { stackId: state().current!.id, name: 'films' })
+    nav(tab, 'https://films.example/')
+    title(tab, 'Film list')
+    expect(state().current!.name).toBe('films')
+    quitListeners.forEach((quit) => quit())
+
+    // One from before is still called after the search engine.
+    const file = join(dir, 'stacks.json')
+    const stored = readFileSync(file, 'utf8')
+    writeFileSync(file, stored.replace('"name": "home-netflix"', '"name": "bing-com-2"'))
+    expect(readFileSync(file, 'utf8')).toContain('bing-com-2')
+    expect(
+      setup(dir)
+        .state()
+        .stacks.map((stack) => stack.name),
+    ).toEqual(['films', 'home-netflix'])
+  })
+
+  it('sends Ctrl/Cmd+R, +T and +W to the UI and lists them in the File menu', () => {
     const { press, send, fileMenu } = setup()
     expect(fileMenu.map((item) => [item.label, item.accelerator])).toEqual([
       ['Reload Page', 'CmdOrCtrl+R'],
       ['New Tab', 'CmdOrCtrl+T'],
+      ['New Window', 'CmdOrCtrl+N'],
       ['Close Page', 'CmdOrCtrl+W'],
       ['Close Page with Child Pages', 'CmdOrCtrl+Alt+W'],
       ['Focus Page List', 'CmdOrCtrl+E'],
@@ -1622,7 +1701,6 @@ describe('stacks main', () => {
       ['All Tabs…', 'Ctrl+Tab'],
     ])
     expect(press('r')).toBe(true)
-    expect(press('n')).toBe(true)
     expect(press('t')).toBe(true)
     expect(press('w')).toBe(true)
     expect(press('w', { alt: true, code: 'KeyW' })).toBe(true)
@@ -1634,7 +1712,6 @@ describe('stacks main', () => {
     expect(press('b', { alt: true })).toBe(false)
     expect(send.mock.calls.filter(([channel]) => channel === channels.command)).toEqual([
       [channels.command, 'reload'],
-      [channels.command, 'new'],
       [channels.command, 'new'],
       [channels.command, 'close-page'],
       [channels.command, 'close-branch'],
@@ -1666,7 +1743,7 @@ describe('stacks main', () => {
       send.mock.calls.filter(([channel]) => channel === channels.command).map(([, name]) => name)
 
     it('opens and steps with Ctrl+Tab, once per press, and nothing happens on release', () => {
-      const { press, send, focusUi, fileMenu, call } = setup()
+      const { press, send, focusUi, fileMenu } = setup()
       const ctrl = { control: true, meta: false }
       expect(press('Tab', ctrl)).toBe(true)
       expect(press('Tab', { ...ctrl, isAutoRepeat: true })).toBe(true)
@@ -1679,8 +1756,7 @@ describe('stacks main', () => {
       const item = fileMenu.find((entry) => entry.label === 'All Tabs…')!
       expect(item.registerAccelerator).toBe(false)
       ;(item.click as () => void)()
-      call(channels.requestOverview)
-      expect(commandsOf(send).slice(2)).toEqual(['overview', 'overview'])
+      expect(commandsOf(send).slice(2)).toEqual(['overview'])
     })
 
     it('hides the page while it is open and closes for what must be seen', () => {
@@ -1693,7 +1769,7 @@ describe('stacks main', () => {
       press('w')
       press('r')
       expect(commandsOf(send)).toEqual([])
-      press('n')
+      press('t')
       expect(setHidden).toHaveBeenLastCalledWith(false, 'stacks')
       expect(commandsOf(send)).toEqual(['overview-close', 'new'])
       void call(channels.coverForOverview)
@@ -1715,7 +1791,7 @@ describe('stacks main', () => {
       expect(setHidden).not.toHaveBeenCalled()
 
       // Something else was asked for before the UI had drawn it: the page isn't hidden any more.
-      press('n')
+      press('t')
       call(channels.overviewShown, true)
       expect(setHidden).not.toHaveBeenCalledWith(true, 'stacks')
 

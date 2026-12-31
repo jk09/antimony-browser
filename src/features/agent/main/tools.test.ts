@@ -68,6 +68,7 @@ describe('toolsFor', () => {
     expect(names).toEqual([
       'navigate',
       'new_tab',
+      'new_window',
       'list_tabs',
       'switch_tab',
       'close_tab',
@@ -220,6 +221,20 @@ describe('switch_tab and close_tab', () => {
     await expect(executeTool(null, 'close_tab', { tab: 'news' }, {})).rejects.toThrow(
       'Tabs are not available',
     )
+  })
+})
+
+describe('new_window', () => {
+  it('opens a window for the user; the assistant stays with its page', async () => {
+    const openWindow = vi.fn()
+    const { text } = await executeTool(null, 'new_window', {}, {
+      stacks: { openWindow },
+    } as unknown as Parameters<typeof executeTool>[3])
+    expect(openWindow).toHaveBeenCalledOnce()
+    expect(text).toContain('still the one in this window')
+    await expect(executeTool(null, 'new_window', {})).rejects.toThrow(ToolError)
+    expect(toolNamed('new_window')).toMatchObject({ kind: 'stack', replayable: true })
+    expect(describeCall('new_window', {})).toBe('Open a new window')
   })
 })
 

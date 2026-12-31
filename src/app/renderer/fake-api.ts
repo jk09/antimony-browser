@@ -297,7 +297,6 @@ export function fakeApi(
       pages: vi.fn(async () => options.stackPages ?? []),
       openPage: vi.fn(async (_stackId: string, _nodeId: number) => {}),
       searchIndex: vi.fn(async () => options.stackIndex ?? []),
-      requestOverview: vi.fn(async () => stackCommand.emit('overview')),
       coverForOverview: vi.fn(async (): Promise<string | null> => null),
       overviewShown: vi.fn(async (_shown: boolean) => {}),
       move: vi.fn(async (_stackId: string, _index: number) => {}),
@@ -322,6 +321,7 @@ export function fakeApi(
       onSoundChanged: sound.subscribe,
       setBreadcrumbs: vi.fn(async (_breadcrumbs: boolean) => {}),
       placeSearch: vi.fn(async (_box: object) => {}),
+      placeEditor: vi.fn(async (_box: object) => {}),
       history: vi.fn(async (_query: string): Promise<RecordedStack[]> => []),
       historyPages: vi.fn(async (_stackId: string): Promise<RecordedPage[]> => []),
       historyPicture: vi.fn(

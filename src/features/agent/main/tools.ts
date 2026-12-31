@@ -163,8 +163,10 @@ export interface FolderPort {
 
 /** The stacks, provided by the stacks feature (provideStacks in main.ts). */
 export interface StackPort {
-  /** Opens a new stack, like Ctrl/Cmd+N. */
+  /** Opens a new stack, like Ctrl/Cmd+T. */
   open(): void
+  /** Opens a new stack at the home page in a window of its own, like Ctrl/Cmd+N. */
+  openWindow?(): void
   /** Every stack, in the user's order. */
   list(): StackInfo[]
   /**
@@ -323,6 +325,8 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return 'Stop loading'
     case 'new_tab':
       return input['url'] ? `Open a new tab at ${String(input['url'])}` : 'Open a new tab'
+    case 'new_window':
+      return 'Open a new window'
     case 'get_page_state':
       return 'Check the page state'
     case 'switch_tab':
@@ -983,6 +987,13 @@ export async function executeTool(
   if (name === 'recall_history') return recallHistory(ports, input)
   if (name === 'add_bookmark') return addBookmark(ports.bookmarks ?? null, browser, input)
   if (name === 'list_tabs') return listStacks(ports.stacks ?? null, input)
+  if (name === 'new_window') {
+    if (!ports.stacks?.openWindow) throw new ToolError('Windows are not available.')
+    ports.stacks.openWindow()
+    return {
+      text: 'Opened a new window with a new tab at the home page. The current page is still the one in this window.',
+    }
+  }
   if (name === 'close_page') return closePage(ports.stacks ?? null, input)
   if (name === 'move_tab') return moveStack(ports.stacks ?? null, input)
   if (name === 'mute_pages') return mutePages(ports.stacks ?? null, input)

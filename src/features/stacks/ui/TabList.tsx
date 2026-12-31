@@ -2,8 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { PageOverlay } from '../../../app/renderer/PageOverlay'
 import type { AgentState } from '../../agent/ipc'
 import type { NavigationState } from '../../navigation/ipc'
-import { SEARCH_POPUP, SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
-import { OVERVIEW_SHORTCUT } from '../shared/keys'
+import { EDITOR_POPUP, SEARCH_POPUP, SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { Breadcrumbs } from './Breadcrumbs'
 import {
@@ -19,14 +18,18 @@ import {
 import { KeyHint, Tree, type Leaving } from './PageTree'
 import { SearchPopup } from './SearchPopup'
 import { StackBadge } from './StackBadge'
+import { StackEditor } from './StackEditor'
 import { UndoClose } from './UndoClose'
+
+/** As wide as the colours and icons are. */
+const EDITOR_WIDTH = 274
 
 const reducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * The stacks panel's content: the current stack's name, which opens the overview of all stacks, and
+ * The stacks panel's content: the current stack's name, a click on which edits it and the icon, and
  * its pages with guide lines from each page to the ones opened from it, the one on screen
  * highlighted. Clicking a page goes to it and leaves the tree as it is. `onReveal` shows the panel,
  * before Ctrl/Cmd+E focuses something in it.
@@ -54,7 +57,10 @@ export function TabList({
   const panel = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
   const glass = useRef<HTMLButtonElement>(null)
+  const switcher = useRef<HTMLButtonElement>(null)
   const keysId = useId()
+  /** The stack whose name and icon are being edited. */
+  const [editing, setEditing] = useState<string | null>(null)
   /** The open search: what it starts with, how often it was asked for, and where from. */
   const [search, setSearch] = useState<{
     text: string
@@ -192,7 +198,7 @@ export function TabList({
     if (!breadcrumbs && !onSystem) api.navigation[direction]().catch(report)
   }
 
-  // Ctrl/Cmd+R, +N, +T, +W, +Alt+W and +E from main (caught in the page or the chrome UI).
+  // Ctrl/Cmd+R, +T, +W, +Alt+W and +E from main (caught in the page or the chrome UI).
   const commands = useRef({
     reload,
     newStack,
@@ -246,6 +252,12 @@ export function TabList({
     ? []
     : allStacks.filter((stack) => stack.audio !== null && stack !== summary)
 
+  const edited = editing !== null && editing === summary?.id ? summary : null
+  const endEditing = () => {
+    setEditing(null)
+    void api.prompt.focusPage()
+  }
+
   const title = (
     <>
       {shownSummary && <StackBadge {...shownSummary} />}
@@ -271,21 +283,17 @@ export function TabList({
   return (
     <section className="tab-list" aria-label="Pages of the tab" ref={panel}>
       <div className="stack-toolbar">
-        {ownWindow ? (
-          <span className="stack-switcher own-window">{title}</span>
+        {!summary || onSystem || departing?.whole ? (
+          <span className="stack-switcher fixed">{title}</span>
         ) : (
           <button
+            ref={switcher}
             type="button"
             className="stack-switcher"
             aria-haspopup="dialog"
-            aria-keyshortcuts="Control+Tab"
-            title={
-              running
-                ? 'Stop the assistant first to switch tabs'
-                : `All tabs (${OVERVIEW_SHORTCUT})`
-            }
-            disabled={running}
-            onClick={() => api.stacks.requestOverview().catch(report)}
+            aria-expanded={edited !== null}
+            title="Edit the tab’s name and icon"
+            onClick={() => setEditing(edited ? null : summary.id)}
           >
             {title}
           </button>
@@ -352,6 +360,22 @@ export function TabList({
           <LayoutIcon breadcrumbs={!breadcrumbs} />
         </button>
       </div>
+      {edited && (
+        // Over the page: the list may be narrower.
+        <PageOverlay
+          name={EDITOR_POPUP}
+          place={api.stacks.placeEditor}
+          opener={switcher}
+          width={EDITOR_WIDTH}
+        >
+          <StackEditor
+            stack={edited}
+            stacks={allStacks}
+            onClose={endEditing}
+            onDismiss={() => setEditing(null)}
+          />
+        </PageOverlay>
+      )}
       {!breadcrumbs && searchPopup}
       {searchPopup && breadcrumbs && (
         // The page would cover it, or it would push the page down.

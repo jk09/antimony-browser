@@ -21,7 +21,6 @@ export const stacksBridge: StacksApi = {
   pages: () => ipcRenderer.invoke(channels.pages),
   openPage: (stackId, nodeId) => ipcRenderer.invoke(channels.openPage, { stackId, nodeId }),
   searchIndex: () => ipcRenderer.invoke(channels.searchIndex),
-  requestOverview: () => ipcRenderer.invoke(channels.requestOverview),
   coverForOverview: () => ipcRenderer.invoke(channels.coverForOverview),
   overviewShown: (shown) => ipcRenderer.invoke(channels.overviewShown, shown),
   move: (stackId, index) => ipcRenderer.invoke(channels.move, { stackId, index }),
@@ -49,6 +48,7 @@ export const stacksBridge: StacksApi = {
   },
   setBreadcrumbs: (breadcrumbs) => ipcRenderer.invoke(channels.setBreadcrumbs, breadcrumbs),
   placeSearch: (box) => ipcRenderer.invoke(channels.placeSearch, box),
+  placeEditor: (box) => ipcRenderer.invoke(channels.placeEditor, box),
   history: (query) => ipcRenderer.invoke(channels.history, query),
   historyPages: (stackId) => ipcRenderer.invoke(channels.historyPages, stackId),
   historyPicture: (stackId, pageId) =>

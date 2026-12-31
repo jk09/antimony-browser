@@ -23,7 +23,9 @@ const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
 describe('stack shortcuts', () => {
   it('maps Ctrl+R, +T, +N and +W off macOS and Cmd on macOS', () => {
     expect(stackCommandFor(key('r'), 'linux')).toBe('reload')
-    expect(stackCommandFor(key('N'), 'win32')).toBe('new')
+    expect(stackCommandFor(key('N'), 'win32')).toBe('new-window')
+    // Held, it opens one window.
+    expect(isHeldRepeat(key('n', { isAutoRepeat: true }), 'win32')).toBe(true)
     expect(stackCommandFor(key('w'), 'linux')).toBe('close-page')
     expect(stackCommandFor(key('E'), 'linux')).toBe('focus-tree')
     expect(stackCommandFor(key('t'), 'win32')).toBe('new')
