@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | Ctrl+Tab, links, new tabs and closing act in the window they are used in |
 | **Spec ID** | separate-lanes-r6d3kv |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 20:38 +00:00 |
-| **Last updated** | 2026-12-31 20:38 +00:00 |
+| **Last updated** | 2026-12-31 21:29 +00:00 |
 | **Affected features** | stacks, navigation |
 | **Target release** | 0.1.0 |
-| **Related links** | ADRs 0036, 0052, Specs named-harvest-t5k8wq, paired-beacon-w8n3qk |
+| **Related links** | PR #216, ADRs 0036, 0052, Specs named-harvest-t5k8wq, paired-beacon-w8n3qk |
 
 ## 2. Summary
 - **Problem statement:** in a window opened with Ctrl+N, Ctrl+Tab opened the overview in the first window, and a link that opens a new tab opened it there too, over the page shown.
