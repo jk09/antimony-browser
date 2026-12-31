@@ -254,6 +254,7 @@ test('the speaker mutes every page and its list single ones, also from a tab’s
     // Only the page that plays.
     await expect(rows).toHaveCount(1)
     await expect(rows).toHaveAccessibleName(/, playing$/)
+    await expect(speaker).toHaveClass(/active/)
 
     await press(app, window, 'Mute all pages')
     await expect(speaker).toHaveAttribute('aria-pressed', 'true')

@@ -50,6 +50,10 @@ interface IconButton {
   show: ReactNode
   disabled?: boolean
   pressed?: boolean
+  /** Something goes on: in the accent colour. */
+  active?: boolean
+  /** Added to the hint. */
+  note?: string
   /** Runs this menu item, which says itself what gets the keyboard… */
   path?: string[] | undefined
   /** …or does this and leaves the keyboard where it was. */
@@ -66,7 +70,13 @@ export function Ribbon() {
   const page = usePageState(navigation.state, navigation.onStateChanged)
   const viewerMode = usePageState(viewer.state, viewer.onStateChanged)?.mode ?? 'none'
   const sounds = usePageState(stacks.sound, stacks.onSoundChanged) ?? []
-  const allMuted = sounds.length > 0 && sounds.every((sound) => sound.muted)
+  /** `muted`: nothing is heard, and unmuting could change that. */
+  const soundState = sounds.some((sound) => sound.audible && !sound.muted)
+    ? 'playing'
+    : sounds.some((sound) => sound.muted)
+      ? 'muted'
+      : 'silent'
+  const muted = soundState === 'muted'
   const [menus, setMenus] = useState<MenuEntry[]>([])
   const [open, setOpen] = useState<{ name: PopupName; byKeys: boolean } | null>(null)
   /** The button with the ribbon's tab stop. */
@@ -269,11 +279,13 @@ export function Ribbon() {
       buttons: [
         {
           name: 'mute',
-          label: allMuted ? 'Unmute all pages' : 'Mute all pages',
-          show: allMuted ? icons.muted : icons.sound,
+          label: muted ? 'Unmute all pages' : 'Mute all pages',
+          show: icons[soundState],
+          active: soundState === 'playing',
+          ...(soundState === 'playing' && { note: 'a page plays sound' }),
           disabled: sounds.length === 0,
-          pressed: allMuted,
-          run: () => stacks.muteAll(!allMuted),
+          pressed: muted,
+          run: () => stacks.muteAll(!muted),
         },
       ],
     },
@@ -309,9 +321,9 @@ export function Ribbon() {
             <button
               key={button.name}
               {...common(button.name)}
-              className="ribbon-icon"
+              className={`ribbon-icon${button.active ? ' active' : ''}`}
               aria-label={button.label}
-              title={button.keys ? `${button.label} (${showKeys(button.keys)})` : button.label}
+              title={hintOf(button)}
               aria-disabled={button.disabled ?? false}
               aria-pressed={button.pressed}
               onPointerDown={pressed}
@@ -391,3 +403,6 @@ export function Ribbon() {
 }
 
 const showKeys = (keys: string) => keys.replace(/Left$/, '←').replace(/Right$/, '→')
+
+const hintOf = ({ label, keys, note }: IconButton) =>
+  [keys ? `${label} (${showKeys(keys)})` : label, ...(note ? [note] : [])].join(' – ')

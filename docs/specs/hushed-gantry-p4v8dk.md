@@ -12,7 +12,7 @@
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 13:20 +00:00 |
 | **Last updated** | 2026-12-31 13:32 +00:00 |
-| **Affected features** | menu, stacks, agent |
+| **Affected features** | menu, stacks, agent, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [quiet-speaker-m8v3tz](./quiet-speaker-m8v3tz.md) (mute per tab), [bright-gantry-w3n7kt](./bright-gantry-w3n7kt.md) (the ribbon), ADR 0046, ADR 0047 |
 
@@ -67,4 +67,6 @@
 
 - Built before the spec was approved, since all of it can be undone; approved by merging [PR 200](https://github.com/jk09/antimony-browser/pull/200).
 - On request (2026-12-31, after the merge) the list shows only pages that play sound, muted or not, in the order of the tabs, instead of every loaded page with the playing ones first. Chromium reports a muted page as playing, so it can be unmuted there. This replaces requirement 3 and the reading in section 3.
+- On request (2026-12-31) the speaker has three states: a page plays, muted (some page is muted and none is heard), or neither. A click mutes all, in the muted state it unmutes all. The list's rows are playing or muted; a page that stops leaves it.
+- A playing video was missing from the list on Windows. The cause wasn't reproduced on Linux, where Chromium reports every kind of playback tried. Besides Chromium's report, the page's own players are now read while one plays (navigation). Players in frames still depend on Chromium's report.
 - The ribbon's narrow layouts start at 660 instead of 600 px, and buttons are 25 px wide below 520 px, to make room.
