@@ -1,6 +1,6 @@
 # 0052. Keep every window to its own tabs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Features: stacks, navigation
 - Spec: separate-lanes-r6d3kv
