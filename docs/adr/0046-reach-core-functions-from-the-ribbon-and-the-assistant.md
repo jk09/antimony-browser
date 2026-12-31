@@ -1,6 +1,6 @@
 # 0046. Reach core functions from the ribbon and the assistant
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Features: agent, history, skills, viewer, menu
 - Spec: twofold-reach-b6m3xs
