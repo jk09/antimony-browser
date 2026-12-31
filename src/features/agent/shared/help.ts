@@ -109,7 +109,7 @@ const wordNamed = (name: string) =>
 
 /** What the overview suggests typing, if these exist. */
 const starters = ['/bookmark', '/history bread', '/settings']
-const requests = ['new_tab', 'add_bookmark', 'search_history', 'read_page']
+const requests = ['add_bookmark', 'search_history', 'read_page']
 
 /** /help: the three things one can type, with examples, and the words on the screen. */
 function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {

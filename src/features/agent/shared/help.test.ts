@@ -33,7 +33,7 @@ describe('the overview', () => {
     for (const tool of toolSpecs) if (tool.name.includes('_')) expect(text).not.toContain(tool.name)
     expect(text).toContain('  wikipedia.org')
     expect(text).toContain('  /bookmark\n  /history bread')
-    expect(text).toContain('\n  open wikipedia.org in a new tab\n')
+    expect(text).toContain('\n  bookmark this page with the note try on Sunday\n')
     expect(text).toContain('AI – the AI model writes the result, which can vary')
     expect(text).toMatch(/Your macros\n {2}\/wiki <term>\n {4}Open an article/)
     expect(text.split('\n').length).toBeLessThan(45)

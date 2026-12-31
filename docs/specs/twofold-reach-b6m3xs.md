@@ -42,7 +42,7 @@
 
 ## 10. Technical Notes
 
-- Open question: whether the assistant may still open pages (`navigate`, `new_tab`) when a task needs it. Asked; unchanged until answered.
+- The assistant keeps `navigate` and `new_tab`, to open pages when a larger task needs it (the owner's answer, 2026-12-31). The help no longer suggests asking for a page: typing its address is faster.
 
 ## 11. Acceptance Criteria
 
