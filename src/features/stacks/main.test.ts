@@ -965,6 +965,35 @@ describe('stacks main', () => {
     expect(() => call(channels.outline, 1)).toThrow(TypeError)
   })
 
+  it('goes back to the page that opened a pop-up when the pop-up closes itself', () => {
+    const { call, visit, state } = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    visit(1, 'Site')
+    const popUp = (tabId: number, title: string, active: boolean) => {
+      fire({ tabId, type: 'opened', openerId: 1, active })
+      tabs.open.add(tabId)
+      if (active) tabs.activate(tabId)
+      visit(tabId, title)
+    }
+    popUp(2, 'Other', true)
+    call(channels.switch, state().stacks.find((s) => s.name === 'site')!.id)
+    popUp(3, 'Sign-in', true)
+    // The user looked at another tab meanwhile, so that one was used last.
+    call(channels.switch, state().stacks.find((s) => s.name === 'other')!.id)
+    call(channels.switch, state().stacks.find((s) => s.name === 'sign-in')!.id)
+    fire({ tabId: 3, type: 'closed', openerId: 1 })
+    expect(state().stacks.map((s) => s.name)).toEqual(['other', 'site'])
+    expect(state().current!.name).toBe('site')
+    expect(tabs.activeId).toBe(1)
+
+    // One in the background closes without a change to what is shown.
+    popUp(4, 'Later', false)
+    fire({ tabId: 4, type: 'closed', openerId: 1 })
+    expect(state().current!.name).toBe('site')
+    expect(state().stacks).toHaveLength(2)
+  })
+
   it('creates an empty stack, and the first tab without a stack adopts it', () => {
     const { call, visit, state, send } = setup()
     call(channels.create)

@@ -202,6 +202,8 @@ export type PageEvent = { tabId: number } & (
   | { type: 'loaded'; url: string }
   /** The page asked for a new window; the tab was created for it (`active`: it was shown). */
   | { type: 'opened'; openerId: number; active: boolean }
+  /** The page closed itself (`window.close()`); its tab is gone. `openerId`: whose pop-up it was. */
+  | { type: 'closed'; openerId: number | null }
   /** The user or the assistant asked something of the active tab: an address, back, reload. */
   | { type: 'requested' }
   /** The tab became the active one ('' before its first page). */
@@ -576,8 +578,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
   const activate = (tab: Tab | null) => show(main, tab)
 
-  const createTab = (): Tab => {
+  /** `popup`: the page Chromium already made for a pop-up, and the tab whose page opened it. */
+  const createTab = (popup?: { contents: WebContents; openerId: number }): Tab => {
     const view = new WebContentsView({
+      ...(popup && { webContents: popup.contents }),
       webPreferences: { ...secureWebPreferences, session: browsingSession },
     })
     const contents = view.webContents
@@ -648,21 +652,36 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
 
     // Links that ask for a new window (target=_blank, window.open, Ctrl/middle-click) open a tab.
     contents.setWindowOpenHandler(({ url, referrer, postBody, disposition }) => {
-      if (isWebUrl(url)) {
-        const opened = createTab()
+      // A script may open an empty pop-up first and send it to its address later.
+      if (!isWebUrl(url) && url !== 'about:blank') return { action: 'deny' }
+      const createWindow = (options: Electron.BrowserWindowConstructorOptions) => {
+        // Chromium's own page for the pop-up, linked with this one through `window.opener`, which
+        // sign-in pop-ups answer through (ADR 0049). There is none for links without that link.
+        const { webContents: popup } = options as { webContents?: WebContents }
+        const opened = createTab(popup && { contents: popup, openerId: tab.id })
         opened.pending = 'link'
         const shown = disposition !== 'background-tab'
         emit({ tabId: opened.id, type: 'opened', openerId: tab.id, active: shown })
-        load(opened, url, {
-          httpReferrer: referrer,
-          ...(postBody && {
-            postData: postBody.data,
-            extraHeaders: `Content-Type: ${postBody.contentType}`,
-          }),
-        })
+        if (popup) opened.hasPage = true
+        else {
+          load(opened, url, {
+            httpReferrer: referrer,
+            ...(postBody && {
+              postData: postBody.data,
+              extraHeaders: `Content-Type: ${postBody.contentType}`,
+            }),
+          })
+        }
         if (shown) activate(opened)
+        return opened.contents
       }
-      return { action: 'deny' }
+      return { action: 'allow', createWindow }
+    })
+    // Only the page itself (`window.close()`) or the end of the app does this to a tab still here.
+    contents.once('destroyed', () => {
+      if (!tabs.has(tab.id) || window.isDestroyed()) return
+      closeTab(tab)
+      emit({ tabId: tab.id, type: 'closed', openerId: popup?.openerId ?? null })
     })
 
     /** How the session history changed since the last navigation reported. */
