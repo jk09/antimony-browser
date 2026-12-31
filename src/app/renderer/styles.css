@@ -2780,6 +2780,50 @@ button.prompt-chip-open {
   cursor: default;
 }
 
+.script-line-asks {
+  color: var(--muted);
+}
+
+.script-question {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.script-question-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.script-question button.primary {
+  padding: 0 12px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.script-question button.primary:not(:disabled):hover {
+  background: var(--accent);
+  filter: brightness(0.9);
+}
+
+.script-question-note {
+  margin: 0;
+  padding: 0 8px 8px;
+  color: var(--muted);
+}
+
+.script-question-list {
+  margin: 0;
+  padding: 0 8px 8px 26px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .script-line-code {
   margin: 0;
   padding: 8px;

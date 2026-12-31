@@ -104,6 +104,8 @@ function start(args: { code: string; params: Record<string, string> }) {
       open: (url: unknown) => send('tabs.open', { url }),
     }),
     page: Object.freeze({ read: () => send('page.read') }),
+    change: (list: unknown) => send('change', { list }),
+    files: Object.freeze({ save: (file: unknown) => send('files.save', file) }),
   })
   page['params'] = Object.freeze(args.params)
   // Printing would open the system's dialog.

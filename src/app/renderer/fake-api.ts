@@ -282,6 +282,7 @@ export function fakeApi(
       state: vi.fn(async (): Promise<ScriptState | null> => null),
       code: vi.fn(async () => ''),
       runAgain: vi.fn(async () => {}),
+      answer: vi.fn(async () => {}),
       onStateChanged: script.subscribe,
     },
     skills: {

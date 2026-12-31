@@ -644,7 +644,7 @@ describe('cross-site navigation after reading a page', () => {
 
     it('say in the conversation what a changed macro reads more', async () => {
       const macro = { name: 'graph', description: '', params: [], script }
-      const saved = { ...macro, steps: [], added: ['your bookmarks'] }
+      const saved = { ...macro, steps: [], added: ['read your bookmarks', 'ask to open pages'] }
       const macros = { list: () => [saved], save: vi.fn(() => saved), delete: vi.fn() }
       const { agent, requests } = setup(
         [
@@ -659,7 +659,7 @@ describe('cross-site navigation after reading a page', () => {
       expect(macros.save).toHaveBeenCalledWith(macro)
       expect(agent.state().items).toContainEqual({
         kind: 'notice',
-        text: '/graph now also reads your bookmarks.',
+        text: '/graph can now also read your bookmarks, ask to open pages.',
       })
       // Its code is long: only when asked for by name.
       expect(JSON.stringify(requests[2]!.messages.at(-1))).not.toContain('draw()')

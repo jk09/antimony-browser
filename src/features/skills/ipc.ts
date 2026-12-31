@@ -32,6 +32,8 @@ export interface SkillScript {
   code: string
   /** What it reads: `history:30, tabs`. */
   needs: string
+  /** What it may ask to change: `close, open`. */
+  changes?: string
 }
 
 /**
@@ -48,6 +50,8 @@ export interface Skill {
   script?: SkillScript
   /** What it reads, in the user's words; for a script. */
   reads?: string[]
+  /** What it may ask to do, in the user's words; for a script. */
+  asks?: string[]
   /** The version before the last change is kept (scripts). */
   previous?: true
   /** A step asks the model for its result (/link-summaries, /translate); macros never do. */

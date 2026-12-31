@@ -7,7 +7,9 @@ import { onPageArea } from '../navigation/main'
 import { promptCommands, renamedCommands } from '../prompt/ipc'
 import {
   addedNeeds,
+  describeChanges,
   describeNeeds,
+  parseChangeKinds,
   parseNeeds,
   parseScript,
   provideSavedScripts,
@@ -146,20 +148,39 @@ function parseScriptMacro(value: unknown, rawParams: unknown) {
       `parameter(s) the code doesn't read from params (names are lowercase): ${unused.join(', ')}`,
     )
   }
-  return { params, script: { title, code, needs: String(value['needs']) } }
+  const changes = value['changes']
+  return {
+    params,
+    script: {
+      title,
+      code,
+      needs: String(value['needs']),
+      ...(typeof changes === 'string' && changes.trim() && { changes }),
+    },
+  }
 }
 
 const toSkill = ({ previous, ...macro }: MacroDefinition): Skill => ({
   ...macro,
-  ...(macro.script && { reads: describeNeeds(parseNeeds(macro.script.needs)) }),
+  ...(macro.script && {
+    reads: describeNeeds(parseNeeds(macro.script.needs)),
+    asks: describeChanges(parseChangeKinds(macro.script.changes)),
+  }),
   ...(previous && { previous: true as const }),
   builtin: false,
 })
 
-/** What the new version reads that the script before it didn't. */
+/** What the new version can do that the script before it couldn't. */
 function added(before: MacroVersion | undefined, now: MacroVersion): string[] {
   if (!before?.script || !now.script) return []
-  return addedNeeds(parseNeeds(before.script.needs), parseNeeds(now.script.needs))
+  const could = parseChangeKinds(before.script.changes)
+  const more = parseChangeKinds(now.script.changes).filter((kind) => !could.includes(kind))
+  return [
+    ...addedNeeds(parseNeeds(before.script.needs), parseNeeds(now.script.needs)).map(
+      (what) => `read ${what}`,
+    ),
+    ...describeChanges(more).map((what) => `ask to ${what}`),
+  ]
 }
 
 /** skills.json: `{ "skills": [{ name, description, params, steps or script, previous? }] }`. */

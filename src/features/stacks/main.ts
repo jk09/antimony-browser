@@ -160,8 +160,8 @@ export interface ScriptTabs {
   setSaved(id: string, saved: SavedRun | null): void
   /** Closes the tab, if it is still open. */
   close(id: string): void
-  /** Opens an address in a new tab and shows it. */
-  open(url: string): void
+  /** Opens an address in a new tab and shows it, unless it is to stay behind the shown one. */
+  open(url: string, background?: boolean): void
 }
 
 let scriptTabs: ScriptTabs | null = null
@@ -2015,12 +2015,12 @@ export function register({
       const stack = stacks.get(id)
       if (stack?.script) closeAndSwitch(stack)
     },
-    open(url) {
+    open(url, background = false) {
       const stack = addStack()
-      makeCurrent(stack)
-      const tabId = tabs.create({ activate: true, url, transition: 'link' })
+      if (!background) makeCurrent(stack)
+      const tabId = tabs.create({ activate: !background, url, transition: 'link' })
       bind(stack, tabId)
-      tabs.focus(tabId)
+      if (!background) tabs.focus(tabId)
       changed()
     },
   }

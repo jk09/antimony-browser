@@ -15,10 +15,24 @@ export interface ScriptNeeds {
   page: boolean
 }
 
+/** What a script may ask for; the user allows each list, and picks where a file goes. */
+export const changeKinds = [
+  'open',
+  'group',
+  'rename',
+  'move',
+  'close',
+  'bookmark',
+  'save-file',
+] as const
+export type ChangeKind = (typeof changeKinds)[number]
+
 export interface ScriptDefinition {
   title: string
   code: string
   needs: ScriptNeeds
+  /** Anything else it asks to change is refused. */
+  changes: ChangeKind[]
   /** What it gets as `params`: the arguments typed after /name. Always strings, never code. */
   params: Record<string, string>
 }
@@ -35,6 +49,34 @@ export function describeNeeds(needs: ScriptNeeds): string[] {
     ...(tabs ? ['your open tabs'] : []),
     ...(page ? ['the page you see'] : []),
   ]
+}
+
+/** What a script may ask to do, in the user's words. */
+export function describeChanges(changes: readonly ChangeKind[]): string[] {
+  const words: Record<ChangeKind, string> = {
+    open: 'open pages',
+    group: 'group tabs',
+    rename: 'rename tabs',
+    move: 'move tabs',
+    close: 'close tabs and pages',
+    bookmark: 'bookmark pages',
+    'save-file': 'save files',
+  }
+  return changeKinds.filter((kind) => changes.includes(kind)).map((kind) => words[kind])
+}
+
+/** `close, open` → what it means; throws a TypeError the model can read. */
+export function parseChangeKinds(value: unknown): ChangeKind[] {
+  if (value === undefined) return []
+  if (typeof value !== 'string') throw new TypeError('changes is a string such as "close, open"')
+  const given = value.split(/[\s,]+/).filter(Boolean)
+  const unknown = given.find((item) => !(changeKinds as readonly string[]).includes(item))
+  if (unknown !== undefined) {
+    throw new TypeError(
+      `changes: ${unknown.slice(0, 40)} is unknown; use ${changeKinds.join(', ')}`,
+    )
+  }
+  return changeKinds.filter((kind) => given.includes(kind))
 }
 
 /** What `now` reads that `before` didn't. */
@@ -95,6 +137,7 @@ export function parseDefinition(value: {
   title?: unknown
   code?: unknown
   needs?: unknown
+  changes?: unknown
   args?: unknown
 }): ScriptDefinition {
   const title = typeof value.title === 'string' ? value.title.replace(/\s+/g, ' ').trim() : ''
@@ -105,5 +148,11 @@ export function parseDefinition(value: {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_CODE) {
     throw new TypeError(`code: 1 to ${MAX_CODE} characters`)
   }
-  return { title, code, needs: parseNeeds(value.needs), params: parseParams(value.args) }
+  return {
+    title,
+    code,
+    needs: parseNeeds(value.needs),
+    changes: parseChangeKinds(value.changes),
+    params: parseParams(value.args),
+  }
 }

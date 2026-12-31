@@ -104,6 +104,10 @@ const words: { names: string[]; text: string }[] = [
     text: 'Graph, chart or table: ask the AI, for example “draw a graph of the sites I visited this week”. It writes a small script that makes it from your real history, bookmarks or tabs and shows it in a tab.',
   },
   {
+    names: ['tidy', 'duplicate', 'duplicate tab'],
+    text: 'Tidying up: ask the AI, for example “close my duplicate tabs”. It shows a list of what it would close, and nothing happens until you allow it. /history-tabs brings closed tabs back.',
+  },
+  {
     names: ['page access', 'page-access'],
     text: 'Page access: whether the AI may read the page you see. Click + in the prompt and pick “This page” to turn it on; its × at the top of the prompt turns it off. It still asks before it clicks or types.',
   },

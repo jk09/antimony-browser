@@ -135,6 +135,11 @@ export function provideBookmarks(port: BookmarkPort): void {
   bookmarkStore = port
 }
 
+/** The history's bookmarks, for scripts; null before history provides them. */
+export function bookmarks(): BookmarkPort | null {
+  return bookmarkStore
+}
+
 /** Runs recorded steps in a window without the model (skills); rejects while it runs something. */
 export function replay(
   window: BrowserWindow,

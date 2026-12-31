@@ -1,21 +1,33 @@
-import { dialog, protocol, type BrowserWindow } from 'electron'
+import { writeFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { app, dialog, protocol, type BrowserWindow } from 'electron'
 import type { MainContext } from '../../app/main/features'
-import { provideScripts, scriptRefusal, stacksOf, type ScriptOutcome } from '../agent/main'
+import {
+  bookmarks,
+  provideScripts,
+  scriptRefusal,
+  stacksOf,
+  type ScriptOutcome,
+} from '../agent/main'
 import { getHistoryReader } from '../history/main'
 import { getTabs, onPageArea, pageAreaOf, type PageAreaView } from '../navigation/main'
 import type { SavedRun } from '../stacks/ipc'
 import { getScriptTabs, provideScriptWaker } from '../stacks/main'
 import { channels, type ScriptProblem, type ScriptState } from './ipc'
+import { planChanges } from './main/changes'
 import { DataDesk, readShownPage } from './main/data'
 import { ScriptRun } from './main/run'
 import { SCRIPT_SCHEME } from './main/seal'
 import { parseDefinition, type ScriptDefinition } from './shared/definition'
 import type { PageText } from './shared/page-text'
+import type { FileToSave } from './shared/save-file'
 import { parseColors, themeColors, type ThemeColors } from './shared/document'
 
 export {
   addedNeeds,
+  describeChanges,
   describeNeeds,
+  parseChangeKinds,
   parseDefinition as parseScript,
   parseNeeds,
 } from './shared/definition'
@@ -28,6 +40,7 @@ export interface SavedScript {
   title: string
   code: string
   needs: string
+  changes?: string
 }
 
 /** The scripts saved as macros, provided by the skills feature. */
@@ -97,6 +110,28 @@ function describe(problem: ScriptProblem | null): string {
   }
 }
 
+/** Where the user wants a script's file; false if they don't. */
+async function saveFile(window: BrowserWindow, file: FileToSave): Promise<boolean> {
+  const { canceled, filePath } = await dialog.showSaveDialog(window, {
+    title: 'Save the file a script made',
+    defaultPath: join(app.getPath('downloads'), file.name),
+    filters: [{ name: file.extension.toUpperCase(), extensions: [file.extension] }],
+  })
+  if (canceled || !filePath) return false
+  // Its content is only checked for this kind of file. The dialog hasn't asked about replacing one
+  // with the longer name.
+  const fits = extname(filePath).toLowerCase() === `.${file.extension}`
+  const path = fits ? filePath : `${filePath}.${file.extension}`
+  try {
+    await writeFile(path, file.bytes, { flag: fits ? 'w' : 'wx' })
+    return true
+  } catch (error) {
+    console.warn('Could not save the file of a script', error)
+    dialog.showErrorBox('The file was not saved', error instanceof Error ? error.message : '')
+    return false
+  }
+}
+
 /** The colours the chrome UI has now, for the result to fit in. */
 async function currentColors(window: BrowserWindow): Promise<ThemeColors> {
   try {
@@ -146,11 +181,20 @@ export function register({ window }: MainContext): void {
     const kept = shown ? null : (into?.page ?? null)
     const page = needs.page ? (kept ?? (await readShownPage(shown))) : null
     const sources = { history: getHistoryReader, tabs: () => stacksOf(from), page }
+    const desk = new DataDesk(needs, sources, Date.now())
     const { run, start: begin } = await ScriptRun.prepare({
       definition,
-      desk: new DataDesk(needs, sources, Date.now()),
+      desk,
       colors: await currentColors(window),
       open: (url) => getScriptTabs()?.open(url),
+      plan: (changes) =>
+        planChanges(changes, {
+          tabs: stacksOf(from),
+          bookmarks: bookmarks(),
+          open: (url) => getScriptTabs()?.open(url, changes.length > 1),
+          knows: (url) => desk.knows(url),
+        }),
+      save: (file) => saveFile(window, file),
       onChange: (changed) => {
         if (changed.ended) getTabs()?.endGuest(changed.view.webContents)
         publish()
@@ -251,7 +295,8 @@ export function register({ window }: MainContext): void {
         throw new TypeError('Stopped.')
       }
       const { run, tab } = result
-      const { reads } = run.state()
+      const { reads, question } = run.state()
+      if (question) return { ok: true, reads, asks: question.summary }
       if (run.status === 'done') return { ok: true, reads }
       // The assistant says what went wrong; an empty tab wouldn't help.
       if (!earlier) getScriptTabs()?.close(tab)
@@ -270,6 +315,12 @@ export function register({ window }: MainContext): void {
     }
     area.ipc.handle(channels.code, () => shown(channels.code).run.options.definition.code)
     area.ipc.handle(channels.runAgain, () => runAgain(shown(channels.runAgain)))
+    area.ipc.handle(channels.answer, (id, allow) => {
+      if (typeof id !== 'number' || typeof allow !== 'boolean') {
+        throw new TypeError(`${channels.answer} expects (id: number, allow: boolean)`)
+      }
+      shown(channels.answer).run.answer(id, allow)
+    })
     let last = 'null'
     // Also called while a page loads and for each new title.
     area.onPageChanged(() => {

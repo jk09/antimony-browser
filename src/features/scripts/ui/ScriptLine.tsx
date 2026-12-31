@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ScriptState } from '../ipc'
+import type { ScriptQuestion, ScriptState } from '../ipc'
 import { describeProblem, describeReads } from './describe'
 
 const report = (reason: unknown) => console.error(reason)
@@ -25,6 +25,52 @@ function useScript(): ScriptState | null {
     }
   }, [])
   return state
+}
+
+/** Shown a moment before it can be allowed, so a click meant for something else can't do it. */
+const READ_MS = 700
+
+/** The changes a script asks for. Part of the chrome UI, like the line: the script can't touch it. */
+function Question({ question }: { question: ScriptQuestion }) {
+  const [listed, setListed] = useState(true)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), READ_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  const answer = (allow: boolean) => {
+    window.antimony.scripts.answer(question.id, allow).catch(report)
+  }
+  return (
+    <div className="script-question" role="group" aria-label="The script asks">
+      <div className="script-line-row">
+        <span className="script-question-text" role="alert">
+          This script wants to {question.summary}
+        </span>
+        <button type="button" aria-expanded={listed} onClick={() => setListed(!listed)}>
+          {listed ? 'Hide list' : 'Show list'}
+        </button>
+        <button type="button" className="primary" disabled={!ready} onClick={() => answer(true)}>
+          Allow
+        </button>
+        <button type="button" onClick={() => answer(false)}>
+          Don’t allow
+        </button>
+      </div>
+      {listed && (
+        <ul className="script-question-list" tabIndex={0} aria-label="Changes">
+          {question.lines.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {question.closes && (
+        <p className="script-question-note">
+          What it closes can be brought back: type /history-tabs in the prompt.
+        </p>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -55,9 +101,17 @@ export function ScriptLine() {
           Made by AI
         </span>
         <span className="script-line-text" role="status">
-          {running && state.reads.visits === undefined ? 'Running…' : describeReads(state.reads)}
+          {running && !state.question && state.reads.visits === undefined
+            ? 'Running…'
+            : describeReads(state.reads)}
           {!state.ended && state.problem && (
             <span className="script-line-problem"> · {describeProblem(state.problem)}</span>
+          )}
+          {!state.question && state.mayAsk.length > 0 && (
+            <span className="script-line-asks" title={`May ask you to ${state.mayAsk.join(', ')}`}>
+              {' '}
+              · may ask to {state.mayAsk.join(', ')}
+            </span>
           )}
         </span>
         <button type="button" aria-expanded={code !== null} onClick={toggle}>
@@ -72,6 +126,7 @@ export function ScriptLine() {
           Refresh
         </button>
       </div>
+      {state.question && <Question key={state.question.id} question={state.question} />}
       {code !== null && (
         <pre className="script-line-code" tabIndex={0} aria-label="Script">
           {code}
