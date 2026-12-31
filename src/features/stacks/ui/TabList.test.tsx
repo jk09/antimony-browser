@@ -79,7 +79,6 @@ describe('TabList', () => {
     await act(async () => {})
     expect(items()).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /^(New tab|Open in a new window)$/ })).toBeNull()
-    expect(document.querySelector('button.stack-switcher')).toBeNull()
     await act(async () => emit.stackCommand('new'))
     expect(api.stacks.create).not.toHaveBeenCalled()
     // Moving would stop the window's assistant.
@@ -113,7 +112,9 @@ describe('TabList', () => {
       recent: ['system', ...web.recent],
     })
     expect(items()).toEqual(['1:History'])
-    expect(screen.getByRole('button', { name: /^system/ }).title).toBe('All tabs (Ctrl+Tab)')
+    // It can't be renamed.
+    expect(document.querySelector('.stack-switcher')!.textContent).toBe('system')
+    expect(document.querySelector('button.stack-switcher')).toBeNull()
 
     act(() => emit.stackCommand('reload'))
     expect(api.navigation.reload).not.toHaveBeenCalled()
@@ -203,15 +204,71 @@ describe('TabList', () => {
     expect(hintText?.trim()).toBe('Ctrl+E current ← back → forward Home root End leaf Enter open')
   })
 
-  it('names the current stack on a button that opens the overview; not while the assistant runs', async () => {
-    const { api, emit } = await renderHeader(state([row(1, 0)], 1))
-    const switcher = screen.getByRole('button', { name: /^page-1/ }) as HTMLButtonElement
-    expect(switcher.textContent).toBe('page-1')
-    fireEvent.click(switcher)
-    expect(api.stacks.requestOverview).toHaveBeenCalledOnce()
-    act(() => emit.state({ ...idleState, status: 'running' }))
-    expect(switcher.disabled).toBe(true)
-    expect(switcher.title).toBe('Stop the assistant first to switch tabs')
+  describe('the name over the pages', () => {
+    let view: HTMLIFrameElement
+    /** Opens the editor in the view over the page (another document). */
+    const openEditor = async (ownWindow = false) => {
+      vi.spyOn(window, 'open').mockImplementation(() => {
+        view = document.body.appendChild(document.createElement('iframe'))
+        view.contentWindow!.close = () => view.remove()
+        return view.contentWindow
+      })
+      const fake = fakeApi({ stacks: state([row(1, 0)], 1) })
+      render(<TabList ownWindow={ownWindow} />)
+      await act(async () => {})
+      const name = screen.getByRole('button', { name: /^page-1/ })
+      fireEvent.click(name)
+      await act(async () => {})
+      const editor = within(view.contentDocument!.body)
+      return { ...fake, name, editor, box: editor.getByRole('textbox', { name: 'Name' }) }
+    }
+    afterEach(() => {
+      vi.restoreAllMocks()
+      document.querySelectorAll('iframe').forEach((frame) => frame.remove())
+    })
+
+    it('edits the name, in a window of its own too', async () => {
+      for (const own of [false, true]) {
+        const { api, editor, box } = await openEditor(own)
+        expect(window.open).toHaveBeenLastCalledWith('about:blank', 'stack-editor')
+        expect((box as HTMLInputElement).value).toBe('page-1')
+        fireEvent.change(box, { target: { value: 'Docs' } })
+        // Another tab has that name.
+        expect(editor.getByText('Enter: docs-2 · Escape: cancel')).toBeTruthy()
+        fireEvent.keyDown(box, { key: 'Enter' })
+        expect(api.stacks.rename.mock.calls).toEqual([['s1', 'Docs']])
+        expect(view.isConnected).toBe(false)
+        expect(api.prompt.focusPage).toHaveBeenCalledOnce()
+        cleanup()
+      }
+    })
+
+    it('keeps the name with Escape or when nothing was typed, and saves it on leaving', async () => {
+      const { api, name, box } = await openEditor()
+      fireEvent.blur(box)
+      fireEvent.change(box, { target: { value: 'x' } })
+      fireEvent.keyDown(box, { key: 'Escape' })
+      expect(view.isConnected).toBe(false)
+      expect(api.stacks.rename).not.toHaveBeenCalled()
+
+      fireEvent.click(name)
+      await act(async () => {})
+      const again = within(view.contentDocument!.body).getByRole('textbox', { name: 'Name' })
+      fireEvent.change(again, { target: { value: 'Films' } })
+      fireEvent.blur(again)
+      expect(api.stacks.rename.mock.calls).toEqual([['s1', 'Films']])
+      fireEvent.pointerDown(document.body)
+      expect(view.isConnected).toBe(false)
+    })
+
+    it('changes the colour and the icon at once', async () => {
+      const { api, editor } = await openEditor()
+      fireEvent.click(editor.getByRole('radio', { name: 'green' }))
+      expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'green', icon: null })
+      fireEvent.click(editor.getByRole('radio', { name: 'cup' }))
+      expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'blue', icon: 'cup' })
+      expect(view.isConnected).toBe(true)
+    })
   })
 
   it('has a sound button for each other stack that plays or is muted', async () => {
@@ -322,7 +379,7 @@ describe('TabList', () => {
       next.current = { ...next.current!, id: 's2', name: 'docs' }
       act(() => emit.stacks(next))
       expect(leaving()).toHaveLength(4)
-      expect(screen.getByRole('button', { name: /^page-1/ })).toBeTruthy()
+      expect(document.querySelector('.stack-switcher')!.textContent).toBe('page-1')
       act(() => vi.advanceTimersByTime(2000))
       expect(screen.getByRole('button', { name: /^docs/ })).toBeTruthy()
       expect(items()).toEqual(['1:Page 1'])

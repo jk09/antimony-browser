@@ -19,12 +19,12 @@ export const channels = {
   soundChanged: 'stacks:sound-changed',
   setBreadcrumbs: 'stacks:set-breadcrumbs',
   placeSearch: 'stacks:place-search',
+  placeEditor: 'stacks:place-editor',
   openWindow: 'stacks:open-window',
   toMainWindow: 'stacks:to-main-window',
   pages: 'stacks:pages',
   openPage: 'stacks:open-page',
   searchIndex: 'stacks:search-index',
-  requestOverview: 'stacks:request-overview',
   coverForOverview: 'stacks:cover-for-overview',
   overviewShown: 'stacks:overview-shown',
   move: 'stacks:move',
@@ -57,7 +57,7 @@ export const channels = {
 } as const
 
 /**
- * What Ctrl/Cmd+R, +N, +T, +W, +Alt+W, +E, +B and +Shift+F (and their File menu items) ask the UI to do, and the
+ * What Ctrl/Cmd+R, +T, +W, +Alt+W, +E, +B and +Shift+F (and their File menu items) ask the UI to do, and the
  * item that gives the current stack a window of its own. Alt+← and Alt+→ (Cmd+[ and Cmd+] on macOS)
  * open the page before or after the current one. The
  * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
@@ -66,6 +66,8 @@ export const channels = {
 export type StackCommand =
   | 'reload'
   | 'new'
+  // Main opens the window itself.
+  | 'new-window'
   | 'close-page'
   | 'close-branch'
   | 'focus-tree'
@@ -81,6 +83,8 @@ export type StackCommand =
 
 /** The name the chrome UI opens the search popup's own view with (`window.open`). */
 export const SEARCH_POPUP = 'stack-search'
+/** The same for the popup that edits the tab's name, colour and icon. */
+export const EDITOR_POPUP = 'stack-editor'
 
 /** The colours a stack can have; the values are the `--stack-*` tokens of the theme. */
 export const stackColors = [
@@ -188,14 +192,16 @@ export interface StackLook {
 /** A tab's navigation as a tree; stored in `stacks.json`. */
 export interface Stack {
   id: string
-  /** Derived once from the root page; null until then ("New tab"). */
+  /** Derived once from the first page that isn't a search; null until then ("New tab"). */
   name: string | null
+  /** The name is only what was searched for, until the search leads to a page. */
+  searchName?: boolean
   nodes: Record<number, StackNode>
   rootId: number | null
   activeId: number | null
   nextNodeId: number
   lastUsedAt: number
-  /** The root was opened as the home page: the stack is named after the root's first child. */
+  /** The root was opened as the home page: the stack is named after a page opened from it. */
   startRoot?: boolean
   /** Created by an import at this time (epoch milliseconds). */
   imported?: number
@@ -385,7 +391,8 @@ export interface StacksState {
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `openAddress`, `goToNode`, `closeNode`, `closeBranch`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
+ * main answers `openAddress`, `goToNode`, `closeNode`, `closeBranch`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch`, `placeEditor` and `toMainWindow` there, and
+ * `rename` and `setLook` for its own stack.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -435,6 +442,8 @@ export interface StacksApi {
   setBreadcrumbs(breadcrumbs: boolean): Promise<void>
   /** Shows the search popup's view (the window opened as `SEARCH_POPUP`) there, over the page. */
   placeSearch(box: OverlayBox): Promise<void>
+  /** The same for the view of the popup that edits the tab (`EDITOR_POPUP`). */
+  placeEditor(box: OverlayBox): Promise<void>
   /**
    * The stack's outline as text for the model, or, for `name/ref`, that page; null if no stack
    * (or page) has that name.
@@ -446,8 +455,6 @@ export interface StacksApi {
   openPage(stackId: string, nodeId: number): Promise<void>
   /** Every open stack's pages with what they are about, for the overview's search. */
   searchIndex(): Promise<IndexedStack[]>
-  /** Opens the overview of all stacks; main answers with an `overview` command. */
-  requestOverview(): Promise<void>
   /**
    * The overview is about to open: a picture of the page (a JPEG data URL) to show through it, or
    * null without a page in sight. The page itself stays visible until `overviewShown(true)`.

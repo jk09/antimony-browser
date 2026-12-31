@@ -18,7 +18,14 @@ const FOLDERS: { name: FolderName; label: string; items: string[] }[] = [
   {
     name: 'tabs',
     label: 'Tabs',
-    items: ['stacks-window', '-', 'stacks-search', 'stacks-focus-tree', 'stacks-toggle'],
+    items: [
+      'stacks-new-window',
+      'stacks-window',
+      '-',
+      'stacks-search',
+      'stacks-focus-tree',
+      'stacks-toggle',
+    ],
   },
   {
     name: 'page',

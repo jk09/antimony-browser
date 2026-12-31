@@ -29,10 +29,18 @@ import {
   topicExcerpt,
   type StackHit,
 } from '../shared/search'
-import { slug, uniqueName } from '../shared/tree'
 import { FolderCard, FolderIcon, FolderPath, insideOf, openLabel } from './FolderCard'
 import { LookPicker } from './LookPicker'
-import { AudioButton, counted, Highlight, hint, labelOf, useLive, WindowIcon } from './parts'
+import {
+  AudioButton,
+  counted,
+  Highlight,
+  hint,
+  labelOf,
+  namePreview,
+  useLive,
+  WindowIcon,
+} from './parts'
 import { StackBadge } from './StackBadge'
 import { useNear } from './useNear'
 
@@ -464,9 +472,7 @@ export function StackOverview() {
       const name = cleanFolderName(edit.text)
       return name && freeFolderName(folders, name, folder.parentId, folder.id)
     }
-    const asked = slug(edit.text)
-    const others = new Set(all.filter((s) => s.id !== edit.id).map((s) => s.name))
-    return asked ? uniqueName(asked, others) : ''
+    return namePreview(edit.text, edit.id, all)
   }
   const toggleLook = (event: ReactMouseEvent<HTMLButtonElement>, stack: StackSummary) => {
     if (styling?.id === stack.id) return setStyling(null)

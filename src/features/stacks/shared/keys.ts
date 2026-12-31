@@ -15,9 +15,8 @@ export interface KeyInput {
 
 const KEYS: Record<string, StackCommand> = {
   r: 'reload',
-  // The first key of a command is the one its hints show.
   t: 'new',
-  n: 'new',
+  n: 'new-window',
   w: 'close-page',
   'alt+w': 'close-branch',
   e: 'focus-tree',
@@ -42,11 +41,11 @@ export function stackCommandFor(input: KeyInput, platform: string): StackCommand
   )
 }
 
-const ONCE: (StackCommand | null)[] = ['toggle-panel', 'close-branch']
+const ONCE: (StackCommand | null)[] = ['toggle-panel', 'close-branch', 'new-window']
 
 /**
- * A repeat of a held Ctrl/Cmd+B or +Alt+W: it must not reach the menu, which would toggle the panel
- * or close pages again.
+ * A repeat of a held Ctrl/Cmd+B, +Alt+W or +N: it must not reach the menu, which would toggle the
+ * panel, close pages or open windows again.
  */
 export const isHeldRepeat = (input: KeyInput, platform: string): boolean =>
   input.isAutoRepeat && ONCE.includes(stackCommandFor({ ...input, isAutoRepeat: false }, platform))

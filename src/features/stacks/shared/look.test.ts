@@ -47,6 +47,19 @@ describe('the icon of a stack', () => {
     expect(stack.siteIcon?.image).toBe(image('news'))
   })
 
+  it('is the search engine’s only until the search leads to a page', () => {
+    const icons = new SiteIcons([])
+    const stack = newStack('s', 1)
+    visit(stack, 'https://www.bing.com/search?q=netflix')
+    icons.found(stack, image('bing'))
+    expect(stack.siteIcon?.image).toBe(image('bing'))
+    visit(stack, 'https://www.netflix.com/')
+    icons.settle(stack)
+    expect(stack.siteIcon).toBeUndefined()
+    icons.found(stack, image('netflix'))
+    expect(stack.siteIcon?.image).toBe(image('netflix'))
+  })
+
   it('comes from another page of the same site when the root’s isn’t known', () => {
     const stack = newStack('s', 1)
     visit(stack, 'https://news.example/')

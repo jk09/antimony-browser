@@ -14,6 +14,66 @@ const iconLabels: Partial<Record<StackIconName, string>> = {
   pin: 'map pin',
 }
 
+/** The colours and icons a stack can have; each choice applies at once. */
+export function LookFields({
+  stack,
+  onChange,
+}: {
+  stack: StackSummary
+  onChange: (look: { color: StackColor; icon: StackIconName | null }) => void
+}) {
+  const { icon: chosen, ...ofSite } = stack
+  const site = stack.siteIcon ? 'icon of the site' : 'letter of the site'
+  const id = useId()
+  return (
+    <div className="stack-look-fields">
+      <fieldset>
+        <legend>Colour</legend>
+        {stackColors.map((color) => (
+          <label key={color} title={color}>
+            <input
+              type="radio"
+              className="visually-hidden"
+              name={`${id}-color`}
+              aria-label={color}
+              checked={color === stack.color}
+              onChange={() => onChange({ color, icon: chosen ?? null })}
+            />
+            <StackBadge {...stack} color={color} />
+          </label>
+        ))}
+      </fieldset>
+      <fieldset>
+        <legend>Icon</legend>
+        <label title={site}>
+          <input
+            type="radio"
+            className="visually-hidden"
+            name={`${id}-icon`}
+            aria-label={site}
+            checked={chosen === undefined}
+            onChange={() => onChange({ color: stack.color, icon: null })}
+          />
+          <StackBadge {...ofSite} />
+        </label>
+        {stackIcons.map((icon) => (
+          <label key={icon} title={iconLabels[icon] ?? icon}>
+            <input
+              type="radio"
+              className="visually-hidden"
+              name={`${id}-icon`}
+              aria-label={iconLabels[icon] ?? icon}
+              checked={icon === chosen}
+              onChange={() => onChange({ color: stack.color, icon })}
+            />
+            <StackBadge {...stack} icon={icon} />
+          </label>
+        ))}
+      </fieldset>
+    </div>
+  )
+}
+
 /**
  * Chooses a stack's colour and icon; each choice applies at once. `left` and
  * `top` are where it would like to be in the overview; it moves to fit. `onClose(true)` when focus should go back to the row.
@@ -33,10 +93,7 @@ export function LookPicker({
   onChange: (look: { color: StackColor; icon: StackIconName | null }) => void
   onClose: (refocus: boolean) => void
 }) {
-  const { icon: chosen, ...ofSite } = stack
-  const site = stack.siteIcon ? 'icon of the site' : 'letter of the site'
   const box = useRef<HTMLDivElement>(null)
-  const id = useId()
   const [fitted, setFitted] = useState({ left, top })
   const close = useRef(onClose)
   useEffect(() => {
@@ -101,49 +158,7 @@ export function LookPicker({
       style={fitted}
       onKeyDown={onKeyDown}
     >
-      <fieldset>
-        <legend>Colour</legend>
-        {stackColors.map((color) => (
-          <label key={color} title={color}>
-            <input
-              type="radio"
-              className="visually-hidden"
-              name={`${id}-color`}
-              aria-label={color}
-              checked={color === stack.color}
-              onChange={() => onChange({ color, icon: chosen ?? null })}
-            />
-            <StackBadge {...stack} color={color} />
-          </label>
-        ))}
-      </fieldset>
-      <fieldset>
-        <legend>Icon</legend>
-        <label title={site}>
-          <input
-            type="radio"
-            className="visually-hidden"
-            name={`${id}-icon`}
-            aria-label={site}
-            checked={chosen === undefined}
-            onChange={() => onChange({ color: stack.color, icon: null })}
-          />
-          <StackBadge {...ofSite} />
-        </label>
-        {stackIcons.map((icon) => (
-          <label key={icon} title={iconLabels[icon] ?? icon}>
-            <input
-              type="radio"
-              className="visually-hidden"
-              name={`${id}-icon`}
-              aria-label={iconLabels[icon] ?? icon}
-              checked={icon === chosen}
-              onChange={() => onChange({ color: stack.color, icon })}
-            />
-            <StackBadge {...stack} icon={icon} />
-          </label>
-        ))}
-      </fieldset>
+      <LookFields stack={stack} onChange={onChange} />
     </div>
   )
 }

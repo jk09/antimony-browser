@@ -1,6 +1,7 @@
 // Pure operations on a stack's tree: no electron, Node or React imports.
 import { sameDocument, translationIn } from '../../../shared/translated-url'
 import type { Stack, StackNode, StackPageRow, StackRow } from '../ipc'
+import { isSearchPage, searchedFor } from './search-page'
 
 export const MAX_STACKS = 50
 export const MAX_NODES = 500
@@ -207,30 +208,64 @@ export const hostOf = (url: string) => {
   }
 }
 
+/** The home page a stack opened at, if it did. */
+const homeOf = (stack: Stack) =>
+  stack.startRoot && stack.rootId !== null ? stack.nodes[stack.rootId]?.url : undefined
+
 /**
- * The page a stack is named after: its root, or the root's first child when the root is the
- * new-stack page (null until there is one).
+ * The page a stack is named after, of its pages in the order they were opened: the first that is
+ * neither the home page it started at (`startRoot`) nor a search engine's. Until there is one, the
+ * first search; null for the home page alone.
  */
-export function namingNode(stack: Stack): StackNode | null {
-  const root = stack.rootId === null ? undefined : stack.nodes[stack.rootId]
-  if (!root) return null
-  if (!stack.startRoot) return root
-  const first = root.children[0]
-  return first === undefined ? null : (stack.nodes[first] ?? null)
+export function namingPage<T extends { url: string }>(pages: T[], startRoot = false): T | null {
+  const home = startRoot ? pages[0]?.url : undefined
+  const opened = startRoot ? pages.slice(1) : pages
+  return opened.find(({ url }) => !isSearchPage(url, home)) ?? opened[0] ?? null
+}
+
+/** `namingPage` of an open stack. A page is older than those under it, so the root comes first. */
+export const namingNode = (stack: Stack): StackNode | null =>
+  namingPage(
+    Object.values(stack.nodes).sort((a, b) => a.id - b.id),
+    stack.startRoot,
+  )
+
+/**
+ * Names the stack once its naming node has a title (or, with `useHost`, from its host). A search is
+ * named after what it looks for, only until another page is opened (`searchName`); any other name
+ * stays. Returns whether the name changed.
+ */
+export function deriveName(stack: Stack, taken: Set<string>, useHost: boolean): boolean {
+  if (stack.name !== null && !stack.searchName) return false
+  const node = namingNode(stack)
+  if (!node) return false
+  const search = isSearchPage(node.url, homeOf(stack))
+  // Named already; the first search keeps naming it until there is something better.
+  if (search && stack.name !== null) return false
+  const base =
+    (search && slug(searchedFor(node.url))) ||
+    slug(node.title) ||
+    (useHost ? slug(hostOf(node.url)) : '')
+  if (!base) return false
+  if (search) stack.searchName = true
+  else delete stack.searchName
+  stack.name = uniqueName(base, taken)
+  return true
 }
 
 /**
- * Names the stack once its naming node has a title (or, with `useHost`, from its host); a named
- * stack keeps its name. Returns whether the name was set.
+ * Names a stack anew that is still called after a search engine's host, as stacks were before a
+ * search gave way to the page it led to. Returns whether it did.
  */
-export function deriveName(stack: Stack, taken: Set<string>, useHost: boolean): boolean {
-  if (stack.name !== null) return false
-  const root = namingNode(stack)
-  if (!root) return false
-  const base = slug(root.title) || (useHost ? slug(hostOf(root.url)) : '')
-  if (!base) return false
-  stack.name = uniqueName(base, taken)
-  return true
+export function outgrowSearch(stack: Stack, taken: Set<string>): boolean {
+  const before = stack.name
+  const base = before?.replace(/-\d+$/, '')
+  const pages = Object.values(stack.nodes)
+  if (!pages.some(({ url }) => isSearchPage(url) && slug(hostOf(url)) === base)) return false
+  stack.name = null
+  if (deriveName(stack, taken, true)) return true
+  stack.name = before
+  return false
 }
 
 /** The tree in depth-first order, children in creation order. */

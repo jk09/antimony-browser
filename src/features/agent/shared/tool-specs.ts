@@ -100,7 +100,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Open a new tab, at the home page or at a web address.',
     ask: 'open wikipedia.org in a new tab',
     description:
-      'Open a new tab (like Ctrl/Cmd+T; also for "open a new window") at the home page, or at url if given, and make it the current page.',
+      'Open a new tab (like Ctrl/Cmd+T) at the home page, or at url if given, and make it the current page.',
     params: [
       {
         name: 'url',
@@ -113,6 +113,19 @@ export const toolSpecs: readonly ToolSpec[] = [
       { input: {}, explanation: 'Opens a new tab at the home page.' },
       { input: { url: 'example.com' }, explanation: 'Opens example.com in a new tab.' },
     ],
+  },
+  {
+    name: 'new_window',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: true,
+    summary: 'Open a new window with a new tab at the home page.',
+    ask: 'open a new window',
+    description:
+      'Open a new window (like Ctrl/Cmd+N) with a new tab at the home page, for the user to go on in. Only when the user asked for a window. You stay in this window: your tools can’t load or read a page in the new one.',
+    params: [],
+    returns: 'That the window was opened.',
+    examples: [{ input: {}, explanation: 'Opens a new window at the home page.' }],
   },
   {
     name: 'list_tabs',
@@ -487,7 +500,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Store a macro that you run by typing /name.',
     ask: 'go to wikipedia.org and save it as /wiki',
     description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, new_window, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
       { name: 'name', type: 'string', description: MACRO, required: true },
       {

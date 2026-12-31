@@ -28,6 +28,7 @@ import { channels as promptChannels } from '../prompt/ipc'
 import {
   channels,
   DEFAULT_HOME,
+  EDITOR_POPUP,
   MAX_STACK_QUERY,
   SEARCH_POPUP,
   SYSTEM_STACK,
@@ -89,6 +90,7 @@ import {
   navigated,
   newStack,
   nodeCount,
+  outgrowSearch,
   outline,
   pageOutline,
   pageRefs,
@@ -149,7 +151,11 @@ export function focusSystemPage(): boolean {
   return systemPageFocus?.() ?? false
 }
 
-const searchPopup = { name: SEARCH_POPUP, place: channels.placeSearch }
+/** What the chrome UI of every window may draw over its page. */
+const popups = [
+  { name: SEARCH_POPUP, place: channels.placeSearch },
+  { name: EDITOR_POPUP, place: channels.placeEditor },
+]
 
 export function register({
   window,
@@ -517,8 +523,10 @@ export function register({
    */
   const rename = (stack: Stack, wanted: string) => {
     const asked = slug(wanted)
-    if (asked && asked !== stack.name) {
-      stack.name = uniqueName(asked, takenNames(stack))
+    if (asked) {
+      if (asked !== stack.name) stack.name = uniqueName(asked, takenNames(stack))
+      // The user's now: no page takes it over.
+      delete stack.searchName
       changed()
     }
     return { name: stack.name ?? '', asked }
@@ -747,9 +755,10 @@ export function register({
     return { created, skipped }
   }
 
-  const parseStackId = (channel: string, value: unknown): LookedStack => {
+  const parseStackId = (channel: string, value: unknown, own?: Stack | null): LookedStack => {
     const stack = typeof value === 'string' ? stacks.get(value) : undefined
-    if (!stack) throw new TypeError(`${channel} expects the id of an open tab`)
+    if (!stack || (own !== undefined && stack !== own))
+      throw new TypeError(`${channel} expects the id of an open tab`)
     return stack
   }
 
@@ -790,7 +799,8 @@ export function register({
     if (value === SYSTEM_STACK && system.size > 0) return showSystemPage(system.active)
     switchTo(parseStackId(channels.switch, value))
   })
-  ipc.handle(channels.rename, (value) => {
+  /** `own`: the only stack a window of its own may change. */
+  const renameOf = (value: unknown, own?: Stack | null) => {
     const { stackId, name } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       name?: unknown
@@ -798,9 +808,10 @@ export function register({
     if (typeof name !== 'string' || name.length > 200) {
       throw new TypeError(`${channels.rename} expects { stackId, name: string }`)
     }
-    return rename(parseStackId(channels.rename, stackId), name).name
-  })
-  ipc.handle(channels.setLook, (value) => {
+    return rename(parseStackId(channels.rename, stackId, own), name).name
+  }
+  ipc.handle(channels.rename, (value) => renameOf(value))
+  const setLookOf = (value: unknown, own?: Stack | null) => {
     const { stackId, color, icon } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       color?: unknown
@@ -809,12 +820,13 @@ export function register({
     if (!isStackColor(color) || (icon !== null && !isStackIcon(icon))) {
       throw new TypeError(`${channels.setLook} expects { stackId, color, icon } of the known ones`)
     }
-    const stack = parseStackId(channels.setLook, stackId)
+    const stack = parseStackId(channels.setLook, stackId, own)
     stack.color = color
     if (icon === null) delete stack.ownIcon
     else stack.ownIcon = icon
     changed()
-  })
+  }
+  ipc.handle(channels.setLook, (value) => setLookOf(value))
   // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_tab changes.
   ipc.handle(channels.move, (value) => {
     const { stackId, index } = (typeof value === 'object' && value !== null ? value : {}) as {
@@ -931,14 +943,13 @@ export function register({
     if (url === null) throw new TypeError(`${channels.openAddress} expects an http(s) URL`)
     return url
   }
-  /**
-   * Loads a typed address in the stack a window shows while that is still new: without a page, or
-   * with only the home page it opened at. Returns whether it did.
-   */
+  /** Still new: without a page, or with only the home page it opened at. */
+  const isUnused = (stack: Stack) =>
+    stack.rootId === null || (stack.startRoot === true && nodeCount(stack) === 1)
+  /** Loads a typed address in the stack a window shows while that is still new; returns whether it did. */
   const openInUnused = (stack: Stack | null, url: string): boolean => {
     const tabId = stack && tabOfStack.get(stack.id)
-    if (!stack || typeof tabId !== 'number') return false
-    if (stack.rootId !== null && !(stack.startRoot && nodeCount(stack) === 1)) return false
+    if (!stack || typeof tabId !== 'number' || !isUnused(stack)) return false
     // The home page hasn't arrived yet: the address is the root in its place.
     if (stack.rootId === null) delete stack.startRoot
     tabs.load(tabId, url, 'typed')
@@ -976,6 +987,7 @@ export function register({
       if (own) openNewStackIn(own)
       else openNewStack()
     },
+    openWindow: () => openNewWindow(),
     list: (): StackInfo[] =>
       inOrder().map((stack) => {
         const audio = audioOf(stack)
@@ -1133,21 +1145,24 @@ export function register({
     tabs.focus(tabId)
     changed()
   }
-  /** `openNewStack` for a stack's own window. */
-  const openNewStackIn = (own: OwnWindow) => {
+  /** A new stack for a window of its own, its tab not shown yet. */
+  const newStackAside = () => {
     const stack = addStack()
     if (home !== null) stack.startRoot = true
-    bind(
-      stack,
-      tabs.create({ activate: false, ...(home !== null && { url: home, transition: 'typed' }) }),
-    )
-    showIn(own, stack)
+    const tab = {
+      activate: false,
+      ...(home !== null && { url: home, transition: 'typed' as const }),
+    }
+    bind(stack, takeSpare() ?? tabs.create(tab))
+    if (home !== null) scheduleSpare()
+    return stack
   }
+  /** `openNewStack` for a stack's own window. */
+  const openNewStackIn = (own: OwnWindow) => showIn(own, newStackAside())
 
   /** Moves a stack to a window of its own: its pages, its page and an assistant (ADR 0036). */
   const showInWindow = (stack: LookedStack) => {
     if (inOwnWindow(stack)) return switchTo(stack)
-    if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
     const opened = openWindow()
     const own: OwnWindow = {
       ...opened,
@@ -1185,6 +1200,8 @@ export function register({
       }
       openPage(target.stack, target.nodeId)
     })
+    own.ipc.handle(channels.rename, (value) => renameOf(value, own.stack))
+    own.ipc.handle(channels.setLook, (value) => setLookOf(value, own.stack))
     own.ipc.handle(channels.toMainWindow, () => {
       const shown = own.stack!
       closeWindow(shown)
@@ -1192,20 +1209,33 @@ export function register({
       raise(window)
     })
     catchKeys(own.window.webContents)
-    providePageOverlay(own.window, own.ipc, searchPopup, (contents) =>
-      catchKeys(contents, () => own),
-    )
-    // Closed by the user: the stack goes back to the others, its page as it is. Before the window
-    // is gone, or it would take the page view with it.
+    for (const popup of popups) {
+      providePageOverlay(own.window, own.ipc, popup, (contents) => catchKeys(contents, () => own))
+    }
+    // Closed by the user: the stack goes back to the others, its page as it is, unless there is
+    // nothing in it. Before the window is gone, or it would take the page view with it.
     own.window.on('close', () => {
-      if (own.stack) leaveWindow(own.stack)
+      const shown = own.stack
+      if (!shown) return
+      leaveWindow(shown)
+      if (!isUnused(shown) || shown.name !== null) return
+      closeStack(shown)
+      changed()
     })
     own.window.once('show', () => {
+      // Without a home page a new stack starts at the prompt.
+      if (home === null && own.stack?.rootId === null) {
+        own.window.webContents.focus()
+        own.ipc.send(promptChannels.open, null)
+        return
+      }
       const tabId = own.stack && tabOfStack.get(own.stack.id)
       if (typeof tabId === 'number') tabs.focus(tabId)
     })
     own.load()
   }
+  /** Ctrl/Cmd+N: a new stack at the home page in a window of its own. */
+  const openNewWindow = () => showInWindow(newStackAside())
   /** Whether a window shows the stack; the browser window's may be behind one of its own pages. */
   const isShown = (stack: Stack) => inOwnWindow(stack) || stack.id === currentId
   /** Brings the window that shows the stack to the front. */
@@ -1340,7 +1370,11 @@ export function register({
     openFolder(parseFolder(channels.openFolder, value))
   })
 
-  ipc.handle(channels.openWindow, (value) => showInWindow(parseStackId(channels.openWindow, value)))
+  ipc.handle(channels.openWindow, (value) => {
+    const stack = parseStackId(channels.openWindow, value)
+    if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
+    showInWindow(stack)
+  })
   ipc.handle(channels.close, (value) => {
     if (value === SYSTEM_STACK && system.size > 0) {
       for (const page of system.state().open) closeSystemPage(page)
@@ -1496,7 +1530,6 @@ export function register({
     }
     showOverview(value)
   })
-  ipc.handle(channels.requestOverview, () => command('overview'))
 
   /** The own window of a stack that has the focus: the menu's items act there. */
   const focusedWindow = () => [...windows.values()].find((own) => own.window.isFocused())
@@ -1506,7 +1539,7 @@ export function register({
     const own = tabId === null ? undefined : windows.get(stackOfTab.get(tabId) ?? '')
     return own ?? [...windows.values()].find((other) => other.window.webContents === contents)
   }
-  // Ctrl/Cmd+R, +T or +N, +W and +E go to the UI, which runs them like its buttons (and knows whether the
+  // Ctrl/Cmd+R, +T, +W and +E go to the UI, which runs them like its buttons (and knows whether the
   // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
@@ -1516,6 +1549,8 @@ export function register({
   const keepsFocus = (name: StackCommand) =>
     name === 'toggle-panel' || name === 'page-back' || name === 'page-forward'
   const command = (name: StackCommand, own = focusedWindow()) => {
+    // No window's page changes, so an assistant that runs there isn't disturbed.
+    if (name === 'new-window') return openNewWindow()
     // Over the page the search takes the keyboard itself; asked for again it keeps it. By way of the
     // chrome UI a breadcrumb would have it for a moment, whose key hints move the page.
     if (name === 'search' && breadcrumbs) {
@@ -1551,9 +1586,14 @@ export function register({
     {
       id: 'stacks-new',
       label: 'New Tab',
-      // Ctrl/Cmd+N does the same; a menu item shows only one key.
       accelerator: 'CmdOrCtrl+T',
       click: () => command('new'),
+    },
+    {
+      id: 'stacks-new-window',
+      label: 'New Window',
+      accelerator: 'CmdOrCtrl+N',
+      click: () => command('new-window'),
     },
     {
       id: 'stacks-close-page',
@@ -1638,7 +1678,7 @@ export function register({
       command(name, owner())
     })
   catchKeys(window.webContents)
-  providePageOverlay(window, ipc, searchPopup, catchKeys)
+  for (const popup of popups) providePageOverlay(window, ipc, popup, catchKeys)
   app.on('web-contents-created', (_event, contents) => {
     if (contents.session === browsingSession) catchKeys(contents)
   })
@@ -1854,6 +1894,8 @@ export function register({
   everyWindow.handle(channels.requestHistory, (value) =>
     ipc.send(channels.openHistory, parseQuery(channels.requestHistory, value)),
   )
+
+  for (const stack of stacks.values()) outgrowSearch(stack, takenNames(stack))
 
   // Stacks open now are recorded, those only the record thinks are open are closed there.
   record(() => {

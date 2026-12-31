@@ -3,6 +3,7 @@ import type { Stack } from '../ipc'
 import {
   backTarget,
   deriveName,
+  outgrowSearch,
   forwardTarget,
   navigated,
   newStack,
@@ -268,6 +269,49 @@ describe('stack tree', () => {
     // Trimmed to its active page, the stack is an ordinary one.
     trimToActive(stack)
     expect(stack.startRoot).toBeUndefined()
+  })
+
+  it('names a stack after the page a search led to, until then after the search', () => {
+    const none = new Set<string>()
+    for (const startRoot of [true, false]) {
+      const stack = newStack('s', 0)
+      if (startRoot) {
+        stack.startRoot = true
+        go(stack, 'https://www.bing.com/')
+        expect(deriveName(stack, none, true)).toBe(false)
+      }
+      go(stack, 'https://www.bing.com/search?q=Three+Body+Problem&form=QBLH')
+      expect(deriveName(stack, none, false)).toBe(true)
+      expect(stack.name).toBe('three-body-problem')
+      go(stack, 'https://www.bing.com/search?q=netflix')
+      expect(deriveName(stack, none, true)).toBe(false)
+      go(stack, 'https://www.netflix.com/')
+      // Not before the page has a title.
+      expect(deriveName(stack, none, false)).toBe(false)
+      expect(stack.name).toBe('three-body-problem')
+      setTitle(stack, 'Home - Netflix')
+      expect(deriveName(stack, new Set(['home-netflix']), false)).toBe(true)
+      expect(stack.name).toBe('home-netflix-2')
+      go(stack, B)
+      setTitle(stack, 'Later')
+      expect(deriveName(stack, none, true)).toBe(false)
+    }
+  })
+
+  it('names a stack anew that is still called after its search engine', () => {
+    const stack = newStack('s', 0)
+    go(stack, 'https://www.bing.com/search?q=netflix')
+    stack.name = 'bing-com-2'
+    expect(outgrowSearch(stack, new Set())).toBe(true)
+    expect(stack.name).toBe('netflix')
+    go(stack, 'https://www.netflix.com/')
+    setTitle(stack, 'Home')
+    stack.name = 'bing-com-2'
+    expect(outgrowSearch(stack, new Set())).toBe(true)
+    expect(stack.name).toBe('home')
+    stack.name = 'my-films'
+    expect(outgrowSearch(stack, new Set())).toBe(false)
+    expect(stack.name).toBe('my-films')
   })
 
   it('outlines the stack for the model, keeping the path to the active page', () => {
