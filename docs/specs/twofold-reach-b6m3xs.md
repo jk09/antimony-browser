@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Bookmarks and notes by asking, page navigation out of the prompt |
 | **Spec ID** | twofold-reach-b6m3xs |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 09:30 +00:00 |
-| **Last updated** | 2026-12-31 09:45 +00:00 |
+| **Last updated** | 2026-12-31 10:02 +00:00 |
 | **Affected features** | agent, history, skills, viewer, prompt, welcome |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0046](../adr/0046-reach-core-functions-from-the-ribbon-and-the-assistant.md); the ribbon is [ADR 0047](../adr/0047-replace-the-menu-bar-with-an-icon-ribbon.md) |
