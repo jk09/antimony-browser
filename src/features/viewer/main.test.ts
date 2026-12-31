@@ -22,7 +22,7 @@ vi.mock('../navigation/main', () => ({
   focusedPageArea: () => mocks.focused,
 }))
 
-const { leaveSimplified, register } = await import('./main')
+const { leaveSimplified, register, simplify } = await import('./main')
 const { channels, defaultSettings } = await import('./ipc')
 
 const session = {}
@@ -148,6 +148,19 @@ describe('viewer', () => {
       ...defaultSettings,
       size: 24,
     })
+  })
+
+  it('turns on and off for the assistant, and says when there is nothing to show', async () => {
+    const area = newWindow()
+    const page = area.page as never
+    expect(await simplify(page, true)).toBe('on')
+    expect(area.mode()).toBe('on')
+    // Already on: nothing to do.
+    expect(await simplify(page, true)).toBe('on')
+    expect(area.page!.scripts).toEqual(['showViewer'])
+    expect(await simplify(page, false)).toBe('off')
+    area.page!.content = false
+    expect(await simplify(page, true)).toBe('empty')
   })
 
   it('gives the page back to what acts on it', async () => {

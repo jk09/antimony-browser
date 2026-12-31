@@ -5,6 +5,8 @@
  * navigation: like the address bar, never needs approval.
  * history: reads the browsing history or the open stacks; no page access or approval, but like reading a page it
  * makes a later cross-site navigation in the run ask first.
+ * bookmark: bookmarks a page of the browsing history or adds to its note; needs neither page access nor
+ * approval, as it only ever adds, and tells the model nothing a page or the history holds.
  * macro: saves, lists or deletes macros; no page access, approval only after page or history
  * content was read in the run.
  * import: reads a file on the user's computer into history and stacks; no page access, needs no
@@ -15,7 +17,7 @@
  * read: needs page access. action: needs page access and the user's approval.
  */
 export type ToolKind =
-  'navigation' | 'history' | 'macro' | 'import' | 'stack' | 'help' | 'read' | 'action'
+  'navigation' | 'history' | 'bookmark' | 'macro' | 'import' | 'stack' | 'help' | 'read' | 'action'
 
 /** Headings of the help listing, in its order. */
 export const toolGroups = {
@@ -52,7 +54,10 @@ export interface ToolSpec {
   kind: ToolKind
   /** Replayed by skills (read tools only inform the model). */
   replayable: boolean
-  /** Run only by built-in skills: never offered to the model, refused if it calls one. */
+  /**
+   * Never offered to the model, refused if it calls one: run only by built-in skills or, if
+   * replayable, as a macro step (going back and the like, which the user does with a button or key).
+   */
   skillOnly?: boolean
   /** One line for the user (help), at most 80 characters. */
   summary: string

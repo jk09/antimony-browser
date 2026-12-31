@@ -24,3 +24,10 @@ it('takes no screenshot while a filled password shows as text', async () => {
     data: Buffer.from('jpeg').toString('base64'),
   })
 })
+
+it('zooms through the page controls and tells the result in percent', () => {
+  const zoom = vi.fn()
+  const page = { zoom, state: () => ({ zoom: 1.1 }) } as unknown as PageControls
+  expect(pageBrowser(page).zoom(1)).toBe(110)
+  expect(zoom).toHaveBeenCalledWith(1)
+})

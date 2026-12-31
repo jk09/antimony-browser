@@ -20,6 +20,7 @@ import type { ContentBlock } from './main/content'
 import {
   toolNamed,
   validateInput,
+  type BookmarkPort,
   type HistoryPort,
   type ImportPort,
   type MacroPort,
@@ -35,6 +36,7 @@ export type { HelpTopics } from './shared/help'
 export type {
   AttachedImage,
   HistoryHit,
+  BookmarkPort,
   HistoryPort,
   HistoryRecall,
   HistoryRecallRequest,
@@ -49,6 +51,7 @@ export type {
 /** An assistant per window, each with its own conversation, on the page its window shows. */
 const agents = new Map<BrowserWindow, Agent>()
 let historySearch: HistoryPort | null = null
+let bookmarkStore: BookmarkPort | null = null
 let macroStore: MacroPort | null = null
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
 let importer: ImportPort | null = null
@@ -110,6 +113,11 @@ export function onRunStart(listener: (window: BrowserWindow) => void): () => voi
 /** Lets the assistant search browsing history (search_history); called by the history feature. */
 export function provideHistorySearch(port: HistoryPort): void {
   historySearch = port
+}
+
+/** Lets the assistant and /bookmark bookmark pages (add_bookmark); called by the history feature. */
+export function provideBookmarks(port: BookmarkPort): void {
+  bookmarkStore = port
 }
 
 /** Runs recorded steps in a window without the model (skills); rejects while it runs something. */
@@ -211,6 +219,7 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
       runCli: (turn) => runCliTurn(cli(), turn),
       browser: () => pageBrowser(page),
       history: () => historySearch,
+      bookmarks: () => bookmarkStore,
       macros: () => macroStore,
       stacks: () => stackPorts?.(window) ?? null,
       importer: () => importer,

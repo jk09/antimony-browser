@@ -28,6 +28,8 @@ export function fakeBrowser(elements: Record<string, ElementInfo> = {}) {
     reload: vi.fn(),
     stop: vi.fn(),
     waitForLoad: vi.fn(async (): Promise<string | null> => null),
+    zoom: vi.fn((direction: number) => 100 + direction * 10),
+    simplify: vi.fn(async (on: boolean): Promise<'on' | 'off' | 'empty'> => (on ? 'on' : 'off')),
     hasPage: () => state.url !== '',
     run: vi.fn(async (script: (args: never) => unknown, args: { selector?: string }) => {
       if (script.name === 'inspectElement') {

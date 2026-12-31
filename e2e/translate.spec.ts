@@ -124,21 +124,21 @@ test('/translate opens the translation as a page of its own; back shows the orig
     expect(await page.evaluate(() => document.body.innerHTML)).toBe(before)
 
     // Forward and back like any two pages; a reload shows the translation again.
-    await run('/forward')
+    await window.evaluate('window.antimony.navigation.forward()')
     await expect(page.locator('h1')).toHaveText('LIONS')
-    await run('/reload')
+    await window.evaluate('window.antimony.navigation.reload()')
     await expect(page.locator('h1')).toHaveText('LIONS')
-    await run('/back')
+    await window.evaluate('window.antimony.navigation.back()')
     await expect(page.locator('h1')).toHaveText('Lions')
 
     // Following a link of the translation and coming back.
-    await run('/forward')
+    await window.evaluate('window.antimony.navigation.forward()')
     await expect(page.locator('h1')).toHaveText('LIONS')
     await page.locator('#link').click()
     await expect.poll(() => app.windows().some((p) => p.url() === `${origin}/next`)).toBe(true)
-    await run('/back')
+    await window.evaluate('window.antimony.navigation.back()')
     await expect(page.locator('#text')).toHaveText('LIONS SLEEP A LOT. RUN roar() NOW.')
-    await run('/back')
+    await window.evaluate('window.antimony.navigation.back()')
     await expect(page.locator('h1')).toHaveText('Lions')
     await expect(tree.getByRole('treeitem')).toHaveCount(3)
   } finally {
@@ -169,7 +169,7 @@ test('the translation is still there after other pages and stacks, also in the f
     // A link and back.
     await at(translated)()!.locator('#link').click()
     await expect(await text('/next')).toHaveText('Another page')
-    await run('/back')
+    await window.evaluate('window.antimony.navigation.back()')
     await slovak()
     // The tab list: another page, the original, and the original after another page.
     await row('/next').click()

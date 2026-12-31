@@ -67,10 +67,6 @@ describe('toolsFor', () => {
     const names = toolsFor({ pageAccess: false, historyAccess: true }).map((tool) => tool.name)
     expect(names).toEqual([
       'navigate',
-      'go_back',
-      'go_forward',
-      'reload',
-      'stop',
       'new_tab',
       'list_tabs',
       'switch_tab',
@@ -83,8 +79,11 @@ describe('toolsFor', () => {
       'open_folder',
       'close_page',
       'get_page_state',
+      'zoom_page',
+      'viewer_mode',
       'search_history',
       'recall_history',
+      'add_bookmark',
       'save_macro',
       'list_macros',
       'delete_macro',
@@ -125,6 +124,58 @@ describe('toolsFor', () => {
     expect(names).not.toContain('search_history')
     expect(names).not.toContain('recall_history')
     expect(names).not.toContain('list_tabs')
+  })
+})
+
+describe('add_bookmark', () => {
+  it('bookmarks the page shown or the address given, and says what changed', async () => {
+    const { browser, state } = fakeBrowser()
+    const add = vi.fn((): 'bookmarked' | 'added' | 'kept' | null => 'bookmarked')
+    const run = (input: Record<string, unknown>) =>
+      executeTool(browser, 'add_bookmark', input, { bookmarks: { add } })
+    await expect(run({})).rejects.toThrow('No page is loaded')
+    state.url = 'https://example.com/bread'
+    expect((await run({ note: ' ' })).notice).toBe(
+      'Bookmarked this page. /history lists it under Bookmarks.',
+    )
+    expect(add).toHaveBeenLastCalledWith('https://example.com/bread', '', state.title)
+    add.mockReturnValueOnce('added')
+    expect((await run({ url: 'https://example.com/a', note: 'x' })).text).toContain(
+      'Added the note to the bookmark of https://example.com/a.',
+    )
+    expect(add).toHaveBeenLastCalledWith('https://example.com/a', 'x')
+    add.mockReturnValueOnce('kept')
+    expect((await run({})).text).toContain('This page already is a bookmark.')
+    add.mockReturnValueOnce(null)
+    await expect(run({})).rejects.toThrow('Only web pages can be bookmarked')
+    add.mockReturnValueOnce(null)
+    await expect(run({ url: 'https://example.com/never' })).rejects.toThrow(
+      'Only pages in the browsing history',
+    )
+    add.mockImplementationOnce(() => {
+      throw new TypeError('a note is too long')
+    })
+    await expect(run({ note: 'x' })).rejects.toThrow('a note is too long')
+    expect(describeCall('add_bookmark', { note: 'x' })).toBe('Bookmark this page with the note "x"')
+  })
+})
+
+describe('zoom_page and viewer_mode', () => {
+  it('zoom the page and simplify it, or say that there is nothing to simplify', async () => {
+    const { browser, state } = fakeBrowser()
+    const run = (name: string, input: Record<string, unknown>) => executeTool(browser, name, input)
+    await expect(run('zoom_page', { direction: 'in' })).rejects.toThrow('No page is loaded')
+    state.url = 'https://example.com/'
+    expect((await run('zoom_page', { direction: 'in' })).text).toBe('The page is at 110 %.')
+    await run('zoom_page', { direction: 'out' })
+    await run('zoom_page', { direction: 'reset' })
+    expect(browser.zoom.mock.calls).toEqual([[1], [-1], [0]])
+
+    expect((await run('viewer_mode', { on: true })).text).toBe('The page is shown simplified.')
+    expect((await run('viewer_mode', { on: false })).text).toBe('The page is shown as it is.')
+    browser.simplify.mockResolvedValueOnce('empty')
+    await expect(run('viewer_mode', { on: true })).rejects.toThrow('no main text')
+    expect(browser.simplify).toHaveBeenLastCalledWith(false)
   })
 })
 

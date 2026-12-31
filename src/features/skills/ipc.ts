@@ -36,7 +36,7 @@ export interface Skill {
   steps: SkillStep[]
   /** A step asks the model for its result (/link-summaries, /translate); macros never do. */
   ai?: boolean
-  /** Shipped with the app (/reload, /stop); can't be changed or deleted. */
+  /** Shipped with the app (/bookmark, /translate); can't be changed or deleted. */
   builtin: boolean
 }
 

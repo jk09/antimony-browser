@@ -19,7 +19,7 @@ function distance(a: string, b: string): number {
 
 /**
  * Names containing what was typed, or a typo away from it, the closest first; else names that are
- * one of its words (`go_back` → `back`). Names may start with a slash.
+ * one of its words (`translate_page` → `translate`). Names may start with a slash.
  */
 export function closeNames(typed: string, names: string[]): string[] {
   const score = (name: string) => {

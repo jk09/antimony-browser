@@ -1012,8 +1012,11 @@ test('every window has a prompt and a conversation of its own, and the shortcuts
     await expect(own.conversation).not.toContainText('what is this?')
 
     // Skills too; and one of the browser's own pages opens in the browser window.
-    await own.prompt.fill('/back')
+    await own.prompt.fill('/bookmark read this later')
     await own.prompt.press('Enter')
+    await expect(own.conversation).toContainText('Bookmarked this page.')
+    await expect(main.conversation).not.toContainText('Bookmarked')
+    await ownWindow()!.evaluate('window.antimony.navigation.back()')
     await expect.poll(() => shown(true)).toBe(`${origin}/b`)
     expect(await shown(false)).toBe(`${origin}/other`)
     await own.prompt.fill('/history')

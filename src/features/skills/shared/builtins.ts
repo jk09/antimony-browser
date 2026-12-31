@@ -25,8 +25,13 @@ export const builtinSkills: Skill[] = [
     ai: true,
     builtin: true,
   },
-  builtin('back', 'go_back', 'Go back one page'),
-  builtin('forward', 'go_forward', 'Go forward one page'),
+  {
+    name: 'bookmark',
+    description: 'Bookmark this page, with a note if you like',
+    params: [{ name: 'note', hint: 'a few words to find it by', optional: true }],
+    steps: [{ tool: 'add_bookmark', input: { note: '{{note}}' } }],
+    builtin: true,
+  },
   {
     ...builtin(
       'link-summaries',
@@ -35,8 +40,6 @@ export const builtinSkills: Skill[] = [
     ),
     ai: true,
   },
-  builtin('reload', 'reload', 'Reload the page'),
-  builtin('stop', 'stop', 'Stop loading the page'),
   {
     name: 'translate',
     description: 'Open a translation of the page, with its look and links as they are',

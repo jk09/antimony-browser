@@ -444,8 +444,8 @@ export function WelcomeView({
               <li>
                 Type <code>/</code> to list commands and skills. Those marked Script do the same
                 thing every time; for those marked AI the model writes the result.{' '}
-                <code>/back</code> and <code>/reload</code> are built in; <code>/menu</code> reaches
-                every menu item.
+                <code>/bookmark</code> and <code>/translate</code> are built in; <code>/menu</code>{' '}
+                reaches every menu item.
               </li>
               <li>
                 Make your own macros by asking: &ldquo;search wikipedia for lions and store it as

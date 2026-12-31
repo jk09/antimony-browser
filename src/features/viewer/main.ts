@@ -29,6 +29,13 @@ export async function leaveSimplified(contents: WebContents): Promise<void> {
   await leave?.(contents)
 }
 
+let turn: ((contents: WebContents, on: boolean) => Promise<ViewerMode>) | null = null
+
+/** Turns the viewer on or off for a page (the agent's viewer_mode); how the page is shown then. */
+export async function simplify(contents: WebContents, on: boolean): Promise<ViewerMode> {
+  return (await turn?.(contents, on)) ?? 'none'
+}
+
 export function register({ browsingSession, everyWindow, fileMenu }: MainContext): void {
   const store = createJsonStore(join(app.getPath('userData'), 'viewer-settings.json'), {
     parse: parseSettings,
@@ -81,14 +88,22 @@ export function register({ browsingSession, everyWindow, fileMenu }: MainContext
     })
   }
   leave = turnOff
+  const turnOn = async (contents: WebContents) => {
+    if (pages.has(contents)) return
+    pages.set(contents, 'on')
+    publish(contents)
+    await show(contents)
+  }
+  turn = async (contents, on) => {
+    await (on ? turnOn(contents) : turnOff(contents))
+    return pages.get(contents) ?? 'off'
+  }
   const toggle = async (area: PageAreaView | null | undefined) => {
     const contents = area?.contents()
     // Nothing to simplify under one of the browser's own pages or the overview.
     if (!contents || !area?.inView()) return
     if (pages.has(contents)) return turnOff(contents)
-    pages.set(contents, 'on')
-    publish(contents)
-    await show(contents)
+    await turnOn(contents)
   }
 
   const catchKey = (contents: WebContents) =>

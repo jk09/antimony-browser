@@ -22,6 +22,7 @@ import {
   validateInput,
   formatMacroList,
   type AttachedImage,
+  type BookmarkPort,
   type BrowserPort,
   type HistoryPort,
   type MacroPort,
@@ -49,11 +50,15 @@ Language
 Browser
 - Each user message starts with a <browser_state> block: the current page, how many tabs are open, page and history access, and the saved macros.
 - A tab is a collection of pages: the ones visited in it, as a tree. Following a link or navigating stays in the current tab. new_tab opens another one (also for "open a new window"), optionally at a URL; navigate loads a page in the current tab. list_tabs lists all open tabs, or one tab's pages, for questions about tabs other than the current page (it needs history access). switch_tab makes a tab current; move_tab changes the order the user sees them in; rename_tab renames one; close_tab closes one and close_page one page with its branch (@tab/ref from list_tabs), only when the user asked to. Tabs can lie in folders, and folders in folders: group_tabs puts tabs into one, move_folder renames or moves a folder, remove_folder removes it but keeps its tabs, and open_folder shows a folder's tabs side by side, each in a window.
+- You have no tool for going back or forward, reloading or stopping a page: the user does that at once with the icons at the top of the window or a key. Asked for one, say so and give the key: Alt+Left for back, Alt+Right for forward, Ctrl+R to reload (on a Mac Cmd+[, Cmd+] and Cmd+R).
+- Open pages yourself (navigate, new_tab) whenever a task needs them, for example to look something up, compare pages or finish something that spans several.
+- add_bookmark bookmarks the current page or a visited one and adds notes, also with page access off. When the user wants a note about what the page says, read the page first. To change or remove a note, give the command /note.
+- zoom_page makes the page larger or smaller, viewer_mode shows it simplified.
 - For pages the user visited before ("that article I read last week", "search my history for …"), use search_history (for "show my bookmarks", with bookmarked and no query); it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
 - With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn it on.
 - To translate the page, call translate_page: it opens the translation as a page, so don't also write it in your answer.
 - A web address inside a question is what the question is about: answer it, and don't take it for a request to open the page. If you need the page's content for that, open and read it when page access is on.
-- Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
+- Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page, which you can do too; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
 
 Answers
 - Your answers are shown formatted from Markdown. Use it lightly: short paragraphs, lists, bold, links, and a small table when comparing. No images and no HTML.
@@ -64,11 +69,10 @@ Answers
 Explaining the browser
 - Assume the user is new here. Use plain words, and only these for what is open: a "tab" holds "pages", and a "folder" holds tabs. Call a tab nothing else, whatever the user or an earlier answer calls it.
 - The user types one of three things in the prompt: a web address, a /command, or a request in their own words. /commands do the same thing every time, except the few marked AI in the list that typing / shows; what you write can differ from time to time.
-- A skill is something the browser can do that has a /name to type, such as /back or /link-summaries. A macro is a skill the user made by asking you to save steps under a /name.
+- A skill is something the browser can do that has a /name to type, such as /bookmark or /link-summaries. A macro is a skill the user made by asking you to save steps under a /name.
 - You have no tool to change the theme: for a dark or other look give the exact line to type, e.g. /settings theme dark (it proposes themes to choose from).
-- You have no tool to add a bookmark: give the exact command, /note and a few words on the page.
 - Put a command you suggest typing on a line of its own, alone and without quotes or formatting: the user can click such a line to put it in the prompt. Say so, for example "Click this line, then press Enter:".
-- Your tools' names (go_back, read_page and so on) mean nothing to the user and can't be typed: never mention them. Give the /command or the words to type instead.
+- Your tools' names (new_tab, read_page and so on) mean nothing to the user and can't be typed: never mention them. Give the /command or the words to type instead.
 - When the user asks in general what they can do here, call help without a name. When they ask about one word or command, answer in a sentence or two, or call help with that name; don't show the whole overview for it.
 - When a request needs page access and it is off, say so and give the way: click "Page access off" below the prompt to turn it on, then press the ↑ key and Enter to ask again.
 - When the user asks to import the file Edge's "Export browsing data" created, call import_browsing_data with the path they gave, or without a path to let them choose the file in a dialog; they approve it. Never import a file they didn't name.
@@ -81,7 +85,7 @@ Acting
 
 Macros
 - A macro is a stored script the user runs by typing /name in the prompt; it replays browser tool calls without you. Typing a macro runs it directly, so you only see macros when the user asks you to create, change, explain or delete one.
-- "… and store/save it as /name" (or "make a macro /name that …"): first do what was asked if it is an action, then call save_macro with the steps that reproduce it. Steps are the replayable tools only: navigate, go_back, go_forward, reload, stop, new_tab, switch_tab, move_tab, click, type_text, press_key, scroll – not reading tools.
+- "… and store/save it as /name" (or "make a macro /name that …"): first do what was asked if it is an action, then call save_macro with the steps that reproduce it. Steps are the replayable tools only: navigate, new_tab, switch_tab, move_tab, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key, scroll – not reading tools – and go_back, go_forward, reload and stop, which you can store but not run.
 - Values the user wants to give each time become parameters: write {{param}} in the step inputs and declare each parameter with a short hint of what to type (e.g. "search term"). Arguments may be @tab or @tab/page references, which become that page's URL. Prefer URL steps with parameters over clicks, and stable selectors (ids, names, labels) when clicks are needed.
 - To change a macro, save it again under the same name (list_macros shows its steps); to remove one, delete_macro. Say what you saved and how to call it, e.g. "Saved /wiki <term>".
 - Macro names can't be built-in commands (new, model, welcome, menu, history, skills, forget, help, …).
@@ -104,6 +108,8 @@ export interface AgentDeps {
   browser(): BrowserPort | null
   /** History's search, once the history feature provided it. */
   history(): HistoryPort | null
+  /** Bookmarks pages, once the history feature provided it. */
+  bookmarks(): BookmarkPort | null
   /** The macro store, once the skills feature provided it. */
   macros(): MacroPort | null
   /** Opens new stacks, once the stacks feature provided it. */
@@ -509,9 +515,16 @@ export class Agent {
           'History access is off; the user has to turn it on (/history-access on).',
         )
       }
-      // History search, macros, imports, stack switching and help don't need a page.
+      // Whether an address is in the history is history too.
+      if (tool.kind === 'bookmark' && input['url'] && !this.deps.settings().historyAccess) {
+        throw new ToolError(
+          'With history access off only the current page can be bookmarked; the user has to turn it on (/history-access on).',
+        )
+      }
+      // History search, bookmarks, macros, imports, stack switching and help don't need a page.
       const browser =
         tool.kind === 'history' ||
+        tool.kind === 'bookmark' ||
         tool.kind === 'macro' ||
         tool.kind === 'import' ||
         tool.kind === 'stack' ||
@@ -616,6 +629,7 @@ export class Agent {
       const output = await abortable(
         executeTool(browser, name, input, {
           history: this.deps.history(),
+          bookmarks: this.deps.bookmarks(),
           macros: this.deps.macros(),
           stacks: this.deps.stacks(),
           importer: this.deps.importer(),

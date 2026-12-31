@@ -8,7 +8,7 @@ const topics: HelpTopics = {
     { name: 'history', usage: '<search>', description: 'Search the pages you visited' },
   ],
   skills: [
-    { name: 'reload', description: 'Reload the page', params: [], builtin: true },
+    { name: 'bookmark', description: 'Bookmark this page', params: [], builtin: true },
     {
       name: 'link-summaries',
       description: 'Summarise the linked pages',
@@ -32,8 +32,8 @@ describe('the overview', () => {
     expect(found).toBe(true)
     for (const tool of toolSpecs) if (tool.name.includes('_')) expect(text).not.toContain(tool.name)
     expect(text).toContain('  wikipedia.org')
-    expect(text).toContain('  /reload\n  /history bread')
-    expect(text).toContain('\n  go back\n')
+    expect(text).toContain('  /bookmark\n  /history bread')
+    expect(text).toContain('\n  bookmark this page with the note try on Sunday\n')
     expect(text).toContain('AI – the AI model writes the result, which can vary')
     expect(text).toMatch(/Your macros\n {2}\/wiki <term>\n {4}Open an article/)
     expect(text.split('\n').length).toBeLessThan(45)
@@ -59,7 +59,7 @@ describe('/help all', () => {
       '  search_history [query] [bookmarked]\n    Search the pages you visited before.\n    Ask: find the bread recipe I read last week',
     )
     expect(text).toContain('  /model <model> · Script\n    Choose the model')
-    expect(text).toMatch(/Built-in skills \(type them too\)\n {2}\/reload/)
+    expect(text).toMatch(/Built-in skills \(type them too\)\n {2}\/bookmark/)
     expect(text).toMatch(/Your macros\n {2}\/wiki <term> · Script\n {4}Open an article/)
     expect(text).not.toContain('off, turn on')
   })
@@ -68,7 +68,9 @@ describe('/help all', () => {
     const { text } = help('all', { pageAccess: false, historyAccess: false })
     expect(text).toContain('\nPage – off, turn on with /page-access on\n')
     expect(text).toContain('\nPage actions – off, turn on with /page-access on\n')
-    expect(text).toContain('\nHistory – off, turn on with /history-access on\n')
+    expect(text).toMatch(/\nHistory\n/)
+    expect(text).toMatch(/search_history .*\n.*\(off, turn on with \/history-access on\)/)
+    expect(text).toMatch(/add_bookmark .*\n {4}Bookmark a page, with a note if you like\.\n/)
     expect(text).toMatch(/\nTabs\n/)
     expect(text).toMatch(/list_tabs \[tab\]\n.*\(off, turn on with \/history-access on\)/)
   })
@@ -111,7 +113,7 @@ describe('the details of a name', () => {
       'Needs: page access (off, turn on with /page-access on); your approval',
     )
     expect(help('close_tab').text).toContain('Needs: your approval every time')
-    expect(help('stop').text).toContain('Needs: nothing')
+    expect(help('zoom_page').text).toContain('Needs: nothing')
     expect(help('save_macro').text).toMatch(/Each has:\n {6}name – string, required/)
   })
 
@@ -126,8 +128,10 @@ describe('the details of a name', () => {
   })
 
   it('shows both for a name shared by a tool and a skill; with the slash only the skill', () => {
-    expect(help('reload').text).toMatch(/^reload\n[\s\S]*\n\n\/reload\n/)
-    expect(help('/reload').text).toMatch(/^\/reload\nBuilt-in skill/)
+    const skill = { name: 'click', description: 'Mine', params: [], builtin: true }
+    const both = { ...topics, skills: [skill] }
+    expect(formatHelp('click', toolSpecs, both, on).text).toMatch(/^click <[\s\S]*\n\n\/click\n/)
+    expect(formatHelp('/click', toolSpecs, both, on).text).toMatch(/^\/click\nBuilt-in skill/)
   })
 
   it('suggests close names for an unknown one', () => {

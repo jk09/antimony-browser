@@ -49,8 +49,8 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'navigation',
     kind: 'navigation',
     replayable: true,
+    skillOnly: true,
     summary: 'Go back one page.',
-    ask: 'go back',
     description: 'Go back one page in history.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -61,8 +61,8 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'navigation',
     kind: 'navigation',
     replayable: true,
+    skillOnly: true,
     summary: 'Go forward one page.',
-    ask: 'go forward',
     description: 'Go forward one page in history.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -73,8 +73,8 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'navigation',
     kind: 'navigation',
     replayable: true,
+    skillOnly: true,
     summary: 'Reload the page.',
-    ask: 'reload this page',
     description: 'Reload the page.',
     params: [],
     returns: "The page's address, title and loading state.",
@@ -85,6 +85,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'navigation',
     kind: 'navigation',
     replayable: true,
+    skillOnly: true,
     summary: 'Stop loading the page.',
     description: 'Stop loading the page.',
     params: [],
@@ -319,6 +320,40 @@ export const toolSpecs: readonly ToolSpec[] = [
     examples: [{ input: {}, explanation: 'Checks whether the page has loaded.' }],
   },
   {
+    name: 'zoom_page',
+    group: 'navigation',
+    kind: 'navigation',
+    replayable: true,
+    summary: 'Make the page larger or smaller.',
+    ask: 'make this page larger',
+    description:
+      "Zoom the page one step in or out, or back to 100 % (reset). The browser keeps the zoom for the whole site. Call it again for another step. It doesn't change the browser's own text or panels.",
+    params: [
+      {
+        name: 'direction',
+        type: 'string',
+        description: 'in = larger, out = smaller, reset = 100 %.',
+        required: true,
+        enum: ['in', 'out', 'reset'],
+      },
+    ],
+    returns: 'The zoom of the page in percent.',
+    examples: [{ input: { direction: 'in' }, explanation: 'Makes the page one step larger.' }],
+  },
+  {
+    name: 'viewer_mode',
+    group: 'navigation',
+    kind: 'navigation',
+    replayable: true,
+    summary: 'Show only the main text and pictures of the page, or the page as it is.',
+    ask: 'simplify this page',
+    description:
+      'Turn viewer mode on or off: the page simplified to its main text and pictures in one column, in the font the user chose there. Clicking, typing and scrolling turn it off.',
+    params: [{ name: 'on', type: 'boolean', description: 'true = simplified.', required: true }],
+    returns: 'Whether the page is shown simplified.',
+    examples: [{ input: { on: true }, explanation: 'Shows the page simplified, like F9.' }],
+  },
+  {
     name: 'search_history',
     group: 'history',
     kind: 'history',
@@ -394,6 +429,33 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
   },
   {
+    name: 'add_bookmark',
+    group: 'history',
+    kind: 'bookmark',
+    replayable: true,
+    summary: 'Bookmark a page, with a note if you like.',
+    ask: 'bookmark this page with the note try on Sunday',
+    description:
+      "Bookmark the current page, or with url a page the user visited before, and add note to it. A bookmark is a page with a note, so this is also how to add a note. A note the page already has is kept and the new one goes below it; without note the page's title is the note. Use the user's own words for the note unless they ask you to write it. It can't remove a bookmark or change a note: for that the user types /note.",
+    params: [
+      { name: 'note', type: 'string', description: 'The note, up to 4000 characters.' },
+      {
+        name: 'url',
+        type: 'string',
+        description:
+          'The exact address of a visited page, from list_tabs or the history; the current page if left out.',
+      },
+    ],
+    returns: 'Whether the page was bookmarked, got another note or already was a bookmark.',
+    examples: [
+      { input: {}, explanation: 'Bookmarks the current page.' },
+      {
+        input: { note: 'try on Sunday' },
+        explanation: 'Bookmarks the current page with this note, or adds it to the note there.',
+      },
+    ],
+  },
+  {
     name: 'save_macro',
     group: 'macros',
     kind: 'macro',
@@ -401,7 +463,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Store a macro that you run by typing /name.',
     ask: 'go to wikipedia.org and save it as /wiki',
     description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_tab, switch_tab, move_tab, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
       { name: 'name', type: 'string', description: MACRO, required: true },
       {

@@ -98,8 +98,7 @@ const settingsOptions: OptionNode[] = [
 
 /** What people need most, listed after their own macros and before the other commands. */
 const common = [
-  'back',
-  'reload',
+  'bookmark',
   'history',
   'recall',
   'link-summaries',
@@ -235,7 +234,7 @@ export function Prompt({
 
   const commands = useMemo<SuggestCommand[]>(() => {
     const saved = skills.filter((skill) => !skill.builtin).map((skill) => skill.name)
-    // `reload` and `stop` are tools and skills: suggested once, and /help shows both.
+    // A name can be a tool's and a skill's: suggested once, and /help shows both.
     const helpNames = [
       ...new Set([
         ...toolNames,

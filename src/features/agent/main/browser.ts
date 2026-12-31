@@ -1,6 +1,6 @@
 import type { PageControls } from '../../navigation/main'
 import { filledPassword } from '../../passwords/main'
-import { leaveSimplified } from '../../viewer/main'
+import { leaveSimplified, simplify } from '../../viewer/main'
 import { inspectElement, scriptSource, scrollPage } from '../shared/page-scripts'
 import type { PageKey } from '../shared/tool-specs'
 import { ToolError, type BrowserPort } from './tools'
@@ -41,6 +41,11 @@ export function pageBrowser(page: PageControls): BrowserPort {
     reload: () => page.reload(),
     stop: () => page.stop(),
     waitForLoad: (timeoutMs) => page.waitForLoad(timeoutMs),
+    zoom(direction) {
+      page.zoom(direction)
+      return Math.round(page.state().zoom * 100)
+    },
+    simplify: (on) => simplify(contents(), on),
     hasPage: () => page.contents() !== null,
     async run(script, args) {
       const target = contents()
