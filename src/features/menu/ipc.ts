@@ -19,7 +19,7 @@ export interface MenuEntry {
   /** The item's id, or its Electron role in lower case: how the ribbon places it. */
   id?: string
   label: string
-  /** Shortcut for this platform, e.g. `Ctrl+I`. */
+  /** Shortcut for this platform, e.g. `Ctrl+L`. */
   accelerator?: string
   enabled: boolean
   /** A separator comes before it. */
