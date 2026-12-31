@@ -2,6 +2,7 @@ export const channels = {
   state: 'scripts:state',
   code: 'scripts:code',
   runAgain: 'scripts:run-again',
+  answer: 'scripts:answer',
   stateChanged: 'scripts:state-changed',
 } as const
 
@@ -30,11 +31,25 @@ export type ScriptProblem =
   /** Its process ended by itself. */
   | { kind: 'crashed' }
 
+/** Changes a script asks for; nothing happens before the user allows them. */
+export interface ScriptQuestion {
+  id: number
+  /** `close 4 tabs and open 2 pages` */
+  summary: string
+  /** Every change, naming each tab, page and address in full. */
+  lines: string[]
+  /** It closes something, which can be brought back. */
+  closes: boolean
+}
+
 /** The result a window shows. */
 export interface ScriptState {
   title: string
   status: 'running' | 'done' | 'failed'
   reads: ScriptReads
+  /** What it may ask to do, in the user's words. */
+  mayAsk: string[]
+  question: ScriptQuestion | null
   problem: ScriptProblem | null
   /** The view is gone: the chrome UI says why in its place. */
   ended: boolean
@@ -47,5 +62,7 @@ export interface ScriptsApi {
   code(): Promise<string>
   /** Runs the shown script again, on the data as it is now. */
   runAgain(): Promise<void>
+  /** Allows or refuses the question with this id, for this one list only. */
+  answer(id: number, allow: boolean): Promise<void>
   onStateChanged(listener: (state: ScriptState | null) => void): () => void
 }

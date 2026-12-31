@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
 import type { ScriptState } from '../ipc'
 import { describeReads } from './describe'
@@ -12,6 +12,8 @@ const done: ScriptState = {
   title: 'Graph',
   status: 'done',
   reads: { bookmarks: 1, tabs: 4 },
+  mayAsk: [],
+  question: null,
   problem: null,
   ended: false,
 }
@@ -42,6 +44,36 @@ describe('the line above a script’s result', () => {
     // Another result doesn't show the code of this one.
     await act(async () => emit.script({ ...done, title: 'Other' }))
     expect(screen.queryByLabelText('Script')).toBeNull()
+  })
+
+  it('asks for the changes a script wants, with the whole list, and allows them only after a moment', async () => {
+    vi.useFakeTimers()
+    try {
+      const question = {
+        id: 3,
+        summary: 'close 1 tab',
+        lines: ['Close the tab “news”'],
+        closes: true,
+      }
+      const { api } = await show({ ...done, mayAsk: ['close tabs and pages'], question })
+      expect(screen.getByRole('alert').textContent).toBe('This script wants to close 1 tab')
+      expect(screen.getByRole('list', { name: 'Changes' }).textContent).toContain('“news”')
+      expect(screen.getByText(/brought back/)).toBeTruthy()
+      const allow = screen.getByRole<HTMLButtonElement>('button', { name: 'Allow' })
+      expect(allow.disabled).toBe(true)
+      act(() => void vi.advanceTimersByTime(1000))
+      fireEvent.click(allow)
+      expect(api.scripts.answer).toHaveBeenLastCalledWith(3, true)
+      fireEvent.click(screen.getByRole('button', { name: 'Don’t allow' }))
+      expect(api.scripts.answer).toHaveBeenLastCalledWith(3, false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says what the script may ask for', async () => {
+    await show({ ...done, mayAsk: ['close tabs and pages'] })
+    expect(line()!.textContent).toContain('may ask to close tabs and pages')
   })
 
   it('says why there is no result once the script was ended', async () => {

@@ -100,7 +100,7 @@ export interface MacroInfo {
   params: { name: string; hint: string }[]
   steps: { tool: string; input: Record<string, string | number | boolean> }[]
   /** It runs this in a sealed page instead of steps. */
-  script?: { title: string; code: string; needs: string }
+  script?: { title: string; code: string; needs: string; changes?: string }
 }
 
 /** The macro store, provided by the skills feature (provideMacros in main.ts). */
@@ -108,7 +108,7 @@ export interface MacroPort {
   list(): MacroInfo[]
   /** Validates and stores (creates or replaces) a macro; throws a TypeError the model can read. */
   save(definition: unknown): MacroInfo & {
-    /** What it reads now that the script of this name didn't, in the user's words. */
+    /** What it can do now that the script of this name couldn't: `read …`, `ask to …`. */
     added?: string[]
   }
   /** Throws a TypeError for unknown or built-in names. */
@@ -255,6 +255,8 @@ export interface ScriptOutcome {
   reads: ScriptReads
   /** The script's own words (untrusted) or why it was ended; at most 500 characters. */
   error?: string
+  /** The changes it asks the user for now, in our words: `close 4 tabs`. */
+  asks?: string
 }
 
 /** Runs scripts in a sealed page, provided by the scripts feature (provideScripts in main.ts). */
@@ -386,10 +388,11 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
         ? `List the pages of @${String(input['tab']).replace(/^@/, '')}`
         : 'List tabs'
     case 'save_macro': {
-      const script = input['script'] as { needs?: unknown } | undefined
+      const script = input['script'] as { needs?: unknown; changes?: unknown } | undefined
       if (script) {
         const needs = String(script.needs ?? '').slice(0, 100)
-        return `Save macro /${String(input['name'])} (a script that reads ${needs.trim() || 'nothing'})`
+        const changes = String(script.changes ?? '').slice(0, 100)
+        return `Save macro /${String(input['name'])} (a script that reads ${needs.trim() || 'nothing'}${changes.trim() && ` and may ask to change: ${changes.trim()}`})`
       }
       const steps = Array.isArray(input['steps']) ? input['steps'].length : 0
       return `Save macro /${String(input['name'])} (${steps} step${steps === 1 ? '' : 's'})`
@@ -702,7 +705,7 @@ function runMacroTool(macros: MacroPort | null, name: string, input: Input): Too
       return {
         text: `Saved ${macroSignature(saved)} (${saved.script ? 'a script' : `${saved.steps.length} step(s)`}). The user runs it by typing ${macroSignature(saved)} in the prompt.`,
         ...(saved.added?.length && {
-          notice: `/${saved.name} now also reads ${saved.added.join(', ')}.`,
+          notice: `/${saved.name} can now also ${saved.added.join(', ')}.`,
         }),
       }
     }
@@ -784,6 +787,13 @@ async function runScript(
     ...(page !== undefined ? ['the page'] : []),
   ]
   const summary = `It read ${read.join(', ') || 'no browsing data'}.`
+  if (outcome.asks) {
+    const asks = `The script asks to ${outcome.asks}. The user allows or refuses that in the line above its result.`
+    return {
+      text: `The result is shown to the user in a tab of its own. ${summary} ${asks} You don't learn the answer; don't say it is done.`,
+      notice: 'The script asks for your answer above its result.',
+    }
+  }
   if (outcome.ok) {
     return {
       text: `The result is shown to the user in a tab of its own. ${summary}`,

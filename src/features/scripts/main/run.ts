@@ -1,8 +1,11 @@
 import { app, type WebContentsView } from 'electron'
-import type { ScriptProblem, ScriptState } from '../ipc'
-import type { ScriptDefinition } from '../shared/definition'
+import type { ScriptProblem, ScriptQuestion, ScriptState } from '../ipc'
+import { parseChanges, type Change } from '../shared/changes'
+import { describeChanges, type ScriptDefinition } from '../shared/definition'
 import { scriptDocument, type ThemeColors } from '../shared/document'
 import { errorText, parseAddress, parseRequests, type Request } from '../shared/requests'
+import { parseFile, type FileToSave } from '../shared/save-file'
+import type { ChangeResult, Plan } from './changes'
 import type { DataDesk } from './data'
 import { sealedPage } from './seal'
 
@@ -13,6 +16,10 @@ export const ANSWER_S = 5
 const MAX_MEMORY_KB = 1024 * 1024
 /** A page opens without a question only this soon after a click or key press in the result. */
 const INPUT_MS = 1000
+/** A click meant for something else must not allow a question that has just appeared. */
+export const READ_MS = 600
+/** Requests that wait for the user; the script's others are answered meanwhile. */
+const ASKING = new Set(['tabs.open', 'change', 'files.save'])
 
 export interface RunOptions {
   definition: ScriptDefinition
@@ -20,6 +27,10 @@ export interface RunOptions {
   colors: ThemeColors
   /** Opens a page the user clicked. */
   open(url: string): void
+  /** Checks a list of changes against the browser as it is; throws a TypeError for a bad entry. */
+  plan(changes: Change[]): Plan
+  /** Lets the user pick a place for a file; false if they didn't. */
+  save(file: FileToSave): Promise<boolean>
   onChange(run: ScriptRun): void
 }
 
@@ -36,6 +47,13 @@ export class ScriptRun {
   readonly first: Promise<void>
   private finish!: () => void
   private lastInput = 0
+  private asked: { question: ScriptQuestion; at: number; answer(allow: boolean): void } | null =
+    null
+  private questions = 0
+  /** The user is asked something: a question, or where to save a file. */
+  private waiting = false
+  /** When the user last said no. The script may ask again once they have used the result. */
+  private refusedAt = 0
   private watch: ReturnType<typeof setInterval> | null = null
 
   private constructor(
@@ -82,6 +100,8 @@ export class ScriptRun {
       title: this.options.definition.title,
       status: this.status,
       reads: { ...this.options.desk.reads },
+      mayAsk: describeChanges(this.options.definition.changes),
+      question: this.asked?.question ?? null,
       problem: this.problem,
       ended: this.ended,
     }
@@ -99,6 +119,8 @@ export class ScriptRun {
     this.watch = null
     if (this.ended) return
     this.ended = true
+    // Nothing is changed for a script that is gone.
+    this.asked?.answer(false)
     this.status = 'failed'
     this.problem = problem
     this.finish()
@@ -120,20 +142,29 @@ export class ScriptRun {
       while (!this.ended) {
         // Whatever comes back was made by the script: untrusted.
         const requests = parseRequests(await webContents.executeJavaScript('__antimony.next()'))
-        for (const request of requests) await this.reply(request)
+        for (const request of requests) {
+          const replied = this.reply(request)
+          if (ASKING.has(request.name)) replied.catch((error: unknown) => this.broken(error))
+          else await replied
+        }
       }
     } catch (error) {
-      if (this.ended) return
-      const message = errorText(error instanceof Error ? error.message : null)
-      this.end({ kind: 'error', message })
+      this.broken(error)
     }
+  }
+
+  /** The page can't be talked to any more. */
+  private broken(error: unknown): void {
+    if (this.ended) return
+    const message = errorText(error instanceof Error ? error.message : null)
+    this.end({ kind: 'error', message })
   }
 
   private async reply(request: Request): Promise<void> {
     let value: unknown = null
     let refusal: string | null = null
     try {
-      value = this.handle(request) ?? null
+      value = (await this.handle(request)) ?? null
     } catch (error) {
       // Only our own words reach the script.
       refusal = error instanceof TypeError ? error.message : 'The browser could not do that.'
@@ -155,7 +186,11 @@ export class ScriptRun {
           message: errorText(request.args['message']),
         })
       case 'tabs.open':
-        return this.open(parseAddress(request.args['url']))
+        return this.openOrAsk(parseAddress(request.args['url']))
+      case 'change':
+        return this.change(parseChanges(request.args['list'], this.options.definition.changes))
+      case 'files.save':
+        return this.save(request.args)
       case 'history.visits': {
         const visits = this.options.desk.answer(request)
         this.options.onChange(this)
@@ -175,10 +210,82 @@ export class ScriptRun {
 
   /** A link in the result was clicked, or the script tried to go somewhere. */
   private follow(url: string): void {
-    try {
-      this.open(parseAddress(url))
-    } catch (error) {
+    const work = async () => this.openOrAsk(parseAddress(url))
+    work().catch((error: unknown) => {
       console.warn('A script could not open a page:', error instanceof Error ? error.message : '')
+    })
+  }
+
+  /** Answers the question `id`: the user's click on Allow or Don't allow. */
+  answer(id: number, allow: boolean): void {
+    if (this.asked?.question.id !== id) throw new TypeError('That question is not open any more.')
+    if (allow && Date.now() - this.asked.at < READ_MS) return
+    this.asked.answer(allow)
+  }
+
+  /** One thing at a time, and after a no only when the user has used the result again. */
+  private async asking(work: () => Promise<boolean>): Promise<boolean> {
+    if (this.waiting) throw new TypeError('The user is still being asked something else.')
+    if (this.refusedAt >= this.lastInput && this.refusedAt > 0) {
+      throw new TypeError('The user said no. Ask again only after a click in the result.')
+    }
+    this.waiting = true
+    try {
+      const allowed = await work()
+      if (!allowed) this.refusedAt = Date.now()
+      return allowed
+    } finally {
+      this.waiting = false
+    }
+  }
+
+  private async change(changes: Change[]): Promise<{ allowed: boolean; results: ChangeResult[] }> {
+    const plan = this.options.plan(changes)
+    const allowed = await this.asking(
+      () =>
+        new Promise((resolve) => {
+          this.asked = {
+            question: {
+              id: ++this.questions,
+              summary: plan.summary,
+              lines: plan.lines,
+              closes: changes.some((change) => change.do === 'close'),
+            },
+            at: Date.now(),
+            answer: (allow) => {
+              this.asked = null
+              resolve(allow)
+              if (!this.ended) this.options.onChange(this)
+            },
+          }
+          // The assistant doesn't wait for the user.
+          this.finish()
+          this.options.onChange(this)
+        }),
+    )
+    return { allowed, results: allowed && !this.ended ? plan.apply() : [] }
+  }
+
+  private async save(args: Record<string, unknown>): Promise<{ saved: boolean }> {
+    if (!this.options.definition.changes.includes('save-file')) {
+      throw new TypeError("The script didn't declare save-file in changes.")
+    }
+    const file = parseFile(args)
+    // The dialog of the system never appears by itself.
+    if (Date.now() - this.lastInput > INPUT_MS) {
+      throw new TypeError('A file can be saved only right after a click or key press.')
+    }
+    return { saved: await this.asking(() => this.options.save(file)) }
+  }
+
+  /** Opens a page at once if `open` lets it, else asks, for a script that declared it. */
+  private async openOrAsk(url: string): Promise<{ allowed: boolean }> {
+    try {
+      this.open(url)
+      return { allowed: true }
+    } catch (error) {
+      if (!this.options.definition.changes.includes('open')) throw error
+      return { allowed: (await this.change([{ do: 'open', url }])).allowed }
     }
   }
 
@@ -205,7 +312,8 @@ export class ScriptRun {
     let asked = false
     this.watch = setInterval(() => {
       if (this.ended || webContents.isDestroyed()) return
-      seconds++
+      // The time the user takes to answer isn't the script's.
+      if (!this.waiting) seconds++
       silent++
       if (this.status === 'running' && seconds > FIRST_DRAWING_S) return this.end({ kind: 'slow' })
       if (silent > ANSWER_S) return this.end({ kind: 'stuck' })

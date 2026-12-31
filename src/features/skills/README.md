@@ -12,7 +12,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 - Macros are created and changed only through the assistant's tools – `main.test.ts › lists the built-in skills and offers no way to save from the UI`
 - Steps are replayable tools whose inputs pass the tool's schema; every `{{param}}` is declared and every param used; names can't shadow commands or built-ins – `main.test.ts › rejects invalid and reserved names…`
 - A macro has steps or a script. What is typed reaches a script as strings in `params`, never as code – `main.test.ts › scripts`, `e2e/scripts.spec.ts › a script saved as /name…`
-- Replacing a script keeps the version before it, which the skills page swaps back; the conversation says what the new one reads more – `main.test.ts › scripts`, `../agent/main/agent.test.ts › scripts`
+- Replacing a script keeps the version before it, which the skills page swaps back; the conversation says what the new one reads or may ask to change more – `main.test.ts › scripts`, `../agent/main/agent.test.ts › scripts`
 - The skills page only reads, deletes and swaps back macros; built-ins have no Delete – `ui/SkillsView.test.tsx`
 - Macros stored without `params` load with parameters from their steps and no hints – `main.test.ts › loads macros stored without params…`
 - A stored macro whose name has become a built-in command (`help`) loads as `<name>-macro`; the others are unaffected – `main.test.ts › keeps a macro saved as /help…`
@@ -27,7 +27,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 ## Dependencies
 - Features: scripts (`parseScript`, `provideSavedScripts`), stacks (`openSystemPage`, through its bridge), navigation (`onPageArea`: a skill runs on the page of the window it was typed in), agent (`replay`, `checkStep`, `provideMacros`, `provideHelpTopics` from `main.ts`), prompt (`promptCommands` from `ipc.ts`: reserved names, the skills page's System list, the help)
 - App: `createJsonStore` (`src/app/main/json-store.ts`), `src/shared/macro-args.ts` (the argument syntax: `parseArgs`, `paramLabel`, and `argumentHint` for the prompt's faint hint)
-- Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps or script: { title, code, needs }, previous? }] }`)
+- Stored data: `userData/skills.json` (`{ skills: [{ name, description, params: [{ name, hint }], steps or script: { title, code, needs, changes? }, previous? }] }`)
 
 ## Security surface
 - IPC: the chrome UI can list, delete and run macros, swap one with its previous version and ask main to open the skills page (no arguments); runs go through the agent's checks (page access, approval, sensitive fields).

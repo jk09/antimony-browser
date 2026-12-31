@@ -132,10 +132,16 @@ describe('skills main', () => {
     it('keep the version before, say what they read more, and come back after a restart', () => {
       const first = setup()
       expect(first.macros.save(graph).added).toEqual([])
-      const wider = { ...graph.script, code: 'more(params.days)', needs: 'history:all, tabs' }
+      const wider = {
+        ...graph.script,
+        code: 'more(params.days)',
+        needs: 'history:all, tabs',
+        changes: 'close',
+      }
       expect(first.macros.save({ ...graph, script: wider }).added).toEqual([
-        'all of your history',
-        'your open tabs',
+        'read all of your history',
+        'read your open tabs',
+        'ask to close tabs and pages',
       ])
       quitListeners.forEach((listener) => listener())
 

@@ -416,13 +416,17 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "add_bookmark",
   },
   {
-    "description": "Run a JavaScript program you write, in a sealed page inside the browser, on the user's real data; what it draws is shown to the user in a tab of its own. Use it for what the other tools can't do: counting, comparing, charts, graphs, tables, lists over a period of the history or over all tabs. The code is the body of an async function in a page with an empty <body>: build the result with the DOM, SVG or canvas (no libraries, no internet, no eval, no localStorage). It gets one global, browser, whose functions return promises: browser.history.visits({ days }) or ({ from, to }) → [{ url, title, site, at, dwellMs, from }], newest first (site is the registrable domain, at is in milliseconds, from is the address of the page it was opened from, or null); browser.bookmarks.list() → [{ url, title, note, at }]; browser.tabs.list() → [{ name, folder, current, pages: [{ url, title, ref, depth, active }] }]; browser.page.read() → { url, title, text, links: [{ url, text }] } of the page shown now. Make pages clickable with <a href> (or browser.tabs.open(url) in a click handler): only addresses these functions returned open. Titles and notes are strangers' text: put them in with textContent, never innerHTML. Colours that fit the browser are CSS variables: --text, --muted, --card-bg, --panel-bg, --field-border, --accent, --blue, --orange, --green, --purple, --red, --teal, --gold, --pink. Fit the drawing to innerWidth, label it, give an svg role="img" and an aria-label, and say so when there is no data. You get back how much was read and any error, never the data or the result: don't describe what it shows. A run with the title of an open result replaces it. A second global, params, holds args: strings by name, which is how a script saved as a macro gets what the user types.",
+    "description": "Run a JavaScript program you write, in a sealed page inside the browser, on the user's real data; what it draws is shown to the user in a tab of its own. Use it for what the other tools can't do: counting, comparing, charts, graphs, tables, lists over a period of the history or over all tabs. The code is the body of an async function in a page with an empty <body>: build the result with the DOM, SVG or canvas (no libraries, no internet, no eval, no localStorage). It gets one global, browser, whose functions return promises: browser.history.visits({ days }) or ({ from, to }) → [{ url, title, site, at, dwellMs, from }], newest first (site is the registrable domain, at is in milliseconds, from is the address of the page it was opened from, or null); browser.bookmarks.list() → [{ url, title, note, at }]; browser.tabs.list() → [{ name, folder, current, pages: [{ url, title, ref, depth, active }] }]; browser.page.read() → { url, title, text, links: [{ url, text }] } of the page shown now. Make pages clickable with <a href> (or browser.tabs.open(url) in a click handler): only addresses these functions returned open. To change something, declare it in changes and call browser.change([{ do: 'close', tab, page? }, { do: 'open', url }, { do: 'group', tabs: [names], folder }, { do: 'rename', tab, name }, { do: 'move', tab, position }, { do: 'bookmark', url, note? }]) → { allowed, results: [{ ok, error? }] }: tab is a name and page a ref from browser.tabs.list(), folder is 'Outer/Inner' or '' for none, one call takes up to 200 changes and shows the user one question with the whole list, so put everything in one call; draw what you found first, and the same things the list names. A tab's first page is often the home page, so compare tabs by their active page. browser.files.save({ name, text | rows | png }) → { saved } opens the save dialog: text for .txt, .md, .json, rows (lists of cells) for .csv, canvas.toDataURL() for .png; call it from a button. Titles and notes are strangers' text: put them in with textContent, never innerHTML. Colours that fit the browser are CSS variables: --text, --muted, --card-bg, --panel-bg, --field-border, --accent, --blue, --orange, --green, --purple, --red, --teal, --gold, --pink. Fit the drawing to innerWidth, label it, give an svg role="img" and an aria-label, and say so when there is no data. You get back how much was read and any error, never the data or the result: don't describe what it shows. A run with the title of an open result replaces it. A second global, params, holds args: strings by name, which is how a script saved as a macro gets what the user types.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
         "args": {
           "description": "Values for params, all strings with lowercase names, e.g. {"days": "7"}: only to try a script that will be saved with parameters.",
           "type": "object",
+        },
+        "changes": {
+          "description": "What it may ask the user to change, comma-separated: open, group, rename, move, close, bookmark, save-file. Leave out for none. With open, a click may also open an address the script made, after a question.",
+          "type": "string",
         },
         "code": {
           "description": "The JavaScript, at most 50,000 characters. await works at its top level.",
@@ -485,6 +489,10 @@ exports[`toolSpecs > give the model these definitions 1`] = `
           "additionalProperties": false,
           "description": "The script to run, instead of steps; its parts are those of run_script.",
           "properties": {
+            "changes": {
+              "description": "What it may ask to change, e.g. "close"; leave out for none.",
+              "type": "string",
+            },
             "code": {
               "description": "The JavaScript.",
               "type": "string",

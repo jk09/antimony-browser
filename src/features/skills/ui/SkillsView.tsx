@@ -60,11 +60,14 @@ function Command({ command }: { command: CommandInfo }) {
   )
 }
 
-/** What a script reads, and its code. */
-function Code({ code, reads }: { code: string; reads: string[] }) {
+/** What a script reads and may ask for, and its code. */
+function Code({ code, reads, asks }: { code: string; reads: string[]; asks: string[] }) {
   return (
     <>
-      <p className="skills-reads">Reads {reads.join(', ') || 'none of your data'}.</p>
+      <p className="skills-reads">
+        Reads {reads.join(', ') || 'none of your data'}.
+        {asks.length > 0 && ` May ask you to ${asks.join(', ')}.`}
+      </p>
       <details className="skills-code">
         <summary>Show script</summary>
         <pre tabIndex={0}>{code}</pre>
@@ -118,7 +121,7 @@ function SkillItem({
         </dl>
       )}
       {skill.script ? (
-        <Code code={skill.script.code} reads={skill.reads ?? []} />
+        <Code code={skill.script.code} reads={skill.reads ?? []} asks={skill.asks ?? []} />
       ) : (
         <Script steps={skill.steps} />
       )}

@@ -206,12 +206,36 @@ const inResult = <T>(app: ElectronApplication, code: string): Promise<T> =>
     if (!result) throw new Error('no result of a script')
     return result.executeJavaScript(code)
   }, code) as Promise<T>
+/** A real click in the result. */
+const clickResult = (app: ElectronApplication, spot = { x: 5, y: 5 }) =>
+  app.evaluate(({ webContents }, { x, y }) => {
+    const result = webContents
+      .getAllWebContents()
+      .find((contents) => contents.getURL().startsWith('antimony-script:'))!
+    const button = 'left' as const
+    result.sendInputEvent({
+      type: 'mouseDown',
+      x: Math.round(x),
+      y: Math.round(y),
+      button,
+      clickCount: 1,
+    })
+    result.sendInputEvent({
+      type: 'mouseUp',
+      x: Math.round(x),
+      y: Math.round(y),
+      button,
+      clickCount: 1,
+    })
+  }, spot)
 /** Asks the fake model for `next` and waits for what it gets back. */
 const run = async (app: ElectronApplication, window: Page, script: Record<string, unknown>) => {
   next = script
   const before = answers.length
   await type(app, window, 'please')
   await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(before + 1)
+  // Nothing can be typed to run before this run has ended, a moment after its last words.
+  await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeHidden()
   return answers.at(-1)!
 }
 
@@ -312,26 +336,7 @@ test('a script reads the real history, the line says how much, and a click opens
       `(() => { const link = [...document.links].find((a) => a.href.endsWith('/one'))
         const box = link.getBoundingClientRect(); return { x: box.x + 5, y: box.y + 5 } })()`,
     )
-    await app.evaluate(({ webContents }, { x, y }) => {
-      const result = webContents
-        .getAllWebContents()
-        .find((contents) => contents.getURL().startsWith('antimony-script:'))!
-      const button = 'left' as const
-      result.sendInputEvent({
-        type: 'mouseDown',
-        x: Math.round(x),
-        y: Math.round(y),
-        button,
-        clickCount: 1,
-      })
-      result.sendInputEvent({
-        type: 'mouseUp',
-        x: Math.round(x),
-        y: Math.round(y),
-        button,
-        clickCount: 1,
-      })
-    }, spot)
+    await clickResult(app, spot)
     await expect
       .poll(async () => (await urls(app)).filter((url) => url === `${origin}/one`).length)
       .toBe(before + 1)
@@ -366,7 +371,17 @@ test('a script that never ends is ended, and one that fails tells the assistant 
     const looped = await run(app, window, { title: 'Loop', code: 'for (;;) {}', needs: '' })
     expect(looped).toContain('endless loop')
     expect(Date.now() - asked).toBeLessThan(15_000)
-    // The tabs of all three are gone and the page is there again.
+    const filled = await run(app, window, {
+      title: 'Memory',
+      code: `window.kept = []
+        for (let n = 0; n < 40; n++) {
+          kept.push(new Uint8Array(64 * 1024 * 1024).fill(1))
+          await new Promise((done) => setTimeout(done, 100))
+        }`,
+      needs: '',
+    })
+    expect(filled).toContain('too much memory')
+    // The tabs of all four are gone and the page is there again.
     await expect(window.getByRole('region', { name: 'About this result' })).toBeHidden()
     expect(await urls(app)).not.toContain('antimony-script://run/')
     await visit(app, window, '/two')
@@ -378,8 +393,12 @@ test('a script that never ends is ended, and one that fails tells the assistant 
 test('a script saved as /name takes what is typed as text, runs without the model and is back after a restart', async () => {
   const profile = newProfile()
   const line = (window: Page) => window.getByRole('region', { name: 'About this result' })
+  // A page that is replaced while it is asked never answers: ask again.
   const text = (app: ElectronApplication) =>
-    inResult<string>(app, `document.body.innerText`).catch(() => '')
+    Promise.race([
+      inResult<string>(app, `document.body.innerText`).catch(() => ''),
+      new Promise<string>((done) => setTimeout(done, 500, 'no answer')),
+    ])
   let app = await launch([], profile)
   try {
     const window = await app.firstWindow()
@@ -429,6 +448,106 @@ test('a script saved as /name takes what is typed as text, runs without the mode
     })
     await expect.poll(() => text(app)).toMatch(/^again \d/)
     await expect(line(window)).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a script changes the browser only after its list is allowed, and saves only safe files', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await visit(app, window, '/one')
+    await visit(app, window, '/two')
+    await visit(app, window, '/three')
+    const stacks = () =>
+      window.evaluate(async () => {
+        const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+        return (await antimony.stacks.state()).stacks.flatMap(({ script, name }) =>
+          script ? [] : [name],
+        )
+      })
+    const before = await stacks()
+    expect(before).toHaveLength(3)
+    const answer = await run(app, window, {
+      title: 'Tidy up',
+      needs: 'tabs',
+      changes: 'close, open, save-file',
+      code: `
+        document.body.textContent = 'Tidy'
+        window.ask = async () => {
+          const [tab] = await browser.tabs.list()
+          return browser.change([{ do: 'close', tab: tab.name }])
+        }
+        window.outcome = await ask()`,
+    })
+    expect(answer).toContain('asks to close 1 tab')
+    expect(answer).toContain('above its result')
+
+    const question = window.getByRole('group', { name: 'The script asks' })
+    await expect(question).toContainText('This script wants to close 1 tab')
+    await expect(question.getByRole('listitem')).toHaveText(/^Close the tab “.+” \(.+; 1 page\)$/)
+    // The sealed page can't answer it, and a second question waits for the first.
+    expect(await inResult(app, `ask().catch((error) => error.message)`)).toContain(
+      'still being asked',
+    )
+    expect(await stacks()).toEqual(before)
+
+    await question.getByRole('button', { name: 'Don’t allow' }).click()
+    await expect(question).toBeHidden()
+    await expect
+      .poll(() => inResult(app, 'window.outcome'))
+      .toEqual({ allowed: false, results: [] })
+    expect(await stacks()).toEqual(before)
+    // It can't keep asking; after a click it can.
+    expect(await inResult(app, `ask().catch((error) => error.message)`)).toContain('said no')
+    await clickResult(app)
+    await inResult(app, `void ask().then((outcome) => { window.outcome = outcome })`)
+    await question.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect
+      .poll(() => inResult(app, 'window.outcome'))
+      .toEqual({ allowed: true, results: [{ ok: true }] })
+    expect(await stacks()).toHaveLength(2)
+    const restorable = await window.evaluate(async () => {
+      const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+      return JSON.stringify(await antimony.stacks.history(''))
+    })
+    expect(restorable).toContain('page-')
+
+    // One bad entry refuses the list, and what wasn't declared can't be asked for.
+    const refused = (list: string) =>
+      inResult<string>(app, `browser.change(${list}).catch((error) => error.message)`)
+    expect(
+      await refused(`[{ do: 'open', url: 'https://a.example/' }, { do: 'close', tab: 'x' }]`),
+    ).toContain('Change 2')
+    expect(await refused(`[{ do: 'rename', tab: 'x', name: 'y' }]`)).toContain('declare rename')
+    await expect(question).toBeHidden()
+
+    // Files: only after a click, never HTML or SVG.
+    const folder = mkdtempSync(join(tmpdir(), 'antimony-files-'))
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showSaveDialog = (async (_window: unknown, options: { defaultPath: string }) => ({
+        canceled: false,
+        filePath: `${folder}/${options.defaultPath.split(/[\\/]/).pop()}`,
+      })) as unknown as typeof dialog.showSaveDialog
+    }, folder)
+    const save = (file: string) =>
+      inResult(app, `browser.files.save(${file}).catch((error) => error.message)`)
+    await window.waitForTimeout(1100)
+    expect(await save(`{ name: 'a.txt', text: 'x' }`)).toContain('right after a click')
+    await clickResult(app)
+    expect(await save(`{ name: 'a.html', text: 'x' }`)).toContain('name ends in')
+    expect(await save(`{ name: 'a.svg', text: 'x' }`)).toContain('name ends in')
+    expect(await save(`{ name: 'a.csv', rows: [['=1+1', 2]] }`)).toEqual({ saved: true })
+    expect(readFileSync(join(folder, 'a.csv'), 'utf8')).toBe(`\ufeff'=1+1,2\r\n`)
+
+    // An address the script made is asked about, with the whole address, and opened once allowed.
+    const made = `${origin}/made?data=secret`
+    await inResult(app, `void browser.tabs.open(${JSON.stringify(made)})`)
+    await expect(question.getByRole('listitem')).toContainText(made)
+    expect(await urls(app)).not.toContain(made)
+    await question.getByRole('button', { name: 'Allow', exact: true }).click()
+    await expect.poll(() => urls(app)).toContain(made)
   } finally {
     await app.close()
   }

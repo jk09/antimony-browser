@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Scripts the assistant writes, run in a sealed page |
 | **Spec ID** | sealed-atelier-n5q8vk |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 18:45 +00:00 |
-| **Last updated** | 2026-12-31 20:40 +00:00 |
+| **Last updated** | 2026-12-31 21:20 +00:00 |
 | **Affected features** | scripts (new), agent, skills, history, stacks, navigation |
 | **Target release** | |
 | **Related links** | [ADR 0051](../adr/0051-run-scripts-the-assistant-writes-in-a-sealed-page.md) (replaces part of [ADR 0013](../adr/0013-create-macros-only-through-the-assistant-as-tool-call-scripts.md)); [proposal](https://claude.ai/artifact/AtgPKoZUmhoDtNe48vaqwY) |
@@ -133,12 +133,12 @@
 - [x] With history access off nothing is read and the assistant is told how to turn it on.
 - [x] The line above a result states what was really read, also when the script shows invented data.
 - [x] The model receives counts and errors, never titles, addresses or notes from a successful run.
-- [ ] A click in the result opens a page Antimony gave out; an unknown address, or an open without a click, asks first.
-- [ ] A list of changes runs only after **Allow**, entry by entry; refused, or with a bad entry, nothing changes.
-- [ ] HTML and SVG files can't be saved.
+- [x] A click in the result opens a page Antimony gave out; an unknown address, or an open without a click, asks first.
+- [x] A list of changes runs only after **Allow**, entry by entry; refused, or with a bad entry, nothing changes.
+- [x] HTML and SVG files can't be saved.
 - [x] `save_macro` stores a script with parameters; `/name args` runs it without a model request; an argument with quotes or code in it stays a plain string.
 - [x] Macros saved before still load and run.
-- [ ] An endless loop and a script that fills the memory are ended while the browser stays usable.
+- [x] An endless loop and a script that fills the memory are ended while the browser stays usable.
 - [x] After a restart a saved script's tab runs again; results are in neither history nor tab history.
 
 ## 12. Testing / Verification
@@ -154,7 +154,7 @@
 
 ## 14. Changes during implementation
 
-- Built in parts, one pull request each: (1) the seal, reading and showing, opening known pages by a click; (2) saving; (3) changes, including the question for unknown addresses, which are refused until then.
+- Built in parts, one pull request each: (1) the seal, reading and showing, opening known pages by a click; (2) saving; (3) changes, including the question for unknown addresses, which were refused until then.
 - `needs` is one comma-separated string, as tool arguments have no lists of words. `changes` and `args` come with parts 2 and 3.
 - A click on an address the run was given needs no declaration.
 - **Show script** opens under the line and pushes the result down instead of covering it, so nothing of the chrome UI lies over a script's page.
@@ -162,7 +162,13 @@
 - A result's tab stays in the browser window: it can't move to a window of its own.
 - Refresh of a script that read a page uses the text read at the first run, as another page may be shown by then.
 - `preconnect` isn't compared with an ordinary page: Electron never acts on that hint. The seal's test still checks that no lookup comes from it.
-- An endless loop is ended in the end-to-end test; the memory limit is not tested.
+- The end-to-end test ends an endless loop and a script that fills the memory.
 - `args` is an object of strings, so the assistant can try a script before saving it with parameters. A parameter's name has to occur in the code, or saving is refused.
 - After a restart the browser shows the last tab with pages, not a script's; a saved script runs when its tab is chosen. A script that read a page has no tab then, as that page isn't there. If it can't run (macro deleted, history access off) a message says why.
 - `list_macros` leaves out the code of scripts unless one is asked for by name, to keep the answer short.
+- The question is part of the line, with its list open from the start, and pushes the result down; there is no view of its own over the page.
+- An address without a click, or one the script made, is asked about only if the script declared `open`; else it is refused.
+- The save dialog opens only right after a click or key press in the result, so it never appears by itself. The user picking a place is the approval; there is no other question.
+- After a refusal the script can ask again only once the user has clicked or typed in the result.
+- The assistant is told that the script is asking and for what, not what the user answered.
+- After a test with a first-time user the list names the page each tab shows with its address, says how to bring closed tabs back, and `/help tidy` explains how to ask.
