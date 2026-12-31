@@ -33,6 +33,8 @@ import {
   type TranslatePort,
   describeClosePage,
   formatStackCount,
+  type ScriptPort,
+  scriptAccess,
   type StackPort,
   type ToolOutput,
 } from './tools'
@@ -59,6 +61,7 @@ Browser
 - For pages the user visited before ("that article I read last week", "search my history for …"), use search_history (for "show my bookmarks", with bookmarked and no query); it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
 - With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn it on.
 - The user can add pages to a request: each comes as an <attached_page> with its address and the text it had when they last visited it. Answer from that text; open the page only when the text is missing or the request needs the page as it is now.
+- run_script runs a small JavaScript program you write on the user's real history, bookmarks, tabs or page and shows its result in a tab. Use it when a request needs counting, comparing, a list over a period, a table, a chart or a graph that no other tool gives; don't just write the code in your answer, and never offer Python or other programs to run outside the browser. Only draw what the functions return: never fill in made-up pages, numbers or sample data; if there is no data, show that. If it fails, correct it and run it again with the same title. For a plain map of recent pages grouped by site or topic, also name the command /history-map.
 - To translate the page, call translate_page: it opens the translation as a page, so don't also write it in your answer.
 - A web address inside a question is what the question is about: answer it, and don't take it for a request to open the page. If you need the page's content for that, open and read it when page access is on.
 - Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page, which you can do too; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
@@ -125,6 +128,8 @@ export interface AgentDeps {
   links(): LinkSummaryPort | null
   /** Opens a translation of the page, once the translate feature provided it. */
   translator(): TranslatePort | null
+  /** Runs scripts, once the scripts feature provided it. */
+  scripts(): ScriptPort | null
   /** The commands and skills the help lists, once the skills feature provided them. */
   helpTopics(): HelpTopics
   /** The name of the browser's language, which the assistant answers in. */
@@ -540,6 +545,20 @@ export class Agent {
           'History access is off; the user has to turn it on (/history-access on).',
         )
       }
+      if (tool.kind === 'script') {
+        const { pageAccess, historyAccess } = this.deps.settings()
+        const needed = scriptAccess(input)
+        if (needed.history && !historyAccess) {
+          throw new ToolError(
+            'The script needs history access, which is off; the user has to turn it on (/history-access on). Nothing was read.',
+          )
+        }
+        if (needed.page && !pageAccess) {
+          throw new ToolError(
+            'The script needs page access, which is off; the user has to turn it on (/page-access on). Nothing was read.',
+          )
+        }
+      }
       // Whether an address is in the history is history too.
       if (tool.kind === 'bookmark' && input['url'] && !this.deps.settings().historyAccess) {
         throw new ToolError(
@@ -553,6 +572,7 @@ export class Agent {
         tool.kind === 'macro' ||
         tool.kind === 'import' ||
         tool.kind === 'stack' ||
+        tool.kind === 'script' ||
         tool.kind === 'help'
           ? this.deps.browser()
           : this.requireBrowser()
@@ -607,7 +627,7 @@ export class Agent {
 
       const output = await this.execute(run, browser, call.name, input, signal, item)
       if (output.help) this.addItem({ kind: 'help', text: output.help })
-      if (tool.kind === 'read' || tool.kind === 'history') flags.readPage = true
+      if (tool.kind === 'read' || tool.kind === 'history' || output.tainted) flags.readPage = true
       return {
         type: 'tool_result',
         tool_use_id: call.id,
@@ -664,6 +684,7 @@ export class Agent {
           importer: this.deps.importer(),
           links: this.deps.links(),
           translator: this.deps.translator(),
+          scripts: this.deps.scripts(),
           help: (topic) => this.help(topic),
           images: this.requestImages,
           signal,

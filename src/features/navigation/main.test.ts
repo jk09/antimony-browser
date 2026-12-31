@@ -140,6 +140,42 @@ function setup() {
   }
 }
 
+describe('a view another feature made', () => {
+  const guest = () => {
+    const view = new FakeView({})
+    return { view: view as never, title: 'Graph', reload: vi.fn(), fake: view }
+  }
+  it('is a tab, but no web page: no address, no contents, no events', () => {
+    const { ctx, call } = setup()
+    const events: string[] = []
+    const stop = onPageEvent((event) => events.push(event.type))
+    const made = guest()
+    const id = getTabs()!.createGuest(made)
+    getTabs()!.activate(id)
+    expect(ctx.window.contentView.addChildView).toHaveBeenCalledWith(made.fake, 0)
+    expect(getPage()!.state()).toMatchObject({ url: '', title: 'Graph', guest: true })
+    expect(getPage()!.contents()).toBeNull()
+    expect(getTabs()!.attended().contents).toBeNull()
+    call(channels.reload)
+    expect(made.reload).toHaveBeenCalledOnce()
+    expect(getTabs()!.load(id, 'https://example.com/', 'typed')).toBe(false)
+    expect(events).toEqual(['activated', 'requested'])
+    stop()
+  })
+
+  it('keeps its tab when an address is opened, and is hidden once its process ended', () => {
+    const { go } = setup()
+    const made = guest()
+    getTabs()!.activate(getTabs()!.createGuest(made))
+    getTabs()!.endGuest(made.fake.webContents as never)
+    expect(made.fake.setVisible).toHaveBeenLastCalledWith(false)
+    go('https://example.com/')
+    expect(getTabs()!.ids()).toHaveLength(2)
+    expect(getPage()!.contents()).toBe(FakeView.last.webContents)
+    expect(made.fake.webContents.close).not.toHaveBeenCalled()
+  })
+})
+
 describe('another window', () => {
   const open = (app: ReturnType<typeof setup>) => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()

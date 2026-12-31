@@ -9,6 +9,7 @@ import { menuBridge } from '../../features/menu/preload'
 import { navigationBridge } from '../../features/navigation/preload'
 import { passwordsBridge } from '../../features/passwords/preload'
 import { promptBridge } from '../../features/prompt/preload'
+import { scriptsBridge } from '../../features/scripts/preload'
 import { skillsBridge } from '../../features/skills/preload'
 import { stacksBridge } from '../../features/stacks/preload'
 import { viewerBridge } from '../../features/viewer/preload'
@@ -28,6 +29,7 @@ const api: AntimonyApi = {
   navigation: navigationBridge,
   passwords: passwordsBridge,
   prompt: promptBridge,
+  scripts: scriptsBridge,
   skills: skillsBridge,
   stacks: stacksBridge,
   viewer: viewerBridge,

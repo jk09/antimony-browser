@@ -10,6 +10,7 @@ import { RecallView } from '../../features/history/ui/RecallView'
 import { PageArea } from '../../features/navigation/ui/PageArea'
 import { UnresponsiveBar } from '../../features/navigation/ui/PageProblem'
 import { PasswordsView } from '../../features/passwords/ui/PasswordsView'
+import { ScriptEnded, ScriptLine } from '../../features/scripts/ui/ScriptLine'
 import { SkillsView } from '../../features/skills/ui/SkillsView'
 import { StackHistoryView } from '../../features/stacks/ui/StackHistoryView'
 import { StackOverview } from '../../features/stacks/ui/StackOverview'
@@ -40,10 +41,14 @@ export function App() {
         <div className="workspace">
           <ActingFrame>
             <div className="page-column">
+              <Guard part="The line above the result">
+                <ScriptLine />
+              </Guard>
               <PageArea>
                 <p>
                   Chromium {chrome} · Electron {electron}
                 </p>
+                <ScriptEnded />
               </PageArea>
               <UnresponsiveBar />
               <Guard part="The bar under the page">

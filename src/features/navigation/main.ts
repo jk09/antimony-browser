@@ -27,6 +27,11 @@ export function endedOnPurpose(contents: WebContents): boolean {
   return ended.has(contents)
 }
 
+/** Keeps the end of this page's process out of the crash reports: whoever made the page tells why. */
+export function endsOnPurpose(contents: WebContents): void {
+  ended.add(contents)
+}
+
 /** Whether the page still runs scripts; one that waits for a slow server does. */
 async function answers(contents: WebContents): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -68,6 +73,18 @@ export interface PageControls {
   contents(): WebContents | null
 }
 
+/**
+ * A view that another feature made (the result of a script), shown as a tab. It isn't a web page:
+ * no page events, no address, and `contents()` of its page area is null, so nothing that acts on
+ * web pages reaches it.
+ */
+export interface Guest {
+  view: WebContentsView
+  title: string
+  /** Reload was asked for. */
+  reload(): void
+}
+
 /** The page area of a window besides the browser window; it shows one tab at a time. */
 export interface WindowArea {
   /** Shows the tab here, taking it from the window it was in. Unknown ids are ignored. */
@@ -89,6 +106,8 @@ export interface PageAreaView {
   tabId(): number | null
   /** The page shown here, or null without one. */
   contents(): WebContents | null
+  /** The view shown here that isn't a web page (`Guest`), or null. */
+  guest(): WebContents | null
   /** False while the page is hidden (`setHidden`) or something else has the page area's place. */
   inView(): boolean
   /** Called after the area may have got another page, or none. One listener per subscriber. */
@@ -121,6 +140,10 @@ export interface TabControls {
   ids(): number[]
   /** Creates a tab, loading `url` (checked with `toUrl`) if given; returns its id. */
   create(options: { url?: string; activate: boolean; transition?: Transition }): number
+  /** Creates a tab, not shown yet, for a view another feature made; closing the tab destroys it. */
+  createGuest(guest: Guest): number
+  /** Hides the view for good, as its process is gone; the chrome UI says why in its place. */
+  endGuest(contents: WebContents): void
   /** Shows the tab in the page area (null: no tab, the placeholder shows). Unknown ids are ignored. */
   activate(id: number | null): void
   /** Closes the tab and destroys its page. Closing the active tab leaves no active tab. */
@@ -352,6 +375,8 @@ interface Tab {
   afterEnd: (() => void) | null
   /** The page gets the keyboard when it is back. */
   refocus: boolean
+  /** Not a web page but a view another feature made; `gone`: its process has ended. */
+  guest: (Guest & { gone: boolean }) | null
 }
 
 const empty: NavigationState = {
@@ -424,6 +449,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   /** The page view is hidden on request, or because the chrome UI says why there is no page. */
   const inView = (area: Area) => {
     const problem = area.active?.problem
+    if (area.active?.guest?.gone) return false
     return area.hiddenBy.size === 0 && (!problem || problem.kind === 'unresponsive')
   }
   /** Something of the chrome UI is there instead: over the page, or its system pages, which leave the page no room. */
@@ -446,6 +472,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const state = (area: Area): NavigationState => {
     const tab = area.active
     if (!live(tab)) return { ...empty, covered: covered(area) }
+    if (tab.guest) {
+      const { title } = tab.guest
+      const zoom = tab.contents.getZoomFactor()
+      return { ...empty, title, zoom, covered: covered(area), guest: true }
+    }
     const history = tab.contents.navigationHistory
     return {
       url: tab.contents.getURL(),
@@ -546,7 +577,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   /** Tells what the user looks at, after they turned to another window (or it got another tab). */
   const emitAttended = () => {
     const tab = attended.active
-    if (!live(tab)) return
+    if (!live(tab) || tab.guest) return
     const { contents } = tab
     emit({
       tabId: tab.id,
@@ -569,7 +600,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     area.active = tab
     attach(area)
     if (tab && area === main) {
-      emit({ tabId: tab.id, type: 'activated', url: live(tab) ? tab.contents.getURL() : '' })
+      emit({
+        tabId: tab.id,
+        type: 'activated',
+        url: live(tab) && !tab.guest ? tab.contents.getURL() : '',
+      })
     } else if (area === attended) emitAttended()
     // A prepared tab is shown: what happened in it in the background is reported now.
     if (tab?.held) {
@@ -581,17 +616,12 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
   const activate = (tab: Tab | null) => show(main, tab)
 
-  /** `popup`: the page Chromium already made for a pop-up, and the tab whose page opened it. */
-  const createTab = (popup?: { contents: WebContents; openerId: number }): Tab => {
-    const view = new WebContentsView({
-      ...(popup && { webContents: popup.contents }),
-      webPreferences: { ...secureWebPreferences, session: browsingSession },
-    })
-    const contents = view.webContents
+  /** What every kind of tab starts with. */
+  const newTab = (view: WebContentsView): Tab => {
     const tab: Tab = {
       id: nextId++,
       view,
-      contents,
+      contents: view.webContents,
       audible: () => false,
       pending: null,
       lastInputAt: null,
@@ -603,8 +633,20 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       leaving: null,
       afterEnd: null,
       refocus: false,
+      guest: null,
     }
     tabs.set(tab.id, tab)
+    return tab
+  }
+
+  /** `popup`: the page Chromium already made for a pop-up, and the tab whose page opened it. */
+  const createTab = (popup?: { contents: WebContents; openerId: number }): Tab => {
+    const view = new WebContentsView({
+      ...(popup && { webContents: popup.contents }),
+      webPreferences: { ...secureWebPreferences, session: browsingSession },
+    })
+    const contents = view.webContents
+    const tab = newTab(view)
     const send = (event: TabEvent) => {
       if (!tab.held) return emit({ ...event, tabId: tab.id } as PageEvent)
       tab.held.push(event)
@@ -755,6 +797,19 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     return tab
   }
 
+  const createGuest = (guest: Guest): Tab => {
+    const tab = newTab(guest.view)
+    tab.hasPage = true
+    tab.guest = { ...guest, gone: false }
+    zoomWithWheel(tab.contents, publishZoom)
+    tab.contents.once('destroyed', () => {
+      if (!tabs.has(tab.id) || window.isDestroyed()) return
+      closeTab(tab)
+      emit({ tabId: tab.id, type: 'closed', openerId: null })
+    })
+    return tab
+  }
+
   const closeTab = (tab: Tab) => {
     const area = areaOf(tab)
     if (area) {
@@ -770,7 +825,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
 
   const ensureActive = (area: Area): Tab => {
-    if (area.active) return area.active
+    // An address asked for over a guest opens beside it: a guest never shows a web page.
+    if (area.active && !area.active.guest) return area.active
     const tab = createTab()
     show(area, tab)
     return tab
@@ -793,6 +849,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       const tab = area.active
       if (!live(tab)) return
       if (area === main) emit({ tabId: tab.id, type: 'requested' })
+      if (tab.guest) return
       action(tab)
     }
     return {
@@ -812,7 +869,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
           tab.contents.navigationHistory.goForward()
         })
       }),
-      reload: onActive(reload),
+      reload() {
+        area.active?.guest?.reload()
+        onActive(reload)()
+      },
       stop: onActive((tab) => {
         arrived(tab)
         tab.contents.stop()
@@ -869,7 +929,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       })
       area.attached?.view.setVisible(inView(area))
     },
-    contents: () => (live(area.active) ? area.active.contents : null),
+    contents: () => (live(area.active) && !area.active.guest ? area.active.contents : null),
   })
   /** Connects an area with its window and its chrome UI. */
   const serve = (area: Area) => {
@@ -920,6 +980,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       page: pageControlsOf(area),
       tabId: () => area.active?.id ?? null,
       contents: () => view.page.contents(),
+      guest: () => (live(area.active) && area.active.guest ? area.active.contents : null),
       inView() {
         const { width, height } = bounds(area)
         return inView(area) && width > 0 && height > 0
@@ -940,7 +1001,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       const tab = attended.active
       return {
         tabId: tab?.id ?? null,
-        contents: live(tab) ? tab.contents : null,
+        contents: live(tab) && !tab.guest ? tab.contents : null,
         window: attended.window,
       }
     },
@@ -971,6 +1032,17 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       if (shown) activate(tab)
       return tab.id
     },
+    createGuest: (guest) => createGuest(guest).id,
+    endGuest(contents) {
+      const tab = [...tabs.values()].find((candidate) => candidate.contents === contents)
+      if (!tab?.guest) return
+      tab.guest.gone = true
+      const area = areaOf(tab)
+      if (!area) return
+      if (contents.isFocused()) area.window.webContents.focus()
+      area.attached?.view.setVisible(false)
+      publish(area)
+    },
     activate: (id) => {
       if (id === null) activate(null)
       else {
@@ -984,7 +1056,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     },
     load(id, url, transition) {
       const tab = tabs.get(id)
-      return tab !== undefined && open(tab, url, transition) !== null
+      return tab !== undefined && !tab.guest && open(tab, url, transition) !== null
     },
     entries(id) {
       const tab = tabs.get(id)

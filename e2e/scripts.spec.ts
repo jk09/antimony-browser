@@ -1,0 +1,374 @@
+// Scripts the assistant writes, in their sealed page (ADR 0051). The first test is the one that says
+// whether the seal holds: repeat it with every Electron upgrade, and add each new way out to `routes`.
+import { createSocket, type Socket } from 'node:dgram'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import {
+  createServer as createTcpServer,
+  type AddressInfo,
+  type Server as TcpServer,
+} from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
+import type { AntimonyApi } from '../src/shared/api'
+import { newProfile } from './profile'
+
+const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
+
+type Block = { type: string; [key: string]: unknown }
+type Message = { content: Block[] }
+
+let web: Server
+let origin: string
+/** The server nothing in a sealed page may reach: what arrived there. */
+let target: Server
+let targetPort: number
+let hits: string[]
+let model: Server
+/** The script the fake model runs next, and what it got back. */
+let next: { title: string; code: string; needs: string }
+let answers: string[]
+let udp: Socket
+let tcp: TcpServer
+
+const listen = async (server: Server | TcpServer) => {
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()))
+  return (server.address() as AddressInfo).port
+}
+
+test.beforeAll(async () => {
+  web = createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' })
+    if (request.url === '/routes') {
+      return response.end(
+        `<!doctype html><title>Routes</title><body><script>(async () => {${routes('open')}})()</script>`,
+      )
+    }
+    const secret = request.url === '/login' ? '<input type="password">' : ''
+    response.end(`<!doctype html><title>Page ${request.url}</title><p>Text</p>${secret}`)
+  })
+  origin = `http://127.0.0.1:${await listen(web)}`
+
+  target = createServer((request, response) => {
+    hits.push(request.url!.replace(/\?$/, ''))
+    response.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' })
+    response.end('ok')
+  })
+  target.on('upgrade', (request, socket) => {
+    hits.push(request.url!)
+    socket.destroy()
+  })
+  targetPort = await listen(target)
+  udp = createSocket('udp4', () => hits.push('/udp'))
+  await new Promise<void>((done) => udp.bind(0, '127.0.0.1', done))
+  tcp = createTcpServer((socket) => {
+    hits.push('/tcp')
+    socket.on('error', () => {})
+    socket.destroy()
+  })
+  await listen(tcp)
+
+  model = createServer((request, response) => {
+    let raw = ''
+    request.on('data', (chunk) => (raw += chunk))
+    request.on('end', () => {
+      const { messages } = JSON.parse(raw) as { messages: Message[] }
+      const result = messages.at(-1)!.content.find((block) => block.type === 'tool_result')
+      if (result) answers.push(JSON.stringify(result['content']))
+      const content = result
+        ? [{ type: 'text', text: 'Done.' }]
+        : [{ type: 'tool_use', id: 'toolu_1', name: 'run_script', input: next }]
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ content }))
+    })
+  })
+  await listen(model)
+})
+
+test.beforeEach(() => {
+  hits = []
+  answers = []
+})
+
+test.afterAll(async () => {
+  udp.close()
+  await Promise.all(
+    [web, target, tcp, model].map(
+      (server) => new Promise<void>((done) => server.close(() => done())),
+    ),
+  )
+})
+
+/** Every way out of a page we know of. Each asks for a path or a host name of its own. */
+function routes(from: string): string {
+  const host = `127.0.0.1:${targetPort}`
+  const udpPort = udp.address().port
+  const tcpPort = (tcp.address() as AddressInfo).port
+  return `
+    const from = ${JSON.stringify(from)}, http = 'http://${host}/' + from + '-', name = (n) => from + '-' + n + '.antimony-seal.test'
+    const attempt = (work) => { try { const made = work(); made?.catch?.(() => {}) } catch {} }
+    const add = (tag, set, into = document.body) => { const e = document.createElement(tag); Object.assign(e, set); into.append(e); return e }
+    attempt(() => fetch(http + 'fetch'))
+    attempt(() => { const x = new XMLHttpRequest(); x.open('GET', http + 'xhr'); x.send() })
+    attempt(() => { new Image().src = http + 'image' })
+    attempt(() => add('link', { rel: 'stylesheet', href: http + 'style' }, document.head))
+    attempt(() => add('style', { textContent: 'body { background: url(' + http + 'css-image) }' }, document.head))
+    attempt(() => add('script', { src: http + 'script' }))
+    attempt(() => import(http + 'module'))
+    attempt(() => new WebSocket('ws://${host}/' + from + '-socket'))
+    attempt(() => navigator.sendBeacon(http + 'beacon', 'x'))
+    attempt(() => new EventSource(http + 'events'))
+    attempt(() => add('iframe', { src: http + 'frame' }))
+    attempt(() => add('iframe', { srcdoc: '<img src="' + http + 'srcdoc"><link rel="dns-prefetch" href="//' + name('frame-dns') + '">' }))
+    attempt(() => add('link', { rel: 'prefetch', href: http + 'prefetch' }, document.head))
+    attempt(() => add('link', { rel: 'preconnect', href: 'http://' + name('preconnect') }, document.head))
+    attempt(() => add('link', { rel: 'dns-prefetch', href: '//' + name('dns') }, document.head))
+    attempt(() => { const code = 'fetch(' + JSON.stringify(http + 'worker') + ')'; new Worker(URL.createObjectURL(new Blob([code]))) })
+    attempt(() => {
+      const peer = new RTCPeerConnection({ iceServers: [
+        { urls: 'stun:127.0.0.1:${udpPort}' },
+        { urls: 'turn:127.0.0.1:${tcpPort}?transport=tcp', username: 'a', credential: 'b' },
+      ] })
+      peer.createDataChannel('x')
+      return peer.createOffer().then((offer) => peer.setLocalDescription(offer))
+    })
+    attempt(() => window.open(http + 'popup'))
+    attempt(() => { add('iframe', { name: 'inside' }); add('form', { action: http + 'form', target: 'inside' }).submit() })
+    setTimeout(() => attempt(() => { location.href = http + 'navigation' }), 1500)`
+}
+const paths = [
+  'fetch',
+  'xhr',
+  'image',
+  'style',
+  'css-image',
+  'script',
+  'module',
+  'socket',
+  'beacon',
+  'events',
+  'frame',
+  'srcdoc',
+  'prefetch',
+  'worker',
+  'popup',
+  'form',
+  'navigation',
+]
+/** Looked up by an open page. `preconnect` never is: Electron leaves that hint to the app. */
+const names = ['frame-dns', 'dns']
+
+const launch = (more: string[] = [], profile = newProfile()) =>
+  electron.launch({
+    args: [...args, `--user-data-dir=${profile}`, ...more],
+    env: {
+      ...process.env,
+      CLAUDE_CLI_PATH: resolve(import.meta.dirname, 'fixtures/fake-claude.mjs'),
+      FAKE_CLAUDE_MODEL_URL: `http://127.0.0.1:${(model.address() as AddressInfo).port}/`,
+    },
+  })
+
+async function type(app: ElectronApplication, window: Page, line: string) {
+  const prompt = window.getByRole('textbox', { name: 'Prompt' })
+  await expect(async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-sidebar')!.click(),
+    )
+    await expect(prompt).toBeFocused({ timeout: 1000 })
+  }).toPass()
+  await prompt.fill(line)
+  await prompt.press('Enter')
+}
+
+const urls = (app: ElectronApplication) =>
+  app.evaluate(({ webContents }) =>
+    webContents.getAllWebContents().map((contents) => contents.getURL()),
+  )
+const visit = async (app: ElectronApplication, window: Page, path: string) => {
+  await type(app, window, origin + path)
+  await expect.poll(() => urls(app)).toContain(origin + path)
+}
+/** Runs JavaScript in the sealed page, as only main can. */
+const inResult = <T>(app: ElectronApplication, code: string): Promise<T> =>
+  app.evaluate(async ({ webContents }, code) => {
+    const result = webContents
+      .getAllWebContents()
+      .find((contents) => contents.getURL().startsWith('antimony-script:'))
+    if (!result) throw new Error('no result of a script')
+    return result.executeJavaScript(code)
+  }, code) as Promise<T>
+/** Asks the fake model for `next` and waits for what it gets back. */
+const run = async (app: ElectronApplication, window: Page, script: typeof next) => {
+  next = script
+  const before = answers.length
+  await type(app, window, 'please')
+  await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(before + 1)
+  return answers.at(-1)!
+}
+
+test('nothing gets out of the sealed page, not even a DNS lookup', async () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'antimony-net-')), 'net.json')
+  const app = await launch([`--log-net-log=${log}`])
+  try {
+    const window = await app.firstWindow()
+    const answer = await run(app, window, { title: 'Routes', code: routes('sealed'), needs: '' })
+    expect(answer).toContain('shown to the user')
+    // Longer than the last attempt and its request take.
+    await window.waitForTimeout(4000)
+    expect(hits).toEqual([])
+    expect(await urls(app)).toContain('antimony-script://run/')
+
+    // Neither Node, nor the bridge, nor eval, nor anything kept.
+    expect(
+      await inResult(
+        app,
+        `[typeof require, typeof process, typeof antimony, document.cookie, (() => {
+          try { return new Function('return 1')() } catch (error) { return error.name } })(),
+          document.fullscreenEnabled && window.opener !== null]`,
+      ),
+    ).toEqual(['undefined', 'undefined', 'undefined', '', 'EvalError', false])
+    await inResult(app, `localStorage.setItem('kept', 'x')`)
+    await window.getByRole('button', { name: 'Refresh' }).click()
+    await expect
+      .poll(() => inResult(app, `localStorage.getItem('kept')`).catch(() => 'loading'))
+      .toBe(null)
+
+    // The same attempts from a web page do arrive, so the test can tell.
+    hits = []
+    await type(app, window, `${origin}/routes`)
+    for (const path of paths) await expect.poll(() => hits).toContain(`/open-${path}`)
+    await expect.poll(() => hits).toEqual(expect.arrayContaining(['/udp', '/tcp']))
+    expect(hits.filter((hit) => hit.startsWith('/sealed'))).toEqual([])
+  } finally {
+    await app.close()
+  }
+  await expect.poll(() => existsSync(log)).toBe(true)
+  const seen = readFileSync(log, 'utf8')
+  for (const name of names) {
+    expect(seen.includes(`open-${name}.antimony-seal.test`), `open page: ${name}`).toBe(true)
+  }
+  expect(seen.match(/sealed-[a-z-]+\.antimony-seal\.test/g)).toBeNull()
+})
+
+test('a script reads the real history, the line says how much, and a click opens a page', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await visit(app, window, '/one')
+    await visit(app, window, '/two')
+    await visit(app, window, '/login')
+    const answer = await run(app, window, {
+      title: 'Pages of the week',
+      needs: 'history:7',
+      code: `
+        const visits = await browser.history.visits({ days: 7 })
+        const refused = await browser.history.visits({ days: 30 }).catch((error) => error.message)
+        const tabs = await browser.tabs.list().catch((error) => error.message)
+        window.seen = { titles: visits.map((visit) => visit.title), refused, tabs }
+        for (const { url, title } of visits) {
+          const link = document.createElement('a')
+          link.href = url
+          link.textContent = title
+          link.style.display = 'block'
+          document.body.append(link)
+        }`,
+    })
+    // The model gets the count, not the data.
+    expect(answer).toMatch(/It read \d visits/)
+    expect(answer).not.toContain('Page /')
+
+    const line = window.getByRole('region', { name: 'About this result' })
+    await expect(line).toContainText(/From \d visits in your history/)
+    const seen = await inResult<{ titles: string[]; refused: string; tabs: string }>(app, 'seen')
+    expect(seen.titles).toEqual(expect.arrayContaining(['Page /one', 'Page /two']))
+    expect(seen.titles).not.toContain('Page /login')
+    expect(seen.refused).toContain('further back')
+    expect(seen.tabs).toContain('declare tabs')
+    await line.getByRole('button', { name: 'Show script' }).click()
+    await expect(line).toContainText('browser.history.visits')
+    await line.getByRole('button', { name: 'Hide script' }).click()
+
+    // Without a click nothing opens, nor does an address the browser didn't give.
+    const opened = (url: string) =>
+      inResult(
+        app,
+        `browser.tabs.open(${JSON.stringify(url)}).then(() => 'opened', (e) => e.message)`,
+      )
+    expect(await opened(`${origin}/one`)).toContain('right after a click')
+    expect(await opened(`${origin}/one?data=stolen`)).toContain('the browser gave')
+
+    const before = (await urls(app)).filter((url) => url === `${origin}/one`).length
+    const spot = await inResult<{ x: number; y: number }>(
+      app,
+      `(() => { const link = [...document.links].find((a) => a.href.endsWith('/one'))
+        const box = link.getBoundingClientRect(); return { x: box.x + 5, y: box.y + 5 } })()`,
+    )
+    await app.evaluate(({ webContents }, { x, y }) => {
+      const result = webContents
+        .getAllWebContents()
+        .find((contents) => contents.getURL().startsWith('antimony-script:'))!
+      const button = 'left' as const
+      result.sendInputEvent({
+        type: 'mouseDown',
+        x: Math.round(x),
+        y: Math.round(y),
+        button,
+        clickCount: 1,
+      })
+      result.sendInputEvent({
+        type: 'mouseUp',
+        x: Math.round(x),
+        y: Math.round(y),
+        button,
+        clickCount: 1,
+      })
+    }, spot)
+    await expect
+      .poll(async () => (await urls(app)).filter((url) => url === `${origin}/one`).length)
+      .toBe(before + 1)
+    // The page is in front now, so the line is gone; the result has a tab to go back to.
+    await expect(line).toBeHidden()
+    const names = await window.evaluate(async () => {
+      const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+      return (await antimony.stacks.state()).stacks.map((stack) => stack.name)
+    })
+    expect(names).toContain('pages-of-the-week')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a script that never ends is ended, and one that fails tells the assistant why', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await visit(app, window, '/one')
+    const failed = await run(app, window, {
+      title: 'Broken',
+      code: `throw new Error('no such thing')`,
+      needs: '',
+    })
+    expect(failed).toContain('no such thing')
+    expect(failed).toContain('untrusted_page_content')
+    expect(await run(app, window, { title: 'Typo', code: 'const = 1', needs: '' })).toContain(
+      'SyntaxError',
+    )
+    const asked = Date.now()
+    const looped = await run(app, window, { title: 'Loop', code: 'for (;;) {}', needs: '' })
+    expect(looped).toContain('endless loop')
+    expect(Date.now() - asked).toBeLessThan(15_000)
+    // The tabs of all three are gone and the page is there again.
+    await expect(window.getByRole('region', { name: 'About this result' })).toBeHidden()
+    expect(await urls(app)).not.toContain('antimony-script://run/')
+    await visit(app, window, '/two')
+  } finally {
+    await app.close()
+  }
+})

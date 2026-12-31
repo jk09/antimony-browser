@@ -57,6 +57,13 @@ class FakeTabs implements TabControls {
     if (activate) this.activate(id)
     return id
   }
+  createGuest = ({ title }: { title: string }) => {
+    const id = this.next++
+    this.open.add(id)
+    this.calls.push(`guest ${id} ${title}`)
+    return id
+  }
+  endGuest = () => {}
   activate = (id: number | null) => {
     this.activeId = id
     if (id !== null) this.preparedTabs.delete(id)
@@ -150,7 +157,7 @@ vi.mock('../history/main', () => ({
   pagePicture: (key: string) => (key.endsWith('/bare') ? null : `picture of ${key}`),
 }))
 
-const { register, importStacks, focusSystemPage } = await import('./main')
+const { register, importStacks, focusSystemPage, getScriptTabs } = await import('./main')
 const { channels } = await import('./ipc')
 
 /** A stack's own window, as `openWindow` gives it. */
@@ -2037,6 +2044,70 @@ describe('stacks main', () => {
     expect(tabs.calls.at(-1)).toBe('create 2 https://site.example/Two active')
     again.nav(2, 'https://site.example/Two')
     expect(again.rowsOf()).toEqual(['One', '.Two'])
+  })
+
+  describe('the result of a script', () => {
+    const guest = (title: string) =>
+      ({ title, reload: () => {}, view: { webContents: { on: () => {} } } }) as never
+    const withResult = () => {
+      const app = setup()
+      Object.assign(app.main.webContents, { isFocused: () => false })
+      tabs.next = 2
+      tabs.open.add(1)
+      tabs.activeId = 1
+      app.visit(1, 'One')
+      return { ...app, id: getScriptTabs()!.show(guest('Pages of the week')) }
+    }
+
+    it('has a tab named after it, with one row that closes the tab', () => {
+      const { state, call, id } = withResult()
+      expect(state().current).toMatchObject({ id, name: 'pages-of-the-week', activeId: 1 })
+      expect(state().current!.rows).toMatchObject([{ id: 1, title: 'Pages of the week' }])
+      expect(state().stacks.find((stack) => stack.id === id)).toMatchObject({
+        script: true,
+        pages: 0,
+      })
+      expect(stackPort!.list().find((stack) => stack.script)).toMatchObject({ pages: [] })
+      expect(() => call(channels.openWindow, id)).toThrow('no page')
+      call(channels.closeNode, 1)
+      expect(state().stacks.map((stack) => stack.name)).toEqual(['one'])
+      expect(state().current!.name).toBe('one')
+    })
+
+    it('gives way to its next run in the same tab', () => {
+      const { state, id } = withResult()
+      expect(getScriptTabs()!.show(guest('Pages of the week'), id)).toBe(id)
+      expect(state().stacks).toHaveLength(2)
+      expect(tabs.calls.slice(-2)).toEqual(['guest 3 Pages of the week', 'close 2'])
+      expect(tabs.activeId).toBe(3)
+    })
+
+    it('is neither stored, nor in the tab history, nor kept when history is cleared', () => {
+      const { state, dir, call, id } = withResult()
+      quitListeners.forEach((listener) => listener())
+      const saved = JSON.parse(readFileSync(join(dir, 'stacks.json'), 'utf8'))
+      expect(saved.stacks.map((stack: { name: string }) => stack.name)).toEqual(['one'])
+      expect(saved.current).toBe(saved.stacks[0].id)
+
+      const again = setup(dir)
+      Object.assign(again.main.webContents, { isFocused: () => false })
+      const added = getScriptTabs()!.show(guest('Graph'))
+      expect((again.call(channels.history, '') as RecordedStack[]).map((s) => s.name)).toEqual([
+        'one',
+      ])
+      clearedListener!(true)
+      expect(again.state().stacks.some((stack) => stack.id === added)).toBe(false)
+      expect([state, call, id]).toBeDefined()
+    })
+
+    it('stays when an address is opened over it, in a tab of its own', () => {
+      const { state, id, visit } = withResult()
+      tabs.open.add(9)
+      tabs.activate(9)
+      visit(9, 'Next')
+      expect(state().current!.name).toBe('next')
+      expect(state().stacks.some((stack) => stack.id === id)).toBe(true)
+    })
   })
 
   it('shows the icon of the root page, or its letter, and keeps it after a restart', () => {

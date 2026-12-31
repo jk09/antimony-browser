@@ -34,6 +34,8 @@ export interface NavigationState {
   /** The browser's own pages, the overview or the field of view have the page's place. */
   covered: boolean
   problem?: PageProblem
+  /** Not a web page but the result of a script: `url` is ''. */
+  guest?: true
 }
 
 /** 1 zooms in, -1 zooms out, 0 resets to 100 %. */

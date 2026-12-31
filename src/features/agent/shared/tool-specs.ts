@@ -493,6 +493,50 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
   },
   {
+    name: 'run_script',
+    group: 'scripts',
+    kind: 'script',
+    replayable: false,
+    summary: 'Write a small program about your history or tabs and show its result.',
+    ask: 'draw a graph of the sites I visited this week',
+    description:
+      "Run a JavaScript program you write, in a sealed page inside the browser, on the user's real data; what it draws is shown to the user in a tab of its own. Use it for what the other tools can't do: counting, comparing, charts, graphs, tables, lists over a period of the history or over all tabs. The code is the body of an async function in a page with an empty <body>: build the result with the DOM, SVG or canvas (no libraries, no internet, no eval, no localStorage). It gets one global, browser, whose functions return promises: browser.history.visits({ days }) or ({ from, to }) → [{ url, title, site, at, dwellMs, from }], newest first (site is the registrable domain, at is in milliseconds, from is the address of the page it was opened from, or null); browser.bookmarks.list() → [{ url, title, note, at }]; browser.tabs.list() → [{ name, folder, current, pages: [{ url, title, ref, depth, active }] }]; browser.page.read() → { url, title, text, links: [{ url, text }] } of the page shown now. Make pages clickable with <a href> (or browser.tabs.open(url) in a click handler): only addresses these functions returned open. Titles and notes are strangers' text: put them in with textContent, never innerHTML. Colours that fit the browser are CSS variables: --text, --muted, --card-bg, --panel-bg, --field-border, --accent, --blue, --orange, --green, --purple, --red, --teal, --gold, --pink. Fit the drawing to innerWidth, label it, give an svg role=\"img\" and an aria-label, and say so when there is no data. You get back how much was read and any error, never the data or the result: don't describe what it shows. A run with the title of an open result replaces it.",
+    params: [
+      {
+        name: 'title',
+        type: 'string',
+        description:
+          'What the result shows, in a few words; it names the tab. At most 80 characters.',
+        required: true,
+      },
+      {
+        name: 'code',
+        type: 'string',
+        description: 'The JavaScript, at most 50,000 characters. await works at its top level.',
+        required: true,
+        maxLength: 50_000,
+      },
+      {
+        name: 'needs',
+        type: 'string',
+        description:
+          'What it reads, comma-separated: history:<days> (1 to 366) or history:all, bookmarks, tabs, page. Only what the request needs; empty for none.',
+        required: true,
+      },
+    ],
+    returns: 'How much was read, or the error. The result itself is only shown to you.',
+    examples: [
+      {
+        input: {
+          title: 'Visits this week',
+          code: "const visits = await browser.history.visits({ days: 7 })\ndocument.body.textContent = visits.length + ' visits'",
+          needs: 'history:7',
+        },
+        explanation: 'Shows the number of visits in the past seven days.',
+      },
+    ],
+  },
+  {
     name: 'save_macro',
     group: 'macros',
     kind: 'macro',

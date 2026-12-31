@@ -100,6 +100,10 @@ const words: { names: string[]; text: string }[] = [
     text: 'Tab: what you visit goes into the current tab, which keeps all its pages. They are listed on the left, or above the page as breadcrumbs; click one to go to it.',
   },
   {
+    names: ['graph', 'chart', 'diagram', 'table', 'script'],
+    text: 'Graph, chart or table: ask the AI, for example “draw a graph of the sites I visited this week”. It writes a small script that makes it from your real history, bookmarks or tabs and shows it in a tab.',
+  },
+  {
     names: ['page access', 'page-access'],
     text: 'Page access: whether the AI may read the page you see. Click + in the prompt and pick “This page” to turn it on; its × at the top of the prompt turns it off. It still asks before it clicks or types.',
   },
@@ -109,7 +113,7 @@ const wordNamed = (name: string) =>
 
 /** What the overview suggests typing, if these exist. */
 const starters = ['/bookmark', '/history bread', '/settings']
-const requests = ['add_bookmark', 'search_history', 'read_page']
+const requests = ['add_bookmark', 'search_history', 'run_script', 'read_page']
 
 /** /help: the three things one can type, with examples, and the words on the screen. */
 function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {

@@ -39,7 +39,7 @@ import {
   SNIPPET_START,
   type HistoryPage,
 } from './ipc'
-import { HistoryDb } from './main/db'
+import { HistoryDb, type BookmarkRow, type VisitRow } from './main/db'
 import { buildMap } from './main/map'
 import {
   aggregateKeywords,
@@ -284,6 +284,22 @@ let topicReader: ((keys: string[]) => string[]) | null = null
  */
 export function pageTopics(keys: string[]): string[] {
   return topicReader?.(keys) ?? keys.map(() => '')
+}
+
+/** What scripts may read; pages with password or card fields are left out of all of it. */
+export interface HistoryReader {
+  /** The visits from `from` up to `to` (epoch milliseconds), newest first. */
+  visits(from: number, to: number, limit: number): VisitRow[]
+  bookmarks(): BookmarkRow[]
+  /** Whether the page is known to have such fields. */
+  isSensitive(url: string): boolean
+}
+
+let reader: HistoryReader | null = null
+
+/** For the scripts feature; null before history is registered and while the app quits. */
+export function getHistoryReader(): HistoryReader | null {
+  return reader
 }
 
 /** Visits read from another browser's export: raw addresses, epoch milliseconds. */
@@ -590,6 +606,7 @@ export function register({ window, ipc, everyWindow, fileMenu }: MainContext): v
     visitImporter = null
     pictures = null
     topicReader = null
+    reader = null
     quitting = true
     clearTimeout(termTimer)
     if (topicTimer !== null) clearTimeout(topicTimer)
@@ -605,6 +622,11 @@ export function register({ window, ipc, everyWindow, fileMenu }: MainContext): v
   const dataUrl = (jpeg: Uint8Array | null) =>
     jpeg ? `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}` : null
   topicReader = (keys) => db.topics(keys)
+  reader = {
+    visits: (from, to, limit) => db.visitsBetween(from, to, limit),
+    bookmarks: () => db.bookmarked(),
+    isSensitive: (url) => db.isSensitive(pageKey(url)),
+  }
   pictures = (key) => {
     const id = db.pageIdOf(key)
     return id === null ? null : dataUrl(db.thumbnail(id) ?? db.screenshot(id))

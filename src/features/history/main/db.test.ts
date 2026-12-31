@@ -36,6 +36,33 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
+describe('what scripts read', () => {
+  it('has the visits of a period, newest first, and the noted pages, without sensitive ones', () => {
+    const at = (url: string, days: number) => ({ url, title: url, at: NOW - days * DAY })
+    db.importVisits([
+      at('https://en.a.example/', 1),
+      at('https://bank.example/', 1),
+      at('https://b.example/', 3),
+      at('https://b.example/', 9),
+    ])
+    const bank = db.pageIdOf('https://bank.example/')!
+    db.setNote(bank, 'mine', NOW)
+    db.setNote(db.pageIdOf('https://b.example/')!, 'read', NOW)
+    db.setMeta(bank, meta({ sensitive: true }), NOW)
+    const visits = db.visitsBetween(NOW - 7 * DAY, NOW, 10)
+    expect(visits).toMatchObject([
+      { url: 'https://en.a.example/', site: 'a.example', at: NOW - DAY, dwellMs: 0, from: null },
+      { url: 'https://b.example/', at: NOW - 3 * DAY },
+    ])
+    expect(db.visitsBetween(0, NOW, 2)).toHaveLength(2)
+    expect(db.bookmarked()).toEqual([
+      { url: 'https://b.example/', title: 'https://b.example/', note: 'read', at: NOW },
+    ])
+    expect(db.isSensitive('https://bank.example/')).toBe(true)
+    expect(db.isSensitive('https://b.example/')).toBe(false)
+  })
+})
+
 describe('importVisits', () => {
   const row = (url: string, at: number, title = '') => ({ url, title, at })
 

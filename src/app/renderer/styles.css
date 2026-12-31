@@ -2723,8 +2723,70 @@ button.prompt-chip-open {
   font-size: 12px;
 }
 
-.workspace:has(> .system-page:not([hidden])) .viewer-bar {
+.workspace:has(> .system-page:not([hidden])) :is(.viewer-bar, .script-line) {
   display: none;
+}
+
+/* What a script's result was made from (scripts). Over the page area, so the result can't cover it. */
+.script-line {
+  contain: inline-size;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-height: 50%;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--panel-bg);
+  font-size: 12px;
+}
+
+.script-line-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px;
+}
+
+.script-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.script-line-problem {
+  color: var(--error);
+}
+
+.script-line button {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.script-line button:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.script-line button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.script-line-code {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-top: 1px solid var(--card-border);
+  background: var(--code-bg);
+  user-select: text;
 }
 
 .viewer-status:empty {

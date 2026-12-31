@@ -13,11 +13,22 @@
  * browser; the user approves it when the model calls it (a typed skill is the user's own request).
  * stack: switches or closes stacks or their pages by name; no page access; closing asks the user
  * (like an action).
+ * script: runs a program the model wrote, in a sealed page (scripts feature); needs the access its
+ * `needs` ask for, and no approval: nothing it reads can leave that page, nor come back to the model.
  * help: shows the user what the browser can do; needs nothing.
  * read: needs page access. action: needs page access and the user's approval.
  */
 export type ToolKind =
-  'navigation' | 'history' | 'bookmark' | 'macro' | 'import' | 'stack' | 'help' | 'read' | 'action'
+  | 'navigation'
+  | 'history'
+  | 'bookmark'
+  | 'macro'
+  | 'import'
+  | 'stack'
+  | 'script'
+  | 'help'
+  | 'read'
+  | 'action'
 
 /** Headings of the help listing, in its order. */
 export const toolGroups = {
@@ -26,6 +37,7 @@ export const toolGroups = {
   history: 'History',
   page: 'Page',
   actions: 'Page actions',
+  scripts: 'Scripts',
   macros: 'Macros',
   import: 'Import',
   help: 'Help',
@@ -39,6 +51,8 @@ export interface ToolParam {
   description: string
   required?: boolean
   enum?: readonly string[]
+  /** Longest string, if not the 10,000 characters of the others. */
+  maxLength?: number
   /** For an array: the arguments of each of its objects. */
   items?: readonly ToolParam[]
 }

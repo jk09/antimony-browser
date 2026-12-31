@@ -8,6 +8,7 @@ import type { MenuApi } from '../features/menu/ipc'
 import type { NavigationApi } from '../features/navigation/ipc'
 import type { PasswordsApi } from '../features/passwords/ipc'
 import type { PromptApi } from '../features/prompt/ipc'
+import type { ScriptsApi } from '../features/scripts/ipc'
 import type { SkillsApi } from '../features/skills/ipc'
 import type { StacksApi } from '../features/stacks/ipc'
 import type { ViewerApi } from '../features/viewer/ipc'
@@ -30,6 +31,7 @@ export interface AntimonyApi {
   navigation: NavigationApi
   passwords: PasswordsApi
   prompt: PromptApi
+  scripts: ScriptsApi
   skills: SkillsApi
   stacks: StacksApi
   viewer: ViewerApi

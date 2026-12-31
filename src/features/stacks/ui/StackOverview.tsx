@@ -886,7 +886,7 @@ export function StackOverview() {
                             <Highlight text={folderLabel(stack.folderId)} query={query} /> ·{' '}
                           </>
                         )}
-                        {counted(stack.pages, 'page')} ·{' '}
+                        {stack.script ? 'Made by AI' : counted(stack.pages, 'page')} ·{' '}
                         <Highlight text={stack.rootTitle} query={query} />
                       </span>
                     </button>
