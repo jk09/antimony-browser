@@ -884,7 +884,11 @@ describe('macros', () => {
     }
     const { agent, requests } = setup(
       [
-        async () => response([toolUse('t1', 'close_page', { page: '@docs/manual' })], 'tool_use'),
+        async () =>
+          response(
+            [toolUse('t1', 'close_page', { page: '@docs/manual', children: true })],
+            'tool_use',
+          ),
         async () => response([toolUse('t2', 'close_page', { page: '@docs/nope' })], 'tool_use'),
         async () => response([{ type: 'text', text: 'ok' }]),
       ],
@@ -896,7 +900,7 @@ describe('macros', () => {
     expect(stacks.closePage).not.toHaveBeenCalled()
     agent.approve('allow-run')
     await running
-    expect(stacks.closePage).toHaveBeenCalledWith('docs', 'manual')
+    expect(stacks.closePage).toHaveBeenCalledWith('docs', 'manual', true)
     expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain(
       'Closed @docs/manual and 2 pages below it.',
     )

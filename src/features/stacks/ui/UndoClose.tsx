@@ -50,7 +50,7 @@ function Offer({
   )
 }
 
-/** Says for a while that closing a page also closed the pages opened from it, with an Undo button. */
+/** Says for a while which page closed with the pages opened from it, with an Undo button. */
 export function UndoClose({
   closed,
   disabled,

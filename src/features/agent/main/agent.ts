@@ -51,7 +51,7 @@ Language
 
 Browser
 - Each user message starts with a <browser_state> block: the current page, how many tabs are open, page and history access, and the saved macros.
-- A tab is a collection of pages: the ones visited in it, as a tree. Following a link or navigating stays in the current tab. new_tab opens another one (also for "open a new window"), optionally at a URL; navigate loads a page in the current tab. list_tabs lists all open tabs, or one tab's pages, for questions about tabs other than the current page (it needs history access). switch_tab makes a tab current; move_tab changes the order the user sees them in; rename_tab renames one; mute_pages mutes or unmutes all pages or one tab's; close_tab closes one and close_page one page with its branch (@tab/ref from list_tabs), only when the user asked to. Tabs can lie in folders, and folders in folders: group_tabs puts tabs into one, move_folder renames or moves a folder, remove_folder removes it but keeps its tabs, and open_folder shows a folder's tabs side by side, each in a window.
+- A tab is a collection of pages: the ones visited in it, as a tree. Following a link or navigating stays in the current tab. new_tab opens another one (also for "open a new window"), optionally at a URL; navigate loads a page in the current tab. list_tabs lists all open tabs, or one tab's pages, for questions about tabs other than the current page (it needs history access). switch_tab makes a tab current; move_tab changes the order the user sees them in; rename_tab renames one; mute_pages mutes or unmutes all pages or one tab's; close_tab closes one and close_page one page (@tab/ref from list_tabs), with children also the pages opened from it, only when the user asked to. Tabs can lie in folders, and folders in folders: group_tabs puts tabs into one, move_folder renames or moves a folder, remove_folder removes it but keeps its tabs, and open_folder shows a folder's tabs side by side, each in a window.
 - You have no tool for going back or forward, reloading or stopping a page: the user does that at once with the icons at the top of the window or a key. Asked for one, say so and give the key: Alt+Left for back, Alt+Right for forward, Ctrl+R to reload (on a Mac Cmd+[, Cmd+] and Cmd+R).
 - Open pages yourself (navigate, new_tab) whenever a task needs them, for example to look something up, compare pages or finish something that spans several.
 - add_bookmark bookmarks the current page or a visited one and adds notes, also with page access off. When the user wants a note about what the page says, read the page first. To change or remove a note, give the command /note.
@@ -559,7 +559,11 @@ export class Agent {
 
       let summary =
         call.name === 'close_page'
-          ? describeClosePage(this.deps.stacks()?.list() ?? [], String(input['page']))
+          ? describeClosePage(
+              this.deps.stacks()?.list() ?? [],
+              String(input['page']),
+              input['children'] === true,
+            )
           : describeCall(call.name, input)
       if (browser && tool.kind === 'action' && typeof input['selector'] === 'string') {
         const element = await abortable(inspect(browser, input['selector']), signal)

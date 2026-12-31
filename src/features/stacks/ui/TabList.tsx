@@ -136,15 +136,20 @@ export function TabList({
   const openWindow = () => {
     if (canOpenWindow && current) api.stacks.openWindow(current.id).catch(report)
   }
-  // Main closes the pages at once; the tree shows them go one after another.
+  /** Closes one page; the pages opened from it stay. */
   const close = (nodeId: number) => {
-    const starts = leavingOrder(rows, nodeId, activeId)
+    setLeaving(null)
+    api.stacks.closeNode(nodeId).catch(report)
+  }
+  // Main closes the pages at once; the tree shows them go one after another.
+  const closeBranch = (nodeId: number) => {
+    const starts = leavingOrder(rows, nodeId)
     setLeaving(
       current && starts.size > 1 && !reducedMotion()
         ? { current, summary, starts, whole: starts.size === rows.length }
         : null,
     )
-    api.stacks.closeNode(nodeId).catch((reason: unknown) => {
+    api.stacks.closeBranch(nodeId).catch((reason: unknown) => {
       setLeaving(null)
       report(reason)
     })
@@ -165,6 +170,9 @@ export function TabList({
   const closeActive = () => {
     if (!running && activeId !== null) close(activeId)
   }
+  const closeActiveBranch = () => {
+    if (!running && activeId !== null) closeBranch(activeId)
+  }
 
   // Ctrl/Cmd+E: into the tree on the active page, also from another row; or back to the page when already there or elsewhere in the panel.
   const focusTree = () => {
@@ -184,12 +192,13 @@ export function TabList({
     if (!breadcrumbs && !onSystem) api.navigation[direction]().catch(report)
   }
 
-  // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI).
+  // Ctrl/Cmd+R, +N, +T, +W, +Alt+W and +E from main (caught in the page or the chrome UI).
   const commands = useRef({
     reload,
     newStack,
     openWindow,
     closeActive,
+    closeActiveBranch,
     focusTree,
     openSearch,
     leaveSearch,
@@ -201,6 +210,7 @@ export function TabList({
       newStack,
       openWindow,
       closeActive,
+      closeActiveBranch,
       focusTree,
       openSearch,
       leaveSearch,
@@ -215,6 +225,7 @@ export function TabList({
         else if (command === 'new') run.newStack()
         else if (command === 'open-window') run.openWindow()
         else if (command === 'close-page') run.closeActive()
+        else if (command === 'close-branch') run.closeActiveBranch()
         else if (command === 'focus-tree') run.focusTree()
         else if (command === 'search') run.openSearch()
         else if (command === 'toggle-panel') run.leaveSearch()

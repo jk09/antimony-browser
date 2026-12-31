@@ -307,15 +307,20 @@ export const toolSpecs: readonly ToolSpec[] = [
     group: 'stacks',
     kind: 'stack',
     replayable: false,
-    summary: 'Close a page of a tab and the pages opened from it.',
+    summary: 'Close a page of a tab, alone or with the pages opened from it.',
     description:
-      "Close one page of a tab together with the pages opened from it (its branch), like the page's × in the tab's tree, by its @tab/ref from list_tabs. Closing a tab's first page closes the whole tab; closing the page a tab shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
+      "Close one page of a tab, like the page's × in the tab's tree, by its @tab/ref from list_tabs. The pages opened from it stay and move up, unless children is true: then they close too (its branch; of a tab's first page the whole tab). Closing a tab's only page closes the tab; closing the page a tab shows loads its parent. Only when the user asked to close it; the user is asked to approve.",
     params: [
       {
         name: 'page',
         type: 'string',
         description: 'The page as @tab/ref, e.g. @docs/manual.',
         required: true,
+      },
+      {
+        name: 'children',
+        type: 'boolean',
+        description: 'Also close the pages opened from it (default false).',
       },
     ],
     returns: 'What was closed.',

@@ -32,6 +32,9 @@ export const labelOf = (stack: { name: string }) => stack.name || 'New tab'
 const platform = () => (/Mac/.test(navigator.userAgent) ? 'darwin' : 'other')
 /** `Ctrl+R` (`Cmd+R` on macOS) as a hint, and `Control+R` (`Meta+R`) for aria-keyshortcuts. */
 export const hint = (command: StackCommand) => shortcutLabel(command, platform())
+/** The tooltip of the current page's ×: what it does, and the key that closes more. */
+export const closeHint = () =>
+  `Close page (${hint('close-page')})\nClose with child pages (${hint('close-branch')})`
 export const ariaShortcut = (command: StackCommand) =>
   hint(command).replace(/^Cmd/, 'Meta').replace(/^Ctrl/, 'Control')
 

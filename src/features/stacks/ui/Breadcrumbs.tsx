@@ -12,7 +12,7 @@ import type { StackRow, StackSummary } from '../ipc'
 import { branchesAt, trailOf } from '../shared/trail'
 import { leadsTo } from '../shared/walk'
 import { Tree, treeKeys, type Leaving } from './PageTree'
-import { ariaShortcut, AudioButton, counted, hint } from './parts'
+import { ariaShortcut, AudioButton, closeHint, counted } from './parts'
 import { useDismiss } from '../../../app/renderer/useDismiss'
 
 /** How long a page that was asked for may take before a press counts from the current page again. */
@@ -214,7 +214,7 @@ export function Breadcrumbs({
                     type="button"
                     className="stack-row-close"
                     aria-label={`Close ${label}`}
-                    title={active ? `Close page (${hint('close-page')})` : 'Close page'}
+                    title={active ? closeHint() : 'Close page'}
                     aria-keyshortcuts={active ? ariaShortcut('close-page') : undefined}
                     tabIndex={active ? 0 : -1}
                     disabled={!onClose}

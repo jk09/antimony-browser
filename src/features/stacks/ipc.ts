@@ -9,6 +9,7 @@ export const channels = {
   close: 'stacks:close',
   outline: 'stacks:outline',
   closeNode: 'stacks:close-node',
+  closeBranch: 'stacks:close-branch',
   undoClose: 'stacks:undo-close',
   home: 'stacks:home',
   setHome: 'stacks:set-home',
@@ -56,7 +57,7 @@ export const channels = {
 } as const
 
 /**
- * What Ctrl/Cmd+R, +N, +T, +W, +E, +B and +Shift+F (and their File menu items) ask the UI to do, and the
+ * What Ctrl/Cmd+R, +N, +T, +W, +Alt+W, +E, +B and +Shift+F (and their File menu items) ask the UI to do, and the
  * item that gives the current stack a window of its own. Alt+← and Alt+→ (Cmd+[ and Cmd+] on macOS)
  * open the page before or after the current one. The
  * overview of all stacks: open it, with Ctrl+[Shift+]Tab open it or step through it, or close it
@@ -66,6 +67,7 @@ export type StackCommand =
   | 'reload'
   | 'new'
   | 'close-page'
+  | 'close-branch'
   | 'focus-tree'
   | 'search'
   | 'toggle-panel'
@@ -383,7 +385,7 @@ export interface StacksState {
 
 /**
  * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `openAddress`, `goToNode`, `closeNode`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
+ * main answers `openAddress`, `goToNode`, `closeNode`, `closeBranch`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch` and `toMainWindow` there.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
@@ -410,10 +412,12 @@ export interface StacksApi {
   /** From a stack's own window: closes it and shows the stack in the browser window. */
   toMainWindow(): Promise<void>
   /**
-   * Removes a node of the current stack and its branch, except the active node with its own branch
-   * when that is below it: that takes its place. The root closes the whole stack if it is active.
+   * Removes one node of the current stack; the pages opened from it move up. The last one closes
+   * the stack.
    */
   closeNode(nodeId: number): Promise<void>
+  /** Removes a node of the current stack and every node under it. The root closes the stack. */
+  closeBranch(nodeId: number): Promise<void>
   /** Brings back the pages of `StacksState.closed` (by its id), and shows the page shown before. */
   undoClose(closedId: number): Promise<void>
   /** The URL new stacks open at, or null for an empty stack. */

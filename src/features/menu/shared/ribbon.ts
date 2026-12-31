@@ -23,7 +23,7 @@ const FOLDERS: { name: FolderName; label: string; items: string[] }[] = [
   {
     name: 'page',
     label: 'Page',
-    items: ['find', 'note-page', 'fill-login', '-', 'stacks-close-page'],
+    items: ['find', 'note-page', 'fill-login', '-', 'stacks-close-page', 'stacks-close-branch'],
   },
   {
     name: 'edit',

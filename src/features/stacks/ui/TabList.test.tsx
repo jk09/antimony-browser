@@ -267,7 +267,7 @@ describe('TabList', () => {
   it('closes a page from its × or Delete, and the active one with the shortcut', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1), row(3, 1)], 3))
     const active = screen.getByRole('button', { name: 'Close Page 3' })
-    expect(active.title).toBe('Close page (Ctrl+W)')
+    expect(active.title).toBe('Close page (Ctrl+W)\nClose with child pages (Ctrl+Alt+W)')
     expect(screen.getByRole('button', { name: 'Close Page 2' }).title).toBe('Close page')
     fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(2)
@@ -278,6 +278,7 @@ describe('TabList', () => {
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(1)
     act(() => emit.stackCommand('close-page'))
     expect(api.stacks.closeNode).toHaveBeenLastCalledWith(3)
+    expect(api.stacks.closeBranch).not.toHaveBeenCalled()
   })
 
   describe('closing a page with children', () => {
@@ -288,21 +289,19 @@ describe('TabList', () => {
       )
     const closed = { id: 1, title: 'Page 2', children: 1 }
 
-    it('leaves the page on screen when one above it is closed', async () => {
-      const { emit } = await renderHeader(state(all, 3))
-      vi.useFakeTimers()
-      act(() => fireEvent.click(screen.getByRole('button', { name: 'Close Page 1' })))
-      act(() => emit.stacks({ ...state([row(3, 0)], 3), closed }))
-      expect(leaving().map(([label]) => label)).toEqual(['Page 1', 'Page 2', 'Page 4'])
-      act(() => vi.advanceTimersByTime(2000))
-      expect(items()).toEqual(['1:Page 3'])
+    it('closes only the page itself with its ×, without an animation', async () => {
+      const { api } = await renderHeader(state(all, 2))
+      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
+      expect(api.stacks.closeBranch).not.toHaveBeenCalled()
+      expect(leaving()).toEqual([])
     })
 
     it('shows the pages go, the leaves first, then the tree without them', async () => {
       const { api, emit } = await renderHeader(state(all, 2))
       vi.useFakeTimers()
-      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
-      expect(api.stacks.closeNode).toHaveBeenCalledWith(2)
+      act(() => emit.stackCommand('close-branch'))
+      expect(api.stacks.closeBranch).toHaveBeenCalledWith(2)
       act(() => emit.stacks({ ...state([row(1, 0), row(4, 1)], 1), closed }))
       const [parent, child] = leaving()
       expect([parent![0], child![0]]).toEqual(['Page 2', 'Page 3'])
@@ -317,7 +316,7 @@ describe('TabList', () => {
     it('shows a whole stack go before the next one', async () => {
       const { emit } = await renderHeader(state(all, 1))
       vi.useFakeTimers()
-      act(() => emit.stackCommand('close-page'))
+      act(() => emit.stackCommand('close-branch'))
       const next = state([row(1, 0)], 1)
       next.stacks = [next.stacks[1]!]
       next.current = { ...next.current!, id: 's2', name: 'docs' }
@@ -330,18 +329,20 @@ describe('TabList', () => {
     })
 
     it('skips the animation for a page without children and with reduced motion', async () => {
-      await renderHeader(state(all, 1))
-      fireEvent.click(screen.getByRole('button', { name: 'Close Page 4' }))
+      const { api, emit } = await renderHeader(state(all, 4))
+      act(() => emit.stackCommand('close-branch'))
       expect(leaving()).toEqual([])
+      act(() => emit.stacks(state(all, 2)))
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
-      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      act(() => emit.stackCommand('close-branch'))
+      expect(api.stacks.closeBranch).toHaveBeenCalledTimes(2)
       expect(leaving()).toEqual([])
     })
 
     it('offers Undo for a while, longer with the pointer on it', async () => {
-      const { api, emit } = await renderHeader(state(all, 1))
+      const { api, emit } = await renderHeader(state(all, 2))
       vi.useFakeTimers()
-      fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+      act(() => emit.stackCommand('close-branch'))
       act(() => emit.stacks({ ...state([row(1, 0), row(4, 1)], 1), closed }))
       expect(screen.getByText('and 1 page opened from it')).toBeTruthy()
       const undo = screen.getByRole('button', { name: 'Undo' })
@@ -369,9 +370,11 @@ describe('TabList', () => {
     ).toBe(true)
     act(() => emit.stackCommand('new'))
     act(() => emit.stackCommand('close-page'))
+    act(() => emit.stackCommand('close-branch'))
     act(() => emit.stackCommand('reload'))
     expect(api.stacks.create).not.toHaveBeenCalled()
     expect(api.stacks.closeNode).not.toHaveBeenCalled()
+    expect(api.stacks.closeBranch).not.toHaveBeenCalled()
     expect(api.navigation.reload).toHaveBeenCalledTimes(1)
   })
 
