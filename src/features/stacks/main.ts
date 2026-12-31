@@ -628,6 +628,14 @@ export function register({
         changed()
         return
       }
+      // A pop-up that is done (a sign-in) gives way to the page that opened it.
+      case 'closed': {
+        const stack = stacks.get(stackOfTab.get(event.tabId) ?? '')
+        const opener =
+          event.openerId === null ? undefined : stacks.get(stackOfTab.get(event.openerId) ?? '')
+        if (stack) closeAndSwitch(stack, opener)
+        return
+      }
       // The user or the assistant asked something of the shown tab: a typed address, back, reload.
       case 'requested':
         return leaveSystem()
@@ -1074,20 +1082,25 @@ export function register({
       open: (path) => openFolder(folderNamed(path)),
     },
   }))
-  /** Shows the next stack in the browser window after `leave` took the current one out of it. */
-  const moveOn = (leave: () => void) => {
+  /**
+   * Shows the next stack in the browser window after `leave` took the current one out of it: the
+   * most recently used one, unless `wanted` says which.
+   */
+  const moveOn = (leave: () => void, wanted?: Stack) => {
     // Closing a stack from the list leaves the browser's own page that is shown in place.
     const staysShown = system.shown
-    const next = nextStack()
+    const next = wanted && !inOwnWindow(wanted) ? wanted : nextStack()
     leave()
     if (next) switchTo(next)
     // The last stack left: a new one at the home page.
     else if (home !== null) openNewStack()
     else tabs.activate(null)
     if (staysShown && !system.shown) showSystemPage(system.active)
+    // It is in a window of its own: that one comes to the front.
+    if (wanted && inOwnWindow(wanted)) switchTo(wanted)
   }
-  const closeAndSwitch = (stack: Stack) => {
-    if (stack.id === currentId) moveOn(() => closeStack(stack))
+  const closeAndSwitch = (stack: Stack, next?: Stack) => {
+    if (stack.id === currentId) moveOn(() => closeStack(stack), next)
     else closeStack(stack)
     changed()
   }
