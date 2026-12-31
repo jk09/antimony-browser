@@ -5,16 +5,7 @@ import type { NavigationState } from '../../navigation/ipc'
 import { EDITOR_POPUP, SEARCH_POPUP, SYSTEM_STACK, type StackRow, type StacksState } from '../ipc'
 import { LEAVE_MS, leavingOrder } from '../shared/leaving'
 import { Breadcrumbs } from './Breadcrumbs'
-import {
-  ariaShortcut,
-  AudioButton,
-  hint,
-  LayoutIcon,
-  labelOf,
-  SearchIcon,
-  useLive,
-  WindowIcon,
-} from './parts'
+import { ariaShortcut, hint, LayoutIcon, labelOf, SearchIcon, useLive, WindowIcon } from './parts'
 import { KeyHint, Tree, type Leaving } from './PageTree'
 import { SearchPopup } from './SearchPopup'
 import { StackBadge } from './StackBadge'
@@ -240,7 +231,6 @@ export function TabList({
       }),
     [api],
   )
-  /** Stacks out of sight that play sound (or are muted): their button is here, to silence them. */
   // Another stack than expected: the live tree at once.
   const departing =
     leaving && (leaving.whole || leaving.current.id === currentStackId) ? leaving : null
@@ -248,9 +238,6 @@ export function TabList({
   const shown = departing?.current ?? current
   const shownSummary = departing?.whole ? departing.summary : summary
   const shownActiveId = departing?.whole ? departing.current.activeId : activeId
-  const sounding = ownWindow
-    ? []
-    : allStacks.filter((stack) => stack.audio !== null && stack !== summary)
 
   const edited = editing !== null && editing === summary?.id ? summary : null
   const endEditing = () => {
@@ -298,9 +285,6 @@ export function TabList({
             {title}
           </button>
         )}
-        {sounding.map((stack) => (
-          <AudioButton key={stack.id} stack={stack} label={labelOf(stack)} />
-        ))}
         {ownWindow ? (
           <button
             type="button"
