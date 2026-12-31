@@ -28,7 +28,7 @@ const signInPages: Record<string, string> = {
     <button onclick="const w = window.open('', 'later'); setTimeout(() => (w.location = '/sign-in'), 100)">Sign in later</button>
     <script>onmessage = (e) => (document.querySelector('h1').textContent = e.data)</script>`,
   '/sign-in': `<!doctype html><title>Sign-in</title>
-    <button onclick="opener.postMessage('Signed in', origin); window.close()">Allow</button>`,
+    <button onclick="opener.postMessage('Signed in', origin); setTimeout(() => window.close(), 100)">Allow</button>`,
 }
 
 test.beforeAll(async () => {
