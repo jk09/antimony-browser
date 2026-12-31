@@ -1,6 +1,6 @@
 # 0047. Replace the menu bar with an icon ribbon
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Features: menu, navigation, viewer, stacks, – (app shell)
 - Spec: bright-gantry-w3n7kt

@@ -1,9 +1,9 @@
 # viewer
 
-Shows the open page simplified, its main text and pictures in one column with the font, text size, background and column width you choose: F9, the button beside the page's title or `/viewer` turns it on and off.
+Shows the open page simplified, its main text and pictures in one column with the font, text size, background and column width you choose: F9, the ribbon's viewer icon or `/viewer` turns it on and off.
 
 ## Entry points
-- UI: `ui/ViewerButton.tsx` – beside the page's title in the assistant panel (`Assistant.tsx`); `ui/ViewerBar.tsx` – the settings, under `PageArea` in `App.tsx` and `StackWindow.tsx`, only while the viewer is on
+- UI: menu's ribbon has the icon that turns it on and off; `ui/ViewerBar.tsx` – the settings, under `PageArea` in `App.tsx` and `StackWindow.tsx`, only while the viewer is on
 - IPC: `viewer:state|toggle` (UI → main, for each window), `viewer:update` (UI → main, any window), `viewer:state-changed` (main → UI) – `ipc.ts`
 - Main: `register` in `main.ts` – which pages it is on for, F9 (caught before the page sees it), File → Viewer Mode; `leaveSimplified` for features that act on the page, `simplify` to turn it on or off for a page (the assistant)
 - Page: `shared/page-scripts.ts` – `showViewer` copies what is visible, lets Mozilla's Readability find the article in the copy (else takes the page's main part) and draws it over the page

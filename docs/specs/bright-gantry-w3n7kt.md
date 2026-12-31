@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A ribbon of icons and folder buttons on top of every window |
 | **Spec ID** | bright-gantry-w3n7kt |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 09:36 +00:00 |
-| **Last updated** | 2026-12-31 09:36 +00:00 |
+| **Last updated** | 2026-12-31 09:45 +00:00 |
 | **Affected features** | menu, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [standing-lintel-r5v8qk](./standing-lintel-r5v8qk.md) (the menu bar it replaces), ADR 0047 |
@@ -30,7 +30,6 @@
 
 - What the assistant can and can't do (bookmarks, notes, navigation): a change of its own.
 - Changing `/menu`, the shortcuts or macOS's menu bar.
-- Removing the buttons over the page list and the viewer button of the assistant panel.
 
 ## 7. Functional Requirements
 
@@ -63,5 +62,6 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved, since all of it can be undone; approved by merging the pull request.
+- Built before the spec was approved, since all of it can be undone; approved by merging [PR 193](https://github.com/jk09/antimony-browser/pull/193).
+- The buttons that repeated the ribbon (reload and new tab over the page list, the viewer button in the assistant panel) were kept at first and removed on request on 2026-12-31.
 - In the ribbon, View's zoom items read Larger / Smaller Interface, Force Reload reads Reload Interface (that is what it reloads), and Close reads Close Window without Ctrl+W, which closes the page.
