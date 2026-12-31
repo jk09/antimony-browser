@@ -15,7 +15,7 @@ Shows a ribbon on top of every window: icons for back, forward, reload, new tab,
 ## Invariants
 - The ribbon is always visible, and Alt neither opens a folder nor shows the native menu bar, whose accelerators work – `ui/Ribbon.test.tsx › do nothing on Alt…`, `e2e/prompt.spec.ts › the native menu bar is hidden…`
 - Only commands that act at once and predictably on the interface go in the ribbon; the rest is for skills and the assistant (ADR 0047)
-- Every visible menu item is an icon or in a folder – `shared/ribbon.test.ts`
+- Every visible menu item is an icon or in a folder (Close Page and Close Page with Child Pages under Page) – `shared/ribbon.test.ts`
 - Icons that can't act are dimmed: no page, nowhere to go, or the page is covered – `ui/Ribbon.test.tsx › wait while there is no page…`, `e2e/menu.spec.ts`
 - The speaker mutes every loaded page, or unmutes them once all are muted; the arrow beside it lists them, those playing when it opened first, and a click on a row toggles it, keeping the list open and the rows in place – `ui/Ribbon.test.tsx › Ribbon sound`, `e2e/menu.spec.ts › the speaker mutes every page…`
 - Every button fits the narrowest window – `e2e/menu.spec.ts › every button…`
@@ -37,4 +37,4 @@ Shows a ribbon on top of every window: icons for back, forward, reload, new tab,
 |---|---|---|---|
 | – | | | |
 
-Spec: slate-compass-m5t2rw, paired-beacon-w8n3qk, standing-lintel-r5v8qk, bright-gantry-w3n7kt, hushed-gantry-p4v8dk · ADRs: 0003, 0007, 0036, 0038, 0045, 0047
+Spec: slate-compass-m5t2rw, paired-beacon-w8n3qk, standing-lintel-r5v8qk, bright-gantry-w3n7kt, hushed-gantry-p4v8dk, single-petal-v7m2kd · ADRs: 0003, 0007, 0036, 0038, 0045, 0047
