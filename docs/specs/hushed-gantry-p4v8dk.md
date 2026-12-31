@@ -66,4 +66,5 @@
 ## 14. Changes during implementation
 
 - Built before the spec was approved, since all of it can be undone; approved by merging [PR 200](https://github.com/jk09/antimony-browser/pull/200).
+- On request (2026-12-31, after the merge) the list shows only pages that play sound, muted or not, in the order of the tabs, instead of every loaded page with the playing ones first. Chromium reports a muted page as playing, so it can be unmuted there. This replaces requirement 3 and the reading in section 3.
 - The ribbon's narrow layouts start at 660 instead of 600 px, and buttons are 25 px wide below 520 px, to make room.
