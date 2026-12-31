@@ -212,6 +212,8 @@ const run = async (app: ElectronApplication, window: Page, script: Record<string
   const before = answers.length
   await type(app, window, 'please')
   await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(before + 1)
+  // Nothing can be typed to run before this run has ended, a moment after its last words.
+  await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeHidden()
   return answers.at(-1)!
 }
 
@@ -378,8 +380,12 @@ test('a script that never ends is ended, and one that fails tells the assistant 
 test('a script saved as /name takes what is typed as text, runs without the model and is back after a restart', async () => {
   const profile = newProfile()
   const line = (window: Page) => window.getByRole('region', { name: 'About this result' })
+  // A page that is replaced while it is asked never answers: ask again.
   const text = (app: ElectronApplication) =>
-    inResult<string>(app, `document.body.innerText`).catch(() => '')
+    Promise.race([
+      inResult<string>(app, `document.body.innerText`).catch(() => ''),
+      new Promise<string>((done) => setTimeout(done, 500, 'no answer')),
+    ])
   let app = await launch([], profile)
   try {
     const window = await app.firstWindow()
