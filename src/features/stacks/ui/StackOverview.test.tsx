@@ -117,10 +117,10 @@ describe('StackOverview', () => {
     const [news, ...others] = three.stacks
     const { api, command } = await setup({
       ...three,
-      stacks: [{ ...news!, ownWindow: true }, ...others],
+      stacks: [{ ...news!, otherWindow: true }, ...others],
     })
     await command('overview')
-    expect(cards()[0]!.textContent).toContain('Own window')
+    expect(cards()[0]!.textContent).toContain('In another window')
     expect(screen.queryByRole('button', { name: 'Open news in a new window' })).toBeNull()
     await act(async () => void fireEvent.click(cards()[0]!))
     expect(api.stacks.switch).toHaveBeenCalledWith('s3')

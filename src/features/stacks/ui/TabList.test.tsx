@@ -80,7 +80,7 @@ describe('TabList', () => {
     expect(items()).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /^(New tab|Open in a new window)$/ })).toBeNull()
     await act(async () => emit.stackCommand('new'))
-    expect(api.stacks.create).not.toHaveBeenCalled()
+    expect(api.stacks.create).toHaveBeenCalledOnce()
     // Moving would stop the window's assistant.
     const back = screen.getByRole('button', { name: 'Move to the main window' })
     await act(async () => emit.state({ status: 'running', items: [], approval: null }))

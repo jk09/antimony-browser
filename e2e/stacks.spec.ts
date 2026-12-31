@@ -981,7 +981,11 @@ test('a stack opens in a window of its own with its page, and comes back when it
   const pageIn = (own: boolean) =>
     app.evaluate(({ BrowserWindow }, own) => {
       const window = BrowserWindow.getAllWindows().find(
-        (candidate) => candidate.webContents.getURL().includes('view=stack') === own,
+        // One that is closing may still be listed.
+        (candidate) =>
+          !candidate.isDestroyed() &&
+          !candidate.webContents.isDestroyed() &&
+          candidate.webContents.getURL().includes('view=stack') === own,
       )
       const view = window?.contentView.children[0] as Electron.WebContentsView | undefined
       return view?.webContents.getURL() ?? null
@@ -1010,6 +1014,7 @@ test('a stack opens in a window of its own with its page, and comes back when it
     await overview.getByRole('button', { name: /^page-a/ }).click({ modifiers: ['Shift'] })
     await expect.poll(() => pageIn(true)).toBe(`${origin}/c`)
     expect(await pageIn(false)).toBe(`${origin}/other`)
+    await expect.poll(ownWindow).toBeTruthy()
     const own = ownWindow()!
     await expect.poll(() => titles(own)).toEqual(['Page A', 'Page B', 'Page C'])
     expect(await pageC.evaluate(() => document.body.dataset['kept'])).toBe('yes')
@@ -1056,7 +1061,11 @@ test('a stack opens in a window of its own with its page, and comes back when it
       const { stacks, passwords, history } = (globalThis as unknown as { antimony: AntimonyApi })
         .antimony
       const search = { query: '', related: false, bookmarked: false }
-      const asked: Promise<unknown>[] = [stacks.create(), passwords.list(), history.search(search)]
+      const asked: Promise<unknown>[] = [
+        stacks.history(''),
+        passwords.list(),
+        history.search(search),
+      ]
       return Promise.all(asked.map((answer) => answer.then(() => 'answered', String)))
     })
     for (const answer of refused) expect(answer).toContain('Rejected')
@@ -1192,6 +1201,77 @@ test('every window has a prompt and a conversation of its own, and the shortcuts
         sendShown: true,
       })
     }
+  } finally {
+    await app.close()
+  }
+})
+
+test('a new window keeps to itself: Ctrl+Tab, links, Ctrl+T and closing act there', async () => {
+  const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`], env })
+  /** The page shown in the browser window, or in the new one. */
+  const shown = (own: boolean) =>
+    app.evaluate(({ BrowserWindow }, own) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => candidate.webContents.getURL().includes('view=stack') === own,
+      )
+      const view = window?.contentView.children[0] as Electron.WebContentsView | undefined
+      return view ? { url: view.webContents.getURL(), visible: view.getVisible() } : null
+    }, own)
+  /** Ctrl+`keyCode` pressed in the new window's page. */
+  const press = (keyCode: string) =>
+    app.evaluate(({ BrowserWindow }, keyCode) => {
+      const window = BrowserWindow.getAllWindows().find((candidate) =>
+        candidate.webContents.getURL().includes('view=stack'),
+      )!
+      const { webContents } = window.contentView.children[0] as Electron.WebContentsView
+      webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers: ['control'] })
+      webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers: ['control'] })
+    }, keyCode)
+  const at = (path: string, visible = true) => ({ url: `${origin}${path}`, visible })
+  try {
+    const window = await app.firstWindow()
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    await prompt.fill(`/home ${origin}/start`)
+    await prompt.press('Enter')
+    await prompt.fill(`${origin}/a`)
+    await prompt.press('Enter')
+    await expect.poll(() => shown(false)).toEqual(at('/a'))
+    await pressCtrl(app, 'N', 'page')
+    const ownWindow = () =>
+      app.windows().find((candidate) => candidate.url().includes('view=stack'))
+    await expect.poll(ownWindow).toBeTruthy()
+    const own = ownWindow()!
+    await own.getByRole('textbox', { name: 'Prompt' }).fill(`${origin}/c`)
+    await own.keyboard.press('Enter')
+    await expect.poll(() => shown(true)).toEqual(at('/c'))
+
+    // A link that asks for a new tab opens it in this window.
+    await (await pageWindow(app, '/c')).getByRole('link', { name: 'new tab' }).click()
+    await expect.poll(() => shown(true)).toEqual(at('/other'))
+    expect(await shown(false)).toEqual(at('/a'))
+
+    // The overview covers this window only, and switches the tab in it.
+    const overviewIn = (of: Page) => of.getByRole('dialog', { name: 'All tabs' })
+    await press('Tab')
+    await expect(overviewIn(own)).toBeVisible()
+    await expect(overviewIn(window)).toBeHidden()
+    await expect.poll(() => shown(true)).toEqual(at('/other', false))
+    expect(await shown(false)).toEqual(at('/a'))
+    await expect(overviewIn(own).locator('.overview-card.selected')).toContainText('page-c')
+    await expect(
+      overviewIn(own).locator('.overview-card').filter({ hasText: 'page-a' }),
+    ).toContainText('In another window')
+    await own.keyboard.press('Enter')
+    await expect.poll(() => shown(true)).toEqual(at('/c'))
+    await expect(overviewIn(own)).toBeHidden()
+
+    // A new tab too; closed, the window goes back to the tab before.
+    await press('T')
+    await expect.poll(() => shown(true)).toEqual(at('/start'))
+    await expect(own.getByRole('treeitem')).toHaveCount(1)
+    await press('W')
+    await expect.poll(() => shown(true)).toEqual(at('/c'))
+    expect(await shown(false)).toEqual(at('/a'))
   } finally {
     await app.close()
   }

@@ -87,6 +87,8 @@ export interface Guest {
 
 /** The page area of a window besides the browser window; it shows one tab at a time. */
 export interface WindowArea {
+  /** The controls of the page shown here. */
+  page: PageControls
   /** Shows the tab here, taking it from the window it was in. Unknown ids are ignored. */
   show(id: number): void
   /** Takes the tab out of the window, before that closes; the tab stays open. */
@@ -224,7 +226,7 @@ export type PageEvent = { tabId: number } & (
   /** The page's own icon, a small PNG as a `data:` URL; at most once per loaded page. */
   | { type: 'icon'; image: string }
   | { type: 'loaded'; url: string }
-  /** The page asked for a new window; the tab was created for it (`active`: it was shown). */
+  /** The page asked for a new window; the tab was created for it (`active`: it shows next, in the opener's window). */
   | { type: 'opened'; openerId: number; active: boolean }
   /** The page closed itself (`window.close()`); its tab is gone. `openerId`: whose pop-up it was. */
   | { type: 'closed'; openerId: number | null }
@@ -723,7 +725,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
             }),
           })
         }
-        if (shown) activate(opened)
+        // In the window the link is in.
+        if (shown) show(areaOf(tab) ?? main, opened)
         return opened.contents
       }
       return { action: 'allow', createWindow }
@@ -1010,6 +1013,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       areas.add(area)
       serve(area)
       return {
+        page: area.view!.page,
         show(id) {
           const tab = tabs.get(id)
           if (tab) show(area, tab)

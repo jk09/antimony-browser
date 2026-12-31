@@ -290,8 +290,8 @@ export interface StackSummary extends StackLook {
   system?: true
   /** It shows the result of a script, only in the browser window. */
   script?: true
-  /** The stack is in a window of its own. */
-  ownWindow?: true
+  /** Another window than the one told shows the stack. */
+  otherWindow?: true
   /** The folder it is in; missing at the top level. */
   folderId?: string
 }
@@ -396,16 +396,16 @@ export interface StacksState {
   closed?: ClosedBranch
   /** The pages are shown as breadcrumbs over the page, in every window, not as a list beside it. */
   breadcrumbs?: true
-  /** Every folder, in no order; missing without any, and in a stack's own window. */
+  /** Every folder, in no order; missing without any. */
   folders?: StackFolder[]
   /** The overview shows the stacks by folder, not all at once. */
   folderView?: true
 }
 
 /**
- * The window of a single stack has part of this: `state` and the events tell of its stack only, and
- * main answers `openAddress`, `goToNode`, `closeNode`, `closeBranch`, `undoClose`, `home`, `setMuted`, `muteAll`, `sound`, `setBreadcrumbs`, `placeSearch`, `placeEditor` and `toMainWindow` there, and
- * `rename` and `setLook` for its own stack.
+ * A stack's own window has part of this: `state` and the events tell what it shows, `switch`,
+ * `create`, `close`, `openPage` and the overview act there, and main doesn't answer the stack
+ * history and the browser's own pages, which are the browser window's.
  */
 export interface StacksApi {
   state(): Promise<StacksState>
