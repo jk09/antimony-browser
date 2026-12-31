@@ -14,7 +14,7 @@
 | **Last updated** | 2026-12-31 14:00 +00:00 |
 | **Affected features** | prompt, agent, history, stacks, feedback, welcome |
 | **Target release** | – |
-| **Related links** | ADR 0004, ADR 0015, ADR 0049 |
+| **Related links** | ADR 0004, ADR 0015, ADR 0050 |
 
 **Status definitions:**
 - **Draft:** The spec is being written or reviewed. The scope may still change.

@@ -52,4 +52,4 @@ Remembers every page you visit in a local SQLite database, once per canonical UR
 |---|---|---|---|
 | – | | | |
 
-Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs, homing-thread-v3k8qd, framed-basket-w4t9kc · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040, 0049
+Spec: ember-ledger-h3x8vq, branching-trail-k4w9zp, drifting-nimbus-r8c3kw, patient-archive-h6q2wn, amber-orbit-q7t3vn, woven-atlas-j8d4ne, gentle-ferry-m3x7bq, even-focus-n4r7wd, plain-compass-b7k2qd, joined-lookup-u4k9vd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, second-lantern-p5t9wd, paired-beacon-w8n3qk, paper-twin-v4n8qs, homing-thread-v3k8qd, framed-basket-w4t9kc · ADRs: 0003, 0006, 0008, 0010, 0012, 0014, 0023, 0024, 0031, 0032, 0033, 0036, 0040, 0050
