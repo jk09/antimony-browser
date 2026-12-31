@@ -11,6 +11,8 @@ export function fakeBrowser(elements: Record<string, ElementInfo> = {}) {
     loading: false,
     canGoBack: false,
     canGoForward: false,
+    zoom: 1,
+    covered: false,
   }
   const browser = {
     state: () => ({ ...state }),

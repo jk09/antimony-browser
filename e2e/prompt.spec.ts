@@ -11,7 +11,7 @@ import {
   type Page,
 } from '@playwright/test'
 import type { AntimonyApi } from '../src/shared/api'
-import { MENU_BAR, newProfile } from './profile'
+import { RIBBON, newProfile } from './profile'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -348,7 +348,7 @@ test('the native menu bar is hidden, on Alt too; its shortcuts work and /menu ru
       await pressInPage([{ keyCode: 'Alt' }])
       await window.waitForTimeout(300)
       expect(await nativeBar()).toBe(false)
-      expect((await pageBounds(app))!.y).toBe(MENU_BAR)
+      expect((await pageBounds(app))!.y).toBe(RIBBON)
       await openPrompt(app, window)
     }
 
@@ -538,7 +538,7 @@ test('a question runs the assistant, which drives the browser and stores the act
     // The page sits between the stacks and the assistant panel and keeps its size while the conversation grows.
     await expect(window.getByRole('status')).toHaveCount(0)
     // The page view follows the acting frame's removal a moment after the status line goes.
-    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: MENU_BAR })
+    await expect.poll(() => pageBounds(app)).toMatchObject({ x: 280, y: RIBBON })
     const before = (await pageBounds(app))!
     expect(before.width).toBeLessThan(before.windowWidth - 250)
     await prompt.fill('open the test page again, please')
@@ -812,7 +812,7 @@ test('with page access, the assistant reads the page and acts on it only after a
     // Shown simplified: it reads the page underneath, and acting gives the page itself back.
     const form = app.windows().find((candidate) => candidate.url() === `${origin}/form`)!
     await form.evaluate(() => document.body.append('Words enough to simplify the page. '.repeat(3)))
-    await window.getByRole('button', { name: 'Viewer mode' }).click()
+    await window.locator('.viewer-button').click()
     const covered = () => form.evaluate(() => document.body.inert)
     await expect.poll(covered).toBe(true)
 

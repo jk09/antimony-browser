@@ -14,7 +14,7 @@
 | **Last updated** | 2026-12-31 09:45 +00:00 |
 | **Affected features** | agent, history, skills, viewer, prompt, welcome |
 | **Target release** | 0.1.0 |
-| **Related links** | [ADR 0046](../adr/0046-reach-core-functions-from-the-ribbon-and-the-assistant.md); the ribbon is a separate change |
+| **Related links** | [ADR 0046](../adr/0046-reach-core-functions-from-the-ribbon-and-the-assistant.md); the ribbon is [ADR 0047](../adr/0047-replace-the-menu-bar-with-an-icon-ribbon.md) |
 
 ## 2. Summary
 
@@ -61,8 +61,8 @@
 
 ## 13. Rollout / Follow-up
 
-- To be merged after the ribbon, so that back and reload have buttons first.
+- The ribbon (PR 193) was merged first, so back and reload have buttons.
 
 ## 14. Changes during implementation
 
-- None.
+- `zoom_page` calls the page zoom that the ribbon added to navigation.

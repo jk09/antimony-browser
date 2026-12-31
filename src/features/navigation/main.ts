@@ -2,8 +2,14 @@ import { WebContentsView, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { ChromeUiIpc } from '../../app/main/ipc'
 import { secureWebPreferences } from '../../app/main/security'
-import { zoomWithWheel } from '../../app/main/zoom'
-import { channels, type NavigationState, type PageInsets, type PageProblem } from './ipc'
+import { nextZoomFactor, zoomWithWheel } from '../../app/main/zoom'
+import {
+  channels,
+  type NavigationState,
+  type PageInsets,
+  type PageProblem,
+  type ZoomStep,
+} from './ipc'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
@@ -45,6 +51,8 @@ export interface PageControls {
   forward(): void
   reload(): void
   stop(): void
+  /** Zooms the page one step in or out, or back to 100 %; `state().zoom` is the result. */
+  zoom(step: ZoomStep): void
   state(): NavigationState
   /** Resolves when the page stops loading (or after `timeoutMs`): why the load failed, or null. */
   waitForLoad(timeoutMs: number): Promise<string | null>
@@ -286,6 +294,13 @@ function parseInsets(value: unknown): PageInsets {
   return insets
 }
 
+function parseZoomStep(value: unknown): ZoomStep {
+  if (value !== 1 && value !== -1 && value !== 0) {
+    throw new TypeError(`${channels.zoom} expects 1, -1 or 0`)
+  }
+  return value
+}
+
 /** A window's page area: shows its active tab where its chrome UI says. */
 interface Area {
   window: BrowserWindow
@@ -337,6 +352,8 @@ const empty: NavigationState = {
   loading: false,
   canGoBack: false,
   canGoForward: false,
+  zoom: 1,
+  covered: false,
 }
 
 export function register({ window, browsingSession, ipc }: MainContext): void {
@@ -401,6 +418,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const problem = area.active?.problem
     return area.hiddenBy.size === 0 && (!problem || problem.kind === 'unresponsive')
   }
+  /** Something of the chrome UI is there instead: over the page, or its system pages, which leave the page no room. */
+  const covered = (area: Area) => {
+    const { width, height } = bounds(area)
+    return area.hiddenBy.size > 0 || width === 0 || height === 0
+  }
   /** The area that shows the tab. */
   const areaOf = (tab: Tab) => [...areas].find((area) => area.active === tab)
 
@@ -415,7 +437,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
 
   const state = (area: Area): NavigationState => {
     const tab = area.active
-    if (!live(tab)) return empty
+    if (!live(tab)) return { ...empty, covered: covered(area) }
     const history = tab.contents.navigationHistory
     return {
       url: tab.contents.getURL(),
@@ -423,6 +445,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       loading: tab.contents.isLoading(),
       canGoBack: failedOver(tab) || (resolver ? resolver.canGoBack(tab.id) : history.canGoBack()),
       canGoForward: resolver ? resolver.canGoForward(tab.id) : history.canGoForward(),
+      zoom: tab.contents.getZoomFactor(),
+      covered: covered(area),
       ...(tab.problem && { problem: tab.problem }),
     }
   }
@@ -430,6 +454,15 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     area.ipc.send(channels.stateChanged, state(area))
     area.pageListeners.forEach((listener) => listener())
   }
+
+  /** Does `change`, and tells the chrome UI when it covers or uncovers the page. */
+  const publishCover = (area: Area, change: () => void) => {
+    const before = covered(area)
+    change()
+    if (covered(area) !== before) publish(area)
+  }
+  /** Pages of one site share their zoom, in every window. */
+  const publishZoom = () => areas.forEach(publish)
 
   const setProblem = (tab: Tab, problem: PageProblem | null) => {
     if (!tab.problem && !problem) return
@@ -601,7 +634,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const guard = (event: Electron.Event<{ url: string }>) => {
       if (!isWebUrl(event.url)) event.preventDefault()
     }
-    zoomWithWheel(contents)
+    zoomWithWheel(contents, publishZoom)
     contents.on('will-navigate', guard)
     contents.on('will-redirect', guard)
     contents.on('input-event', (_event, input) => {
@@ -757,6 +790,12 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         if (tab.problem?.kind === 'unresponsive') endPage(tab, () => reload(tab))
         else reload(tab)
       }),
+      zoom(step: ZoomStep) {
+        const tab = area.active
+        if (!live(tab)) return
+        tab.contents.setZoomFactor(nextZoomFactor(tab.contents.getZoomFactor(), step))
+        publishZoom()
+      },
       state: () => state(area),
     }
   }
@@ -792,8 +831,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       })
     },
     setHidden(hidden, by) {
-      if (hidden) area.hiddenBy.add(by)
-      else area.hiddenBy.delete(by)
+      publishCover(area, () => {
+        if (hidden) area.hiddenBy.add(by)
+        else area.hiddenBy.delete(by)
+      })
       area.attached?.view.setVisible(inView(area))
     },
     contents: () => (live(area.active) ? area.active.contents : null),
@@ -824,18 +865,20 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     area.ipc.handle(channels.forward, () => page.forward())
     area.ipc.handle(channels.reload, () => page.reload())
     area.ipc.handle(channels.stop, () => page.stop())
+    area.ipc.handle(channels.zoom, (step) => page.zoom(parseZoomStep(step)))
     area.ipc.handle(channels.retry, () => page.retry())
     area.ipc.handle(channels.wait, () => {
       if (area.active?.problem?.kind === 'unresponsive') setProblem(area.active, null)
     })
     // What hid the page (an overlay of the chrome UI) went with the chrome UI.
     area.window.webContents.on('render-process-gone', () => {
-      area.hiddenBy.clear()
+      publishCover(area, () => area.hiddenBy.clear())
       area.attached?.view.setVisible(inView(area))
     })
     area.ipc.handle(channels.state, page.state)
     area.ipc.handle(channels.setInsets, (value) => {
-      area.insets = parseInsets(value)
+      const insets = parseInsets(value)
+      publishCover(area, () => (area.insets = insets))
       layout(area)
     })
     const view: PageAreaView = {

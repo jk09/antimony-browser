@@ -34,6 +34,9 @@ class FakeWebContents {
   getURL = () => 'https://example.com/'
   getTitle = () => 'Example'
   isLoading = () => this.loading
+  zoomFactor = 1
+  getZoomFactor = () => this.zoomFactor
+  setZoomFactor = (factor: number) => void (this.zoomFactor = factor)
   audible = false
   muted = false
   isCurrentlyAudible = () => this.audible
@@ -393,6 +396,8 @@ describe('navigation main', () => {
       loading: false,
       canGoBack: false,
       canGoForward: false,
+      zoom: 1,
+      covered: false,
     })
     tabs.activate(1)
     expect(getPage()!.contents()).toBe(page.webContents)
@@ -524,6 +529,55 @@ describe('navigation main', () => {
     expect(page.setBounds).toHaveBeenLastCalledWith({ x: 2, y: 120, width: 778, height: 678 })
   })
 
+  it('zooms the page a step at a time, tells every window, and rejects other steps', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const zoom = () => getPage()!.state().zoom
+    app.call(channels.zoom, 1)
+    expect(zoom()).toBe(1.1)
+    expect(app.ctx.ipc.send).toHaveBeenLastCalledWith(
+      channels.stateChanged,
+      expect.objectContaining({ zoom: 1.1 }),
+    )
+    getPage()!.zoom(1)
+    expect(zoom()).toBe(1.25)
+    app.call(channels.zoom, -1)
+    expect(zoom()).toBe(1.1)
+    app.call(channels.zoom, 0)
+    expect(zoom()).toBe(1)
+    // Ctrl+mouse wheel is told of too.
+    app.page.webContents.listeners.get('zoom-changed')!({}, 'in')
+    expect(app.ctx.ipc.send).toHaveBeenLastCalledWith(
+      channels.stateChanged,
+      expect.objectContaining({ zoom: 1.1 }),
+    )
+    for (const bad of [undefined, 2, '1', NaN]) {
+      expect(() => app.call(channels.zoom, bad)).toThrow(TypeError)
+    }
+  })
+
+  it('tells when the chrome UI has the page’s place', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const covered = () => {
+      const [channel, state] = app.ctx.ipc.send.mock.lastCall!
+      expect(channel).toBe(channels.stateChanged)
+      return (state as { covered: boolean }).covered
+    }
+    getPage()!.setHidden(true, 'stacks')
+    expect(covered()).toBe(true)
+    getPage()!.setHidden(false, 'stacks')
+    expect(covered()).toBe(false)
+    // A page of the browser's own leaves the page no room.
+    app.call(channels.setInsets, { top: 40, right: 0, bottom: 0, left: 1000 })
+    expect(covered()).toBe(true)
+    app.call(channels.setInsets, { top: 40, right: 0, bottom: 0, left: 0 })
+    expect(covered()).toBe(false)
+    const told = app.ctx.ipc.send.mock.calls.length
+    app.call(channels.setInsets, { top: 40, right: 300, bottom: 0, left: 0 })
+    expect(app.ctx.ipc.send).toHaveBeenCalledTimes(told)
+  })
+
   it('scales the insets by the chrome UI zoom, so the page view meets a zoomed panel', () => {
     const { go, page, call, setZoom } = setup()
     go('example.com')
@@ -558,6 +612,8 @@ describe('navigation main', () => {
       loading: false,
       canGoBack: false,
       canGoForward: false,
+      zoom: 1,
+      covered: false,
     })
     go('example.com')
     page.webContents.listeners.get('page-title-updated')!()
@@ -567,6 +623,8 @@ describe('navigation main', () => {
       loading: false,
       canGoBack: true,
       canGoForward: false,
+      zoom: 1,
+      covered: false,
     })
     expect(call(channels.state)).toMatchObject({ url: 'https://example.com/', title: 'Example' })
     call(channels.back)

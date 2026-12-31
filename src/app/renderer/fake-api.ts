@@ -228,6 +228,7 @@ export function fakeApi(
       forward: vi.fn(async () => {}),
       reload: vi.fn(async () => {}),
       stop: vi.fn(async () => {}),
+      zoom: vi.fn(async () => {}),
       retry: vi.fn(async () => {}),
       wait: vi.fn(async () => {}),
       state: vi.fn(async (): Promise<NavigationState> => ({
@@ -236,6 +237,8 @@ export function fakeApi(
         loading: false,
         canGoBack: false,
         canGoForward: false,
+        zoom: 1,
+        covered: false,
       })),
       setInsets: vi.fn(async () => {}),
       onStateChanged: navigation.subscribe,

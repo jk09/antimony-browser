@@ -25,12 +25,9 @@ it('takes no screenshot while a filled password shows as text', async () => {
   })
 })
 
-it('zooms the page a step at a time and back to 100 %', () => {
-  let factor = 1
-  const contents = { getZoomFactor: () => factor, setZoomFactor: (to: number) => (factor = to) }
-  const zoomed = pageBrowser({ contents: () => contents } as unknown as PageControls)
-  expect(zoomed.zoom(1)).toBe(110)
-  expect(zoomed.zoom(1)).toBe(125)
-  expect(zoomed.zoom(-1)).toBe(110)
-  expect(zoomed.zoom(0)).toBe(100)
+it('zooms through the page controls and tells the result in percent', () => {
+  const zoom = vi.fn()
+  const page = { zoom, state: () => ({ zoom: 1.1 }) } as unknown as PageControls
+  expect(pageBrowser(page).zoom(1)).toBe(110)
+  expect(zoom).toHaveBeenCalledWith(1)
 })

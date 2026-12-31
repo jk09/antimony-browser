@@ -7,6 +7,7 @@ export const channels = {
   retry: 'navigation:retry',
   wait: 'navigation:wait',
   state: 'navigation:state',
+  zoom: 'navigation:zoom',
   setInsets: 'navigation:set-insets',
   stateChanged: 'navigation:state-changed',
 } as const
@@ -28,8 +29,15 @@ export interface NavigationState {
   loading: boolean
   canGoBack: boolean
   canGoForward: boolean
+  /** The page's zoom factor; 1 is 100 %. Chromium keeps it per site. */
+  zoom: number
+  /** The browser's own pages, the overview or the field of view have the page's place. */
+  covered: boolean
   problem?: PageProblem
 }
+
+/** 1 zooms in, -1 zooms out, 0 resets to 100 %. */
+export type ZoomStep = 1 | -1 | 0
 
 /** Space the chrome UI covers on each side of the window, in CSS pixels; the page gets the rest. */
 export interface PageInsets {
@@ -46,6 +54,8 @@ export interface NavigationApi {
   forward(): Promise<void>
   reload(): Promise<void>
   stop(): Promise<void>
+  /** Zooms the page, not the chrome UI. */
+  zoom(step: ZoomStep): Promise<void>
   /** Loads the page with a problem again; a stuck one is ended first. */
   retry(): Promise<void>
   /** Gives a page that doesn't respond more time. */

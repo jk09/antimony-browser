@@ -1,5 +1,4 @@
-import type { ZoomDirection } from '../../../app/main/zoom'
-import type { NavigationState } from '../../navigation/ipc'
+import type { NavigationState, ZoomStep } from '../../navigation/ipc'
 import type { ViewerMode } from '../../viewer/ipc'
 import type { LinkSummary } from '../ipc'
 import { specialPageHint } from '../../../shared/special-page'
@@ -29,7 +28,7 @@ export interface BrowserPort {
   /** Why the page failed to load (e.g. `ERR_CONNECTION_REFUSED`), or null. */
   waitForLoad(timeoutMs: number): Promise<string | null>
   /** Zooms the page one step, or back to 100 % (0); the zoom it then has, in percent. */
-  zoom(direction: ZoomDirection): number
+  zoom(direction: ZoomStep): number
   /** Shows the page simplified or as it is: how it is shown then ('empty': nothing to simplify). */
   simplify(on: boolean): Promise<ViewerMode>
   /** False before the first page is loaded. */
@@ -1003,7 +1002,7 @@ export async function executeTool(
     case 'get_page_state':
       return { text: formatState(browser.state()) }
     case 'zoom_page': {
-      const directions: Record<string, ZoomDirection> = { in: 1, out: -1, reset: 0 }
+      const directions: Record<string, ZoomStep> = { in: 1, out: -1, reset: 0 }
       return { text: `The page is at ${browser.zoom(directions[String(input['direction'])]!)} %.` }
     }
     case 'viewer_mode': {
