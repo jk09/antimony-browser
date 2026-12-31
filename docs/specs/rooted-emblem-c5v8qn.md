@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A tab shows the icon of its root page |
 | **Spec ID** | rooted-emblem-c5v8qn |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 12:55 +00:00 |
-| **Last updated** | 2026-12-31 13:05 +00:00 |
+| **Last updated** | 2026-12-31 13:10 +00:00 |
 | **Affected features** | stacks, navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [tinted-pennant-c4x8rm](./tinted-pennant-c4x8rm.md) (colours and icons; this reverses its first non-goal), [ADR 0048](../adr/0048-show-each-sites-own-icon-decoded-in-its-page.md) |
