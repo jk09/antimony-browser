@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | A ribbon button that mutes all pages, with a list to mute or unmute each one |
 | **Spec ID** | hushed-gantry-p4v8dk |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 13:20 +00:00 |
-| **Last updated** | 2026-12-31 13:24 +00:00 |
+| **Last updated** | 2026-12-31 13:32 +00:00 |
 | **Affected features** | menu, stacks, agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [quiet-speaker-m8v3tz](./quiet-speaker-m8v3tz.md) (mute per tab), [bright-gantry-w3n7kt](./bright-gantry-w3n7kt.md) (the ribbon), ADR 0046, ADR 0047 |
@@ -65,5 +65,5 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved, since all of it can be undone.
+- Built before the spec was approved, since all of it can be undone; approved by merging [PR 200](https://github.com/jk09/antimony-browser/pull/200).
 - The ribbon's narrow layouts start at 660 instead of 600 px, and buttons are 25 px wide below 520 px, to make room.
