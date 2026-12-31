@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | A tab takes its name and icon from the first page reached from the search engine; Ctrl+N opens a new window; clicking the tab's name edits its name and icon |
 | **Spec ID** | named-harvest-t5k8wq |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 17:45 +00:00 |
-| **Last updated** | 2026-12-31 17:43 +00:00 |
+| **Last updated** | 2026-12-31 17:58 +00:00 |
 | **Affected features** | stacks, agent, menu |
 | **Target release** | 0.1.0 |
-| **Related links** | Specs tinted-pennant-c4x8rm, rooted-emblem-c5v8qn, second-lantern-p5t9wd, ADRs 0033, 0036, 0038 |
+| **Related links** | PR #211, Specs tinted-pennant-c4x8rm, rooted-emblem-c5v8qn, second-lantern-p5t9wd, ADRs 0033, 0036, 0038 |
 
 ## 2. Summary
 
