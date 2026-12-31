@@ -1,9 +1,10 @@
-import { protocol, type BrowserWindow } from 'electron'
+import { dialog, protocol, type BrowserWindow } from 'electron'
 import type { MainContext } from '../../app/main/features'
-import { provideScripts, stacksOf, type ScriptOutcome } from '../agent/main'
+import { provideScripts, scriptRefusal, stacksOf, type ScriptOutcome } from '../agent/main'
 import { getHistoryReader } from '../history/main'
 import { getTabs, onPageArea, pageAreaOf, type PageAreaView } from '../navigation/main'
-import { getScriptTabs } from '../stacks/main'
+import type { SavedRun } from '../stacks/ipc'
+import { getScriptTabs, provideScriptWaker } from '../stacks/main'
 import { channels, type ScriptProblem, type ScriptState } from './ipc'
 import { DataDesk, readShownPage } from './main/data'
 import { ScriptRun } from './main/run'
@@ -12,8 +13,53 @@ import { parseDefinition, type ScriptDefinition } from './shared/definition'
 import type { PageText } from './shared/page-text'
 import { parseColors, themeColors, type ThemeColors } from './shared/document'
 
+export {
+  addedNeeds,
+  describeNeeds,
+  parseDefinition as parseScript,
+  parseNeeds,
+} from './shared/definition'
+
 /** Each has a process of its own. */
 export const MAX_OPEN = 10
+
+/** A script as the macro store has it: `needs` in the words the assistant used. */
+export interface SavedScript {
+  title: string
+  code: string
+  needs: string
+}
+
+/** The scripts saved as macros, provided by the skills feature. */
+export interface SavedScripts {
+  /** Null if there is no macro of that name, or it isn't a script. */
+  get(name: string): SavedScript | null
+  /** The macros that are scripts. */
+  names(): string[]
+}
+
+let savedScripts: SavedScripts = { get: () => null, names: () => [] }
+let onSaved = () => {}
+
+/** Tells which scripts are macros, whose results come back after a restart. */
+export function provideSavedScripts(scripts: SavedScripts): void {
+  savedScripts = scripts
+}
+
+/** The macros changed: a result that is open may be one of them now, or no more. */
+export function savedScriptsChanged(): void {
+  onSaved()
+}
+
+/** The macro a run comes from. One that read a page has none: that page is gone after a restart. */
+function savedRun({ title, code, needs, params }: ScriptDefinition): SavedRun | undefined {
+  if (needs.page) return undefined
+  const name = savedScripts.names().find((candidate) => {
+    const script = savedScripts.get(candidate)
+    return script?.title === title && script.code === code
+  })
+  return name === undefined ? undefined : { name, params: { ...params } }
+}
 
 /** To be called once, before the app is ready: the address the sealed pages have. */
 export function registerScriptScheme(): void {
@@ -29,6 +75,8 @@ interface Result {
   run: ScriptRun
   /** The web page it read, for the next run: that page isn't shown any more then. */
   page: PageText | null
+  /** The macro it comes from. */
+  saved?: SavedRun | undefined
 }
 
 /** What went wrong, for the assistant. */
@@ -84,6 +132,8 @@ export function register({ window }: MainContext): void {
     from: BrowserWindow,
     definition: ScriptDefinition,
     into?: Result,
+    /** The tab of an earlier result, after a restart. */
+    asleep?: string,
   ): Promise<Result> => {
     const { needs } = definition
     if (!into && results.size >= MAX_OPEN) {
@@ -122,12 +172,51 @@ export function register({ window }: MainContext): void {
       // Not when only its run was replaced.
       if (result.run === run) results.delete(result)
     })
-    result.tab = tabs.show(guest, into?.tab)
+    result.saved = savedRun(definition)
+    result.tab = tabs.show(guest, into?.tab ?? asleep, result.saved)
     publish()
     begin()
     await run.first
     return result
   }
+
+  onSaved = () => {
+    for (const result of results) {
+      const known = result.saved && savedScripts.get(result.saved.name)
+      // The result of a script that was changed since still comes from that macro.
+      const saved = known ? result.saved : savedRun(result.run.options.definition)
+      if (saved === result.saved) continue
+      result.saved = saved
+      getScriptTabs()?.setSaved(result.tab, saved ?? null)
+    }
+  }
+
+  // The user switched to the tab of a saved script for the first time since the start.
+  const waking = new Set<string>()
+  const wake = async (tab: string, title: string, { name, params }: SavedRun) => {
+    if (waking.has(tab)) return
+    waking.add(tab)
+    try {
+      const script = savedScripts.get(name)
+      const refused = script ? scriptRefusal(script.needs) : `The macro /${name} was deleted.`
+      if (refused !== null) throw new TypeError(refused)
+      await start(window, parseDefinition({ ...script, args: params }), undefined, tab)
+    } catch (error) {
+      if (!(error instanceof TypeError)) console.error('Could not run a saved script', error)
+      if (window.isDestroyed()) return
+      await dialog.showMessageBox(window, {
+        type: 'info',
+        message: `“${title}” can’t be shown again`,
+        detail: error instanceof TypeError ? error.message : 'The script could not be run.',
+        buttons: ['OK'],
+      })
+    } finally {
+      waking.delete(tab)
+    }
+  }
+  provideScriptWaker((tab, title, saved) => {
+    wake(tab, title, saved).catch((error: unknown) => console.error(error))
+  })
 
   const starting = new Set<Result>()
   const runAgain = async (result: Result) => {

@@ -18,6 +18,7 @@ import {
 } from './main/claude-cli'
 import type { ContentBlock } from './main/content'
 import {
+  refuseScript,
   toolNamed,
   validateInput,
   type BookmarkPort,
@@ -57,6 +58,7 @@ let historySearch: HistoryPort | null = null
 let readVisited: ((url: string) => string | null) | null = null
 let bookmarkStore: BookmarkPort | null = null
 let macroStore: MacroPort | null = null
+let accessNow = () => ({ pageAccess: false, historyAccess: false })
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
 let scriptPorts: ((window: BrowserWindow) => ScriptPort) | null = null
 let importer: ImportPort | null = null
@@ -167,6 +169,15 @@ export function provideScripts(portOf: (window: BrowserWindow) => ScriptPort): v
   scriptPorts = portOf
 }
 
+/**
+ * Why a script that reads this (`needs` of run_script) may not run with the access the assistant
+ * has; null if it may. For running one without the assistant.
+ */
+export function scriptRefusal(needs: string): string | null {
+  const refused = refuseScript({ needs }, accessNow())
+  return refused && refused.replace('the user has to turn it on', 'turn it on')
+}
+
 /** Lets the assistant and skills import a browsing-data export (import_browsing_data); called by the import feature. */
 export function provideImporter(port: ImportPort): void {
   importer = port
@@ -211,6 +222,7 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
     fallback: defaultSettings,
   })
   app.on('will-quit', () => store.flush())
+  accessNow = () => store.get()
   // The user's Claude Code CLI, signed in with its own login. Looked up for every use, so a CLI
   // installed while the browser runs (e.g. from the welcome page) is found; the UI can't change it.
   const cli = (): CliOptions => ({

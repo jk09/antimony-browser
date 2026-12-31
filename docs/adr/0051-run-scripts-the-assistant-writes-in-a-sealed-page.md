@@ -1,6 +1,6 @@
 # 0051. Run scripts the assistant writes in a sealed page
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 - Features: scripts, agent, skills, history, stacks, navigation
 - Spec: sealed-atelier-n5q8vk

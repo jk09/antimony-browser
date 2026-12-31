@@ -11,7 +11,7 @@
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 18:45 +00:00 |
-| **Last updated** | 2026-12-31 19:30 +00:00 |
+| **Last updated** | 2026-12-31 20:40 +00:00 |
 | **Affected features** | scripts (new), agent, skills, history, stacks, navigation |
 | **Target release** | |
 | **Related links** | [ADR 0051](../adr/0051-run-scripts-the-assistant-writes-in-a-sealed-page.md) (replaces part of [ADR 0013](../adr/0013-create-macros-only-through-the-assistant-as-tool-call-scripts.md)); [proposal](https://claude.ai/artifact/AtgPKoZUmhoDtNe48vaqwY) |
@@ -136,10 +136,10 @@
 - [ ] A click in the result opens a page Antimony gave out; an unknown address, or an open without a click, asks first.
 - [ ] A list of changes runs only after **Allow**, entry by entry; refused, or with a bad entry, nothing changes.
 - [ ] HTML and SVG files can't be saved.
-- [ ] `save_macro` stores a script with parameters; `/name args` runs it without a model request; an argument with quotes or code in it stays a plain string.
-- [ ] Macros saved before still load and run.
+- [x] `save_macro` stores a script with parameters; `/name args` runs it without a model request; an argument with quotes or code in it stays a plain string.
+- [x] Macros saved before still load and run.
 - [ ] An endless loop and a script that fills the memory are ended while the browser stays usable.
-- [ ] After a restart a saved script's tab runs again; results are in neither history nor tab history.
+- [x] After a restart a saved script's tab runs again; results are in neither history nor tab history.
 
 ## 12. Testing / Verification
 
@@ -163,3 +163,6 @@
 - Refresh of a script that read a page uses the text read at the first run, as another page may be shown by then.
 - `preconnect` isn't compared with an ordinary page: Electron never acts on that hint. The seal's test still checks that no lookup comes from it.
 - An endless loop is ended in the end-to-end test; the memory limit is not tested.
+- `args` is an object of strings, so the assistant can try a script before saving it with parameters. A parameter's name has to occur in the code, or saving is refused.
+- After a restart the browser shows the last tab with pages, not a script's; a saved script runs when its tab is chosen. A script that read a page has no tab then, as that page isn't there. If it can't run (macro deleted, history access off) a message says why.
+- `list_macros` leaves out the code of scripts unless one is asked for by name, to keep the answer short.

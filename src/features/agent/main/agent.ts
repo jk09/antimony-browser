@@ -34,7 +34,7 @@ import {
   describeClosePage,
   formatStackCount,
   type ScriptPort,
-  scriptAccess,
+  refuseScript,
   type StackPort,
   type ToolOutput,
 } from './tools'
@@ -90,10 +90,11 @@ Acting
 - Never enter passwords, payment details or other credentials, and don't complete purchases, send messages or delete data unless the user explicitly asked for exactly that.
 
 Macros
-- A macro is a stored script the user runs by typing /name in the prompt; it replays browser tool calls without you. Typing a macro runs it directly, so you only see macros when the user asks you to create, change, explain or delete one.
+- A macro is a stored script the user runs by typing /name in the prompt; it replays browser tool calls, or runs a script you wrote, without you. Typing a macro runs it directly, so you only see macros when the user asks you to create, change, explain or delete one.
 - "… and store/save it as /name" (or "make a macro /name that …"): first do what was asked if it is an action, then call save_macro with the steps that reproduce it. Steps are the replayable tools only: navigate, new_tab, new_window, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key, scroll – not reading tools – and go_back, go_forward, reload and stop, which you can store but not run.
 - Values the user wants to give each time become parameters: write {{param}} in the step inputs and declare each parameter with a short hint of what to type (e.g. "search term"). Arguments may be @tab or @tab/page references, which become that page's URL. Prefer URL steps with parameters over clicks, and stable selectors (ids, names, labels) when clicks are needed.
-- To change a macro, save it again under the same name (list_macros shows its steps); to remove one, delete_macro. Say what you saved and how to call it, e.g. "Saved /wiki <term>".
+- When the result came from run_script, save that script instead of steps: turn what the user wants to give each time into parameters, which the code reads as strings from params, try the changed code with args, then save it. A saved script shows its result in a tab each time.
+- To change a macro, save it again under the same name (list_macros shows its steps, with its name also a script's code); to remove one, delete_macro. Say what you saved and how to call it, e.g. "Saved /wiki <term>".
 - Macro names can't be built-in commands (new, model, welcome, menu, history, skills, forget, help, …).
 
 Safety
@@ -410,8 +411,11 @@ export class Agent {
         }
       }
       for (const [index, step] of steps.entries()) {
-        const browser = toolNamed(step.tool)?.kind === 'import' ? null : this.requireBrowser()
+        const { kind } = toolNamed(step.tool)!
+        const browser = kind === 'import' || kind === 'script' ? null : this.requireBrowser()
         const input = validateInput(step.tool, step.input)
+        const refused = kind === 'script' && refuseScript(input, this.deps.settings())
+        if (refused) throw new ToolError(refused)
         const item = this.addItem({
           kind: 'tool',
           tool: step.tool,
@@ -420,6 +424,7 @@ export class Agent {
         })
         try {
           const output = await this.execute(run, browser, step.tool, input, signal, item)
+          if (output.failed) throw new ToolError(output.failed)
           if (output.links) this.addItem({ kind: 'links', links: output.links })
           if (output.notice) this.addItem({ kind: 'notice', text: output.notice })
         } catch (error) {
@@ -546,18 +551,8 @@ export class Agent {
         )
       }
       if (tool.kind === 'script') {
-        const { pageAccess, historyAccess } = this.deps.settings()
-        const needed = scriptAccess(input)
-        if (needed.history && !historyAccess) {
-          throw new ToolError(
-            'The script needs history access, which is off; the user has to turn it on (/history-access on). Nothing was read.',
-          )
-        }
-        if (needed.page && !pageAccess) {
-          throw new ToolError(
-            'The script needs page access, which is off; the user has to turn it on (/page-access on). Nothing was read.',
-          )
-        }
+        const refused = refuseScript(input, this.deps.settings())
+        if (refused) throw new ToolError(refused)
       }
       // Whether an address is in the history is history too.
       if (tool.kind === 'bookmark' && input['url'] && !this.deps.settings().historyAccess) {
@@ -627,6 +622,9 @@ export class Agent {
 
       const output = await this.execute(run, browser, call.name, input, signal, item)
       if (output.help) this.addItem({ kind: 'help', text: output.help })
+      if (tool.kind === 'macro' && output.notice) {
+        this.addItem({ kind: 'notice', text: output.notice })
+      }
       if (tool.kind === 'read' || tool.kind === 'history' || output.tainted) flags.readPage = true
       return {
         type: 'tool_result',
@@ -704,7 +702,10 @@ export class Agent {
         Date.now() - started,
         output.thumbnail,
       )
-      this.updateItem(item, { status: 'ok' })
+      this.updateItem(
+        item,
+        output.failed ? { status: 'error', detail: output.failed } : { status: 'ok' },
+      )
       return output
     } catch (error) {
       if (!(error instanceof Stopped)) {

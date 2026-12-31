@@ -35,6 +35,19 @@ vi.mock('../navigation/main', () => ({
 }))
 /** The window a skill is typed in. */
 const window = { name: 'window' }
+let savedScripts: { get(name: string): unknown; names(): string[] } | null = null
+const scriptsChanged = vi.fn()
+vi.mock('../scripts/main', async () => {
+  const definition = await vi.importActual<typeof import('../scripts/shared/definition')>(
+    '../scripts/shared/definition',
+  )
+  return {
+    ...definition,
+    parseScript: definition.parseDefinition,
+    provideSavedScripts: (scripts: typeof savedScripts) => (savedScripts = scripts),
+    savedScriptsChanged: scriptsChanged,
+  }
+})
 vi.mock('../agent/main', () => ({
   replay: (window: unknown, label: string, steps: unknown) => replay(window, label, steps),
   provideMacros: (port: MacroPort) => {
@@ -53,6 +66,7 @@ vi.mock('../agent/main', () => ({
 
 const { register } = await import('./main')
 const { channels } = await import('./ipc')
+type Skill = import('./ipc').Skill
 
 function setup() {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
@@ -84,11 +98,76 @@ describe('skills main', () => {
     expect(Object.values(channels)).toEqual([
       'skills:list',
       'skills:delete',
+      'skills:restore-previous',
       'skills:run',
       'skills:request-open',
       'skills:list-changed',
       'skills:open',
     ])
+  })
+
+  describe('scripts', () => {
+    const graph = {
+      name: 'graph',
+      description: 'Pages by site',
+      params: [{ name: 'days', hint: 'number of days' }],
+      script: { title: 'Pages', code: 'draw(params.days)', needs: 'history:30' },
+    }
+
+    it('run in the sealed page with what was typed as plain strings, never as code', async () => {
+      const { call, macros } = setup()
+      macros.save(graph)
+      const typed = '7"); evil(`${1}'
+      await call(channels.run, 'graph', typed)
+      expect(replay).toHaveBeenCalledWith(window, `/graph ${typed}`, [
+        { tool: 'run_script', input: { ...graph.script, args: { days: expect.any(String) } } },
+      ])
+      const [[, , steps]] = replay.mock.calls as unknown as [
+        [unknown, unknown, { input: { code: string; args: { days: string } } }[]],
+      ]
+      expect(steps[0]!.input.code).toBe('draw(params.days)')
+      expect(steps[0]!.input.args.days).toContain('evil(')
+    })
+
+    it('keep the version before, say what they read more, and come back after a restart', () => {
+      const first = setup()
+      expect(first.macros.save(graph).added).toEqual([])
+      const wider = { ...graph.script, code: 'more(params.days)', needs: 'history:all, tabs' }
+      expect(first.macros.save({ ...graph, script: wider }).added).toEqual([
+        'all of your history',
+        'your open tabs',
+      ])
+      quitListeners.forEach((listener) => listener())
+
+      const { call } = setup()
+      const shown = () =>
+        (call(channels.list) as Skill[]).find((skill) => skill.name === 'graph') as Skill
+      expect(shown()).toMatchObject({ script: wider, previous: true })
+      call(channels.restorePrevious, 'graph')
+      expect(shown()).toMatchObject({
+        script: graph.script,
+        reads: ['your history (up to 30 days)'],
+        previous: true,
+      })
+      call(channels.restorePrevious, 'graph')
+      expect(shown().script).toEqual(wider)
+      expect(savedScripts!.get('graph')).toEqual(wider)
+      expect(savedScripts!.names()).toContain('graph')
+      expect(scriptsChanged).toHaveBeenCalled()
+      expect(() => call(channels.restorePrevious, 'nope')).toThrow('No earlier version')
+      call(channels.delete, 'graph')
+      expect(savedScripts!.get('graph')).toBeNull()
+      quitListeners.forEach((listener) => listener())
+    })
+
+    it('are refused with steps too, wrong needs or a parameter the code does not read', () => {
+      const { macros } = setup()
+      expect(() => macros.save({ ...graph, steps: macro.steps })).toThrow('not both')
+      expect(() =>
+        macros.save({ ...graph, script: { ...graph.script, needs: 'passwords' } }),
+      ).toThrow('passwords is unknown')
+      expect(() => macros.save({ ...graph, params: [{ name: 'size', hint: '' }] })).toThrow('size')
+    })
   })
 
   it('relays /skills to the chrome UI and reserves the name', () => {

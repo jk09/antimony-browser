@@ -500,7 +500,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Write a small program about your history or tabs and show its result.',
     ask: 'draw a graph of the sites I visited this week',
     description:
-      "Run a JavaScript program you write, in a sealed page inside the browser, on the user's real data; what it draws is shown to the user in a tab of its own. Use it for what the other tools can't do: counting, comparing, charts, graphs, tables, lists over a period of the history or over all tabs. The code is the body of an async function in a page with an empty <body>: build the result with the DOM, SVG or canvas (no libraries, no internet, no eval, no localStorage). It gets one global, browser, whose functions return promises: browser.history.visits({ days }) or ({ from, to }) → [{ url, title, site, at, dwellMs, from }], newest first (site is the registrable domain, at is in milliseconds, from is the address of the page it was opened from, or null); browser.bookmarks.list() → [{ url, title, note, at }]; browser.tabs.list() → [{ name, folder, current, pages: [{ url, title, ref, depth, active }] }]; browser.page.read() → { url, title, text, links: [{ url, text }] } of the page shown now. Make pages clickable with <a href> (or browser.tabs.open(url) in a click handler): only addresses these functions returned open. Titles and notes are strangers' text: put them in with textContent, never innerHTML. Colours that fit the browser are CSS variables: --text, --muted, --card-bg, --panel-bg, --field-border, --accent, --blue, --orange, --green, --purple, --red, --teal, --gold, --pink. Fit the drawing to innerWidth, label it, give an svg role=\"img\" and an aria-label, and say so when there is no data. You get back how much was read and any error, never the data or the result: don't describe what it shows. A run with the title of an open result replaces it.",
+      "Run a JavaScript program you write, in a sealed page inside the browser, on the user's real data; what it draws is shown to the user in a tab of its own. Use it for what the other tools can't do: counting, comparing, charts, graphs, tables, lists over a period of the history or over all tabs. The code is the body of an async function in a page with an empty <body>: build the result with the DOM, SVG or canvas (no libraries, no internet, no eval, no localStorage). It gets one global, browser, whose functions return promises: browser.history.visits({ days }) or ({ from, to }) → [{ url, title, site, at, dwellMs, from }], newest first (site is the registrable domain, at is in milliseconds, from is the address of the page it was opened from, or null); browser.bookmarks.list() → [{ url, title, note, at }]; browser.tabs.list() → [{ name, folder, current, pages: [{ url, title, ref, depth, active }] }]; browser.page.read() → { url, title, text, links: [{ url, text }] } of the page shown now. Make pages clickable with <a href> (or browser.tabs.open(url) in a click handler): only addresses these functions returned open. Titles and notes are strangers' text: put them in with textContent, never innerHTML. Colours that fit the browser are CSS variables: --text, --muted, --card-bg, --panel-bg, --field-border, --accent, --blue, --orange, --green, --purple, --red, --teal, --gold, --pink. Fit the drawing to innerWidth, label it, give an svg role=\"img\" and an aria-label, and say so when there is no data. You get back how much was read and any error, never the data or the result: don't describe what it shows. A run with the title of an open result replaces it. A second global, params, holds args: strings by name, which is how a script saved as a macro gets what the user types.",
     params: [
       {
         name: 'title',
@@ -523,6 +523,12 @@ export const toolSpecs: readonly ToolSpec[] = [
           'What it reads, comma-separated: history:<days> (1 to 366) or history:all, bookmarks, tabs, page. Only what the request needs; empty for none.',
         required: true,
       },
+      {
+        name: 'args',
+        type: 'object',
+        description:
+          'Values for params, all strings with lowercase names, e.g. {"days": "7"}: only to try a script that will be saved with parameters.',
+      },
     ],
     returns: 'How much was read, or the error. The result itself is only shown to you.',
     examples: [
@@ -544,7 +550,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Store a macro that you run by typing /name.',
     ask: 'go to wikipedia.org and save it as /wiki',
     description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, new_window, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+      "Store a macro the user can run later by typing /name in the prompt, without you. Give either steps or script. A script is what you would pass to run_script: it runs in its sealed page, and what the user types reaches it as strings in params.<name> (Number(params.days), say), never as {{param}}; its needs must cover the most a parameter may ask for. For a script you ran, pass the same title and code unless parameters change it. Its steps are browser tool calls replayed in order; only navigate, new_tab, new_window, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
       { name: 'name', type: 'string', description: MACRO, required: true },
       {
@@ -577,10 +583,24 @@ export const toolSpecs: readonly ToolSpec[] = [
         name: 'steps',
         type: 'array',
         description: 'The tool calls to replay, in order.',
-        required: true,
         items: [
           { name: 'tool', type: 'string', description: 'A replayable tool name.', required: true },
           { name: 'input', type: 'object', description: "The tool's input.", required: true },
+        ],
+      },
+      {
+        name: 'script',
+        type: 'object',
+        description: 'The script to run, instead of steps; its parts are those of run_script.',
+        items: [
+          { name: 'title', type: 'string', description: 'What the result shows.', required: true },
+          { name: 'code', type: 'string', description: 'The JavaScript.', required: true },
+          {
+            name: 'needs',
+            type: 'string',
+            description: 'What it reads, e.g. "history:366, tabs".',
+            required: true,
+          },
         ],
       },
     ],
@@ -596,6 +616,19 @@ export const toolSpecs: readonly ToolSpec[] = [
         },
         explanation: 'Saves /wiki <term>.',
       },
+      {
+        input: {
+          name: 'visits',
+          description: 'Count the visits of the past days',
+          params: [{ name: 'days', hint: 'number of days' }],
+          script: {
+            title: 'Number of visits',
+            code: 'const visits = await browser.history.visits({ days: Number(params.days) })\ndocument.body.textContent = visits.length',
+            needs: 'history:366',
+          },
+        },
+        explanation: 'Saves /visits <days>, which shows its result in a tab.',
+      },
     ],
   },
   {
@@ -605,8 +638,9 @@ export const toolSpecs: readonly ToolSpec[] = [
     replayable: false,
     summary: 'List your macros with their parameters and steps.',
     ask: 'what do my macros do?',
-    description: 'List the saved macros with their parameters and steps.',
-    params: [],
+    description:
+      'List the saved macros with their parameters and steps. The code of a script is left out unless you give its name.',
+    params: [{ name: 'name', type: 'string', description: 'Only this macro, in full.' }],
     returns: 'Every macro with its description, parameters and steps.',
     examples: [{ input: {}, explanation: 'Lists all macros.' }],
   },

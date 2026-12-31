@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CODE, parseDefinition, parseNeeds } from './definition'
+import { addedNeeds, MAX_CODE, parseDefinition, parseNeeds } from './definition'
 import { contentPolicy, parseColors, scriptDocument } from './document'
 import {
   checkDeclared,
@@ -24,6 +24,24 @@ describe('what a script declares', () => {
       page: true,
     })
     expect(parseNeeds('')).toEqual(none)
+  })
+
+  it('gets its parameters as strings only', () => {
+    const define = (args: unknown) => parseDefinition({ title: 'T', code: 'x', needs: '', args })
+    expect(define(undefined).params).toEqual({})
+    expect(define({ days: '7' }).params).toEqual({ days: '7' })
+    for (const bad of [{ days: 7 }, { 'a b': 'x' }, ['x'], 'x', null]) {
+      expect(() => define(bad)).toThrow('args')
+    }
+  })
+
+  it('says what a new version reads more', () => {
+    const more = (before: string, now: string) => addedNeeds(parseNeeds(before), parseNeeds(now))
+    expect(more('history:7', 'history:30, tabs')).toEqual([
+      'your history (up to 30 days)',
+      'your open tabs',
+    ])
+    expect(more('history:all, page', 'history:366')).toEqual([])
   })
 
   it('names what is wrong', () => {
@@ -91,7 +109,8 @@ describe('what a sealed page asks for', () => {
 
 describe('the document of a sealed page', () => {
   it('holds the code as data, so it can’t end the element it is in', () => {
-    const html = scriptDocument({ code: `'</script><img src=x>'`, colors: {} })
+    const text = `'</script><img src=x>'`
+    const html = scriptDocument({ code: text, params: { a: text }, colors: {} })
     expect(html.match(/<\/script>/g)).toHaveLength(1)
     expect(html).not.toContain('<img')
   })

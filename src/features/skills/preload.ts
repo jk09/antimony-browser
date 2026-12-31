@@ -9,6 +9,7 @@ export const skillsBridge: SkillsApi = {
     return () => ipcRenderer.off(channels.listChanged, wrapped)
   },
   delete: (name) => ipcRenderer.invoke(channels.delete, name),
+  restorePrevious: (name) => ipcRenderer.invoke(channels.restorePrevious, name),
   run: (name, args) => ipcRenderer.invoke(channels.run, name, args),
   requestOpen: () => ipcRenderer.invoke(channels.requestOpen),
   onOpen: (listener) => {

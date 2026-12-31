@@ -626,6 +626,46 @@ describe('cross-site navigation after reading a page', () => {
       await running
     })
 
+    it('saved as a macro run without the model, with the same access', async () => {
+      const step = { tool: 'run_script', input: { ...script, args: { days: '7' } } }
+      const port = vi.fn(async () => ({ ok: true, reads: {} }))
+      const { agent, requests } = setup([], { scripts: { run: port } })
+      expect(await agent.replay('/graph 7', [step])).toEqual({ ok: true })
+      expect(port).toHaveBeenCalledWith(step.input, expect.anything())
+      expect(requests).toEqual([])
+      const off = setup([], { scripts: { run: port }, historyAccess: false })
+      expect((await off.agent.replay('/graph 7', [step])).error).toContain('/history-access on')
+      expect(port).toHaveBeenCalledOnce()
+      const broken = { run: async () => ({ ok: false, reads: {}, error: 'no such thing' }) }
+      expect((await setup([], { scripts: broken }).agent.replay('/graph 7', [step])).error).toBe(
+        'The script failed: no such thing',
+      )
+    })
+
+    it('say in the conversation what a changed macro reads more', async () => {
+      const macro = { name: 'graph', description: '', params: [], script }
+      const saved = { ...macro, steps: [], added: ['your bookmarks'] }
+      const macros = { list: () => [saved], save: vi.fn(() => saved), delete: vi.fn() }
+      const { agent, requests } = setup(
+        [
+          async () => response([toolUse('t1', 'save_macro', macro)], 'tool_use'),
+          async () => response([toolUse('t2', 'list_macros', {})], 'tool_use'),
+          async () => response([toolUse('t3', 'list_macros', { name: '/graph' })], 'tool_use'),
+          async () => response([{ type: 'text', text: 'Saved.' }]),
+        ],
+        { macros },
+      )
+      await agent.run(input('save it as /graph'))
+      expect(macros.save).toHaveBeenCalledWith(macro)
+      expect(agent.state().items).toContainEqual({
+        kind: 'notice',
+        text: '/graph now also reads your bookmarks.',
+      })
+      // Its code is long: only when asked for by name.
+      expect(JSON.stringify(requests[2]!.messages.at(-1))).not.toContain('draw()')
+      expect(JSON.stringify(requests[3]!.messages.at(-1))).toContain('draw()')
+    })
+
     it('do not run without the access they need', async () => {
       const port = vi.fn()
       const history = await ask(port, { historyAccess: false })

@@ -287,6 +287,7 @@ export function fakeApi(
     skills: {
       list: vi.fn(async () => options.skills ?? builtins),
       onListChanged: skills.subscribe,
+      restorePrevious: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
       run: vi.fn(async () => ({ ok: true })),
       requestOpen: vi.fn(async () => {}),

@@ -54,6 +54,25 @@ describe('SkillsView', () => {
     expect(within(steps[1]!).getByText('{{team}}').tagName).toBe('MARK')
   })
 
+  it('shows what a script reads and its code, and brings its previous version back', async () => {
+    const { api, page } = await open([
+      {
+        name: 'graph',
+        description: '',
+        params: [],
+        steps: [],
+        script: { title: 'Pages', code: 'draw()', needs: 'tabs' },
+        reads: ['your open tabs'],
+        previous: true,
+        builtin: false,
+      },
+    ])
+    expect(within(page).getByText('Reads your open tabs.')).toBeTruthy()
+    expect(within(page).getByText('draw()')).toBeTruthy()
+    fireEvent.click(within(page).getByRole('button', { name: 'Previous version of /graph' }))
+    expect(api.skills.restorePrevious).toHaveBeenCalledWith('graph')
+  })
+
   it('shows an empty state without macros', async () => {
     const { page } = await open(builtins)
     expect(within(page).getByText(/No macros yet/)).toBeTruthy()

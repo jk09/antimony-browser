@@ -47,7 +47,8 @@ export class ScriptRun {
 
   /** Makes the page; it does nothing before `start`, so it can be shown first and measure itself. */
   static async prepare(options: RunOptions): Promise<{ run: ScriptRun; start: () => void }> {
-    const html = scriptDocument({ code: options.definition.code, colors: options.colors })
+    const { code, params } = options.definition
+    const html = scriptDocument({ code, params, colors: options.colors })
     const { view, load } = await sealedPage(html, (url) => run.follow(url))
     const run = new ScriptRun(view, options)
     const contents = view.webContents

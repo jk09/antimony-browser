@@ -5,7 +5,15 @@ import { createJsonStore } from '../../app/main/json-store'
 import { checkStep, provideHelpTopics, provideMacros, replay } from '../agent/main'
 import { onPageArea } from '../navigation/main'
 import { promptCommands, renamedCommands } from '../prompt/ipc'
-import { channels, type Skill, type SkillParam, type SkillStep } from './ipc'
+import {
+  addedNeeds,
+  describeNeeds,
+  parseNeeds,
+  parseScript,
+  provideSavedScripts,
+  savedScriptsChanged,
+} from '../scripts/main'
+import { channels, type Skill, type SkillParam, type SkillScript, type SkillStep } from './ipc'
 import { builtinSkills } from './shared/builtins'
 import { bindArgs, extractParams, fillParams, NAME_PATTERN, PARAM_PATTERN } from './shared/params'
 
@@ -19,12 +27,19 @@ const reserved = new Set([
   ...builtinSkills.map((skill) => skill.name),
 ])
 
-/** A macro as stored and as save_macro sends it. */
-export interface MacroDefinition {
-  name: string
+/** What a macro does; `steps` is empty for a script. */
+interface MacroVersion {
   description: string
   params: SkillParam[]
   steps: SkillStep[]
+  script?: SkillScript
+}
+
+/** A macro as stored and, without `previous`, as save_macro sends it. */
+export interface MacroDefinition extends MacroVersion {
+  name: string
+  /** The version before the last change of a script. */
+  previous?: MacroVersion
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -69,12 +84,26 @@ export function parseMacro(value: unknown): MacroDefinition {
 
 function parseDefinition(value: unknown): MacroDefinition {
   if (!isRecord(value)) throw new TypeError('expected { name, description, params, steps }')
-  const { name, description, steps } = value
+  const { name } = value
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) {
     throw new TypeError('name: lowercase letters, digits and -, starting with a letter, up to 32')
   }
+  // Only the store has one; the assistant's arguments are checked against the tool's.
+  const previous = value['previous'] === undefined ? null : parseVersion(value['previous'])
+  return { name, ...parseVersion(value), ...(previous && { previous }) }
+}
+
+function parseVersion(value: unknown): MacroVersion {
+  if (!isRecord(value)) throw new TypeError('expected { description, params, steps }')
+  const { description, steps, script } = value
   if (typeof description !== 'string' || description.length > 200) {
     throw new TypeError('description: up to 200 characters')
+  }
+  if (script !== undefined) {
+    // The store keeps an empty list.
+    if (Array.isArray(steps) ? steps.length > 0 : steps !== undefined)
+      throw new TypeError('give either steps or script, not both')
+    return { description, steps: [], ...parseScriptMacro(script, value['params'] ?? []) }
   }
   if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_STEPS) {
     throw new TypeError(`a macro has 1 to ${MAX_STEPS} steps`)
@@ -82,12 +111,8 @@ function parseDefinition(value: unknown): MacroDefinition {
   const parsedSteps = steps.map(parseStep)
   const used = extractParams(parsedSteps)
   const raw = value['params'] ?? used.map((param) => ({ name: param, hint: '' }))
-  if (!Array.isArray(raw) || raw.length > MAX_PARAMS) {
-    throw new TypeError(`params: a list of up to ${MAX_PARAMS} parameters`)
-  }
-  const params = raw.map(parseParam)
+  const params = parseParams(raw)
   const names = params.map((param) => param.name)
-  if (new Set(names).size !== names.length) throw new TypeError('parameter names must differ')
   const undeclared = used.filter((param) => !names.includes(param))
   if (undeclared.length > 0) {
     throw new TypeError(`undeclared parameter(s): ${undeclared.map((p) => `{{${p}}}`).join(', ')}`)
@@ -96,12 +121,48 @@ function parseDefinition(value: unknown): MacroDefinition {
   if (unused.length > 0) {
     throw new TypeError(`parameter(s) not used in any step: ${unused.join(', ')}`)
   }
-  return { name, description, params, steps: parsedSteps }
+  return { description, params, steps: parsedSteps }
 }
 
-const toSkill = (macro: MacroDefinition): Skill => ({ ...macro, builtin: false })
+function parseParams(raw: unknown): SkillParam[] {
+  if (!Array.isArray(raw) || raw.length > MAX_PARAMS) {
+    throw new TypeError(`params: a list of up to ${MAX_PARAMS} parameters`)
+  }
+  const params = raw.map(parseParam)
+  if (new Set(params.map((param) => param.name)).size !== params.length) {
+    throw new TypeError('parameter names must differ')
+  }
+  return params
+}
 
-/** skills.json: `{ "skills": [{ name, description, params, steps }] }`. */
+function parseScriptMacro(value: unknown, rawParams: unknown) {
+  if (!isRecord(value)) throw new TypeError('script is { title, code, needs }')
+  const { title, code } = parseScript(value)
+  const params = parseParams(rawParams)
+  // Their values are never put into the code: it has to read them.
+  const unused = params.filter(({ name }) => !code.includes(name)).map(({ name }) => name)
+  if (unused.length > 0) {
+    throw new TypeError(
+      `parameter(s) the code doesn't read from params (names are lowercase): ${unused.join(', ')}`,
+    )
+  }
+  return { params, script: { title, code, needs: String(value['needs']) } }
+}
+
+const toSkill = ({ previous, ...macro }: MacroDefinition): Skill => ({
+  ...macro,
+  ...(macro.script && { reads: describeNeeds(parseNeeds(macro.script.needs)) }),
+  ...(previous && { previous: true as const }),
+  builtin: false,
+})
+
+/** What the new version reads that the script before it didn't. */
+function added(before: MacroVersion | undefined, now: MacroVersion): string[] {
+  if (!before?.script || !now.script) return []
+  return addedNeeds(parseNeeds(before.script.needs), parseNeeds(now.script.needs))
+}
+
+/** skills.json: `{ "skills": [{ name, description, params, steps or script, previous? }] }`. */
 interface StoredSkills {
   skills: MacroDefinition[]
 }
@@ -147,22 +208,29 @@ function parseStore(raw: unknown): StoredSkills {
   return { skills: freeNames(raw['skills'].map(withTabs).map(parseDefinition)) }
 }
 
+/** A macro as the previous version of the one that replaces it: only one is kept. */
+const withoutName = ({ name: _name, previous: _previous, ...version }: MacroDefinition) => version
+
 export function register({ ipc, everyWindow }: MainContext): void {
   const store = createJsonStore(join(app.getPath('userData'), 'skills.json'), {
     parse: parseStore,
     fallback: (): StoredSkills => ({ skills: [] }),
   })
-  const saved = (): Skill[] => store.get().skills.map(toSkill)
-  const persist = (skills: Skill[]) => {
-    store.set({
-      skills: skills.map(({ name, description, params, steps }) => ({
-        name,
-        description,
-        params,
-        steps,
-      })),
-    })
+  const macros = () => store.get().skills
+  const macroNamed = (name: unknown) => macros().find((macro) => macro.name === name)
+  const saved = (): Skill[] => macros().map(toSkill)
+  const persist = (skills: MacroDefinition[]) => {
+    store.set({ skills })
     everyWindow.send(channels.listChanged, list())
+    savedScriptsChanged()
+  }
+  /** Replaces the macro of that name; a script that is replaced stays as the previous version. */
+  const put = (macro: MacroDefinition) => {
+    const before = macroNamed(macro.name)
+    const { previous: _, ...version } = macro
+    const kept = before?.script ? { previous: withoutName(before) } : {}
+    persist([...macros().filter((other) => other !== before), { ...version, ...kept }])
+    return before
   }
   app.on('will-quit', () => store.flush())
 
@@ -172,18 +240,28 @@ export function register({ ipc, everyWindow }: MainContext): void {
   const remove = (name: unknown) => {
     const skill = find(name)
     if (!skill || skill.builtin) throw new TypeError(`No macro /${String(name)}`)
-    persist(saved().filter((other) => other.name !== skill.name))
+    persist(macros().filter((other) => other.name !== skill.name))
+  }
+  const restorePrevious = (name: unknown) => {
+    const macro = macroNamed(name)
+    if (!macro?.previous) throw new TypeError(`No earlier version of /${String(name)}`)
+    const back = { name: macro.name, ...macro.previous, previous: withoutName(macro) }
+    persist([...macros().filter((other) => other !== macro), back])
   }
 
   // Macros are created and changed only by the assistant, from requests typed in the prompt.
   provideMacros({
     list: saved,
     save(definition) {
-      const skill = toSkill(parseMacro(definition))
-      persist([...saved().filter((other) => other.name !== skill.name), skill])
-      return skill
+      const macro = parseMacro(definition)
+      const before = put(macro)
+      return { ...toSkill(macro), added: added(before, macro) }
     },
     delete: remove,
+  })
+  provideSavedScripts({
+    get: (name) => macroNamed(name)?.script ?? null,
+    names: () => macros().flatMap((macro) => (macro.script ? [macro.name] : [])),
   })
 
   // /help and the help tool list the commands, built-in skills and macros next to the tools.
@@ -191,6 +269,7 @@ export function register({ ipc, everyWindow }: MainContext): void {
 
   everyWindow.handle(channels.list, () => list())
   everyWindow.handle(channels.delete, (name) => remove(name))
+  everyWindow.handle(channels.restorePrevious, (name) => restorePrevious(name))
   // The skills page opens in the browser window.
   everyWindow.handle(channels.requestOpen, () => ipc.send(channels.open, null))
   // A skill runs on the page of the window it was typed in.
@@ -204,7 +283,9 @@ export function register({ ipc, everyWindow }: MainContext): void {
     return replay(
       window,
       `/${skill.name}${args.trim() ? ` ${args.trim()}` : ''}`,
-      fillParams(skill.steps, bound.values),
+      skill.script
+        ? [{ tool: 'run_script', input: { ...skill.script, args: bound.values } }]
+        : fillParams(skill.steps, bound.values),
     )
   }
   onPageArea(({ window, ipc: own }) =>

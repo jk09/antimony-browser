@@ -201,7 +201,10 @@ function argument(param: ToolParam): string {
     `${param.name} – ${type}, ${param.required ? 'required' : 'optional'}`,
     indent(param.description),
     ...(param.items
-      ? [indent('Each has:'), ...param.items.map((p) => indent(argument(p), 4))]
+      ? [
+          indent(param.type === 'array' ? 'Each has:' : 'It has:'),
+          ...param.items.map((p) => indent(argument(p), 4)),
+        ]
       : []),
   ]
   return lines.join('\n')

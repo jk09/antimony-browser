@@ -213,8 +213,14 @@ export interface Stack {
   siteIcon?: SiteIcon
   /** The folder it is in; missing at the top level. */
   folderId?: string
-  /** It shows the result of a script instead of pages: it has none, and isn't stored. */
-  script?: { title: string }
+  /** It shows the result of a script instead of pages. Stored only if `saved` can make it again. */
+  script?: { title: string; saved?: SavedRun }
+}
+
+/** A script saved as /name and the arguments it ran with, by parameter. */
+export interface SavedRun {
+  name: string
+  params: Record<string, string>
 }
 
 /** The only row of a tab that shows the result of a script. */

@@ -3,6 +3,8 @@
 export const MAX_TITLE = 80
 export const MAX_CODE = 50_000
 export const MAX_DAYS = 366
+const MAX_PARAMS = 10
+const MAX_VALUE = 10_000
 
 /** What a script may read; anything it didn't declare is refused while it runs. */
 export interface ScriptNeeds {
@@ -17,6 +19,53 @@ export interface ScriptDefinition {
   title: string
   code: string
   needs: ScriptNeeds
+  /** What it gets as `params`: the arguments typed after /name. Always strings, never code. */
+  params: Record<string, string>
+}
+
+/** What a script reads, in the user's words. */
+export function describeNeeds(needs: ScriptNeeds): string[] {
+  const { history, bookmarks, tabs, page } = needs
+  return [
+    ...(history === 'all' ? ['all of your history'] : []),
+    ...(typeof history === 'number'
+      ? [`your history (up to ${history} day${history === 1 ? '' : 's'})`]
+      : []),
+    ...(bookmarks ? ['your bookmarks'] : []),
+    ...(tabs ? ['your open tabs'] : []),
+    ...(page ? ['the page you see'] : []),
+  ]
+}
+
+/** What `now` reads that `before` didn't. */
+export function addedNeeds(before: ScriptNeeds, now: ScriptNeeds): string[] {
+  const days = ({ history }: ScriptNeeds) => (history === 'all' ? Infinity : (history ?? 0))
+  return describeNeeds({
+    history: days(now) > days(before) ? now.history : null,
+    bookmarks: now.bookmarks && !before.bookmarks,
+    tabs: now.tabs && !before.tabs,
+    page: now.page && !before.page,
+  })
+}
+
+function parseParams(value: unknown): Record<string, string> {
+  if (value === undefined) return {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TypeError('args: an object with a string for each parameter')
+  }
+  const entries = Object.entries(value)
+  if (
+    entries.length > MAX_PARAMS ||
+    !entries.every(
+      ([name, item]) =>
+        /^[a-z][a-z0-9_]{0,31}$/.test(name) && typeof item === 'string' && item.length <= MAX_VALUE,
+    )
+  ) {
+    throw new TypeError(
+      `args: up to ${MAX_PARAMS} strings, named with lowercase letters, digits and _`,
+    )
+  }
+  return Object.fromEntries(entries)
 }
 
 /** `history:7, tabs` → what it means; throws a TypeError the model can read. */
@@ -46,6 +95,7 @@ export function parseDefinition(value: {
   title?: unknown
   code?: unknown
   needs?: unknown
+  args?: unknown
 }): ScriptDefinition {
   const title = typeof value.title === 'string' ? value.title.replace(/\s+/g, ' ').trim() : ''
   if (!title || title.length > MAX_TITLE) {
@@ -55,5 +105,5 @@ export function parseDefinition(value: {
   if (typeof code !== 'string' || !code.trim() || code.length > MAX_CODE) {
     throw new TypeError(`code: 1 to ${MAX_CODE} characters`)
   }
-  return { title, code, needs: parseNeeds(value.needs) }
+  return { title, code, needs: parseNeeds(value.needs), params: parseParams(value.args) }
 }

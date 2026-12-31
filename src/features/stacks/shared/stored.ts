@@ -1,5 +1,5 @@
 // Validation of stacks.json. Pure: no electron, Node or React imports.
-import { DEFAULT_HOME, type Stack, type StackFolder, type StackNode } from '../ipc'
+import { DEFAULT_HOME, type SavedRun, type Stack, type StackFolder, type StackNode } from '../ipc'
 import { parseFolders } from './folders'
 import { isSiteIcon, isStackColor, isStackIcon } from './look'
 
@@ -49,6 +49,16 @@ function parseNode(key: string, raw: unknown): StackNode {
   return { id, url, title, parentId, children: [...children], lastVisitedAt }
 }
 
+/** A tab of a saved script; anything else has to have been a tab with pages. */
+function parseScript(raw: unknown): { title: string; saved: SavedRun } | null {
+  if (!isRecord(raw) || typeof raw['title'] !== 'string' || !isRecord(raw['saved'])) return null
+  const { name, params } = raw['saved']
+  if (typeof name !== 'string' || !isRecord(params)) return null
+  const values = Object.entries(params)
+  if (!values.every((entry): entry is [string, string] => typeof entry[1] === 'string')) return null
+  return { title: raw['title'], saved: { name, params: Object.fromEntries(values) } }
+}
+
 export function parseStack(raw: unknown): Stack {
   if (!isRecord(raw)) fail('a stack is not an object')
   const {
@@ -66,6 +76,7 @@ export function parseStack(raw: unknown): Stack {
     ownIcon,
     siteIcon,
     folderId,
+    script,
   } = raw
   if (typeof id !== 'string' || !id) fail('a stack has no id')
   if (name !== null && typeof name !== 'string') fail(`stack ${id} has a wrong name`)
@@ -95,6 +106,7 @@ export function parseStack(raw: unknown): Stack {
   if (imported !== undefined && (typeof imported !== 'number' || !Number.isFinite(imported))) {
     fail(`stack ${id} has a wrong imported time`)
   }
+  const result = parseScript(script)
   return {
     id,
     name,
@@ -113,6 +125,7 @@ export function parseStack(raw: unknown): Stack {
       siteIcon: { host: siteIcon.host, image: siteIcon.image },
     }),
     ...(typeof folderId === 'string' && { folderId }),
+    ...(result && { script: result }),
   }
 }
 
