@@ -53,7 +53,7 @@ export interface ToolParam {
   enum?: readonly string[]
   /** Longest string, if not the 10,000 characters of the others. */
   maxLength?: number
-  /** For an array: the arguments of each of its objects. */
+  /** For an array: the arguments of each of its objects; for an object: its own. */
   items?: readonly ToolParam[]
 }
 
@@ -113,10 +113,11 @@ function toSchema(params: readonly ToolParam[]): ObjectSchema {
       params.map((param) => [
         param.name,
         {
+          ...(param.type === 'object' && param.items && toSchema(param.items)),
           type: param.type,
           description: param.description,
           ...(param.enum && { enum: [...param.enum] }),
-          ...(param.items && { items: toSchema(param.items) }),
+          ...(param.type === 'array' && param.items && { items: toSchema(param.items) }),
         },
       ]),
     ),

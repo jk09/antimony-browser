@@ -157,7 +157,8 @@ vi.mock('../history/main', () => ({
   pagePicture: (key: string) => (key.endsWith('/bare') ? null : `picture of ${key}`),
 }))
 
-const { register, importStacks, focusSystemPage, getScriptTabs } = await import('./main')
+const { register, importStacks, focusSystemPage, getScriptTabs, provideScriptWaker } =
+  await import('./main')
 const { channels } = await import('./ipc')
 
 /** A stack's own window, as `openWindow` gives it. */
@@ -2098,6 +2099,33 @@ describe('stacks main', () => {
       clearedListener!(true)
       expect(again.state().stacks.some((stack) => stack.id === added)).toBe(false)
       expect([state, call, id]).toBeDefined()
+    })
+
+    it('of a macro has its tab back after a restart, and is made again only when that is chosen', () => {
+      const { state, dir, id } = withResult()
+      const saved = { name: 'graph', params: { days: '7' } }
+      getScriptTabs()!.setSaved(id, saved)
+      quitListeners.forEach((listener) => listener())
+
+      const wake = vi.fn()
+      provideScriptWaker(wake)
+      tabs.open.clear()
+      const again = setup(dir)
+      Object.assign(again.main.webContents, { isFocused: () => false })
+      expect(again.state().current!.name).toBe('one')
+      expect(again.state().stacks.map((stack) => stack.id)).toContain(id)
+      expect(wake).not.toHaveBeenCalled()
+      again.call(channels.switch, id)
+      expect(wake).toHaveBeenCalledWith(id, 'Pages of the week', saved)
+      // The page stays until there is a result.
+      expect(again.state().current!.name).toBe('one')
+      // Closing the page doesn't start it either.
+      again.call(channels.close, again.state().current!.id)
+      expect(wake).toHaveBeenCalledOnce()
+      expect(getScriptTabs()!.show(guest('Pages of the week'), id, saved)).toBe(id)
+      expect(again.state().current!.id).toBe(id)
+      expect(state).toBeDefined()
+      provideScriptWaker(() => {})
     })
 
     it('stays when an address is opened over it, in a tab of its own', () => {

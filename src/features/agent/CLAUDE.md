@@ -10,6 +10,6 @@
 - The CLI owns the model loop. Every tool the CLI calls must go through `Agent.callTool` (never execute tools in `mcp-server.ts`), and never pass an API key or the user's CLI setup to the CLI (`cliEnv`, `--tools ""`, `--setting-sources ""`, `--strict-mcp-config`).
 - `kind: 'stack'` tools act on stacks by name and on their folders by path and never load a URL the model chose (that is why switching needs no approval); keep `close_stack` and `close_page` approved and, with `rename_stack`, out of macros.
 - `kind: 'import'` tools read local files: the model-called form is always approved (never covered by `allowAll`), and the result goes back as one line, never the file's content (ADR 0017).
-- Macros are data – replayable tool calls checked with `checkStep` – never code. `kind: 'macro'` tools touch neither the page nor the browser; keep their approval-after-reading rule (`steeredMacro`) when adding new ones.
+- Macros are data – replayable tool calls checked with `checkStep` – or a script that only ever runs in the sealed page (ADR 0051); what the user types is never put into its code. `kind: 'macro'` tools touch neither the page nor the browser; keep their approval-after-reading rule (`steeredMacro`) when adding new ones.
 - The CLI is the only backend (ADR 0015): don't add another model client or store an API key without a new ADR.
 - Answers can carry text of web pages: never use marked's HTML output or `dangerouslySetInnerHTML` for them; a new kind of token gets a case in `ui/Answer.tsx` (ADR 0043).

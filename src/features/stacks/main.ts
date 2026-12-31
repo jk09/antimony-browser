@@ -47,6 +47,7 @@ import {
   type StackCover,
   type StackNode,
   type StackPages,
+  type SavedRun,
   type StackRow,
   type StacksState,
   type StackSummary,
@@ -151,9 +152,12 @@ export function importStacks(groups: ImportedStack[]): ImportedStacks {
 export interface ScriptTabs {
   /**
    * Shows a guest in the browser window: in the tab `replace` (an id this returned) if that is still
-   * open, else in a new one named after its title. Returns the tab's id.
+   * open, else in a new one named after its title. Returns the tab's id. With `saved` the tab comes
+   * back after a restart and asks for the result (`provideScriptWaker`) when it is switched to.
    */
-  show(guest: Guest, replace?: string): string
+  show(guest: Guest, replace?: string, saved?: SavedRun): string
+  /** The script of an open result was saved as a macro, or that macro was deleted. */
+  setSaved(id: string, saved: SavedRun | null): void
   /** Closes the tab, if it is still open. */
   close(id: string): void
   /** Opens an address in a new tab and shows it. */
@@ -161,6 +165,12 @@ export interface ScriptTabs {
 }
 
 let scriptTabs: ScriptTabs | null = null
+let wakeScript: (id: string, title: string, saved: SavedRun) => void = () => {}
+
+/** Who makes the result of a saved script again, in the tab `id`; called by the scripts feature. */
+export function provideScriptWaker(wake: typeof wakeScript): void {
+  wakeScript = wake
+}
 
 /** The tabs for results of scripts; null until stacks is registered. */
 export function getScriptTabs(): ScriptTabs | null {
@@ -274,7 +284,14 @@ export function register({
     [...windows.values()].find((own) => own.window === shown)
   const inOwnWindow = (stack: Stack) => windows.has(stack.id)
   /** Where the browser window goes when its stack leaves it. */
-  const nextStack = () => byRecentUse().find((s) => s.id !== currentId && !inOwnWindow(s))
+  const nextStack = () =>
+    byRecentUse().find((s) => s.id !== currentId && !inOwnWindow(s) && !isAsleep(s))
+  /** A saved script's tab after a restart: its result is made when the user switches to it. */
+  const isAsleep = (stack: Stack) => stack.script !== undefined && !tabOfStack.has(stack.id)
+  /** Has the result made again; the tab is shown (`scriptTabs.show`) once there is one. */
+  const wake = ({ id, script }: Stack) => {
+    if (script?.saved) wakeScript(id, script.title, script.saved)
+  }
   const current = () => (currentId === null ? null : (stacks.get(currentId) ?? null))
 
   // The browser's own pages (history, skills…) have a stack of their own, kept apart from the
@@ -447,13 +464,13 @@ export function register({
   }
   const changed = () => {
     for (const stack of stacks.values()) siteIcons.settle(stack)
-    // The result of a script is gone after a restart; the last used tab with pages is shown then.
+    // After a restart the last used tab with pages is shown: a script runs only when asked for.
     const shown = current()
     const kept = shown?.script ? byRecentUse().find((stack) => !stack.script)?.id : currentId
     store.set({
       version: STACKS_FILE_VERSION,
       current: kept ?? null,
-      stacks: [...stacks.values()].filter((stack) => !stack.script),
+      stacks: [...stacks.values()].filter((stack) => !stack.script || stack.script.saved),
       home,
       ...(breadcrumbs && { breadcrumbs }),
       ...storedFolders(),
@@ -624,6 +641,7 @@ export function register({
       tabs.focus(tabOfStack.get(stack.id)!)
       return
     }
+    if (isAsleep(stack)) return wake(stack)
     leaveSystem()
     makeCurrent(stack)
     const tabId = tabOfStack.get(stack.id)
@@ -1793,6 +1811,7 @@ export function register({
   ])
   /** Goes to a page of an open stack, switching to the stack if needed; focuses the page. */
   const openPage = (stack: Stack, nodeId: number) => {
+    if (isAsleep(stack)) return wake(stack)
     const own = windows.get(stack.id)
     if (!own) leaveSystem()
     if (!own && stack.id !== currentId) {
@@ -1963,11 +1982,11 @@ export function register({
   )
 
   scriptTabs = {
-    show(guest, replace) {
+    show(guest, replace, saved) {
       const known = replace === undefined ? undefined : stacks.get(replace)
       const old = known?.script && tabOfStack.get(known.id)
       const stack = known?.script ? known : addStack()
-      stack.script = { title: guest.title }
+      stack.script = { title: guest.title, ...(saved && { saved }) }
       stack.name ??= uniqueName(slug(guest.title) || 'script', takenNames(stack))
       const tabId = tabs.createGuest(guest)
       bind(stack, tabId)
@@ -1984,6 +2003,13 @@ export function register({
       if (!window.webContents.isFocused()) tabs.focus(tabId)
       changed()
       return stack.id
+    },
+    setSaved(id, saved) {
+      const script = stacks.get(id)?.script
+      if (!script) return
+      if (saved) script.saved = saved
+      else delete script.saved
+      changed()
     },
     close(id) {
       const stack = stacks.get(id)

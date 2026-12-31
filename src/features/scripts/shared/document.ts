@@ -67,7 +67,7 @@ const embedded = (value: unknown) =>
  * calls wait in a queue that main empties (`next`) and answers (`reply`), so the page needs no way
  * to call main. The script can break all of this; that only stops it from getting answers.
  */
-function start(args: { code: string }) {
+function start(args: { code: string; params: Record<string, string> }) {
   interface Waiting {
     resolve(value: unknown): void
     reject(error: Error): void
@@ -105,6 +105,7 @@ function start(args: { code: string }) {
     }),
     page: Object.freeze({ read: () => send('page.read') }),
   })
+  page['params'] = Object.freeze(args.params)
   // Printing would open the system's dialog.
   page['print'] = () => {}
   window.addEventListener('error', (event) => fail(event.error ?? event.message))
@@ -129,9 +130,17 @@ table { border-collapse: collapse; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--field-border, #888); text-align: left; }`
 
 /** The sealed page's document: the theme's colours, the functions and the script. */
-export function scriptDocument({ code, colors }: { code: string; colors: ThemeColors }): string {
+export function scriptDocument({
+  code,
+  colors,
+  params = {},
+}: {
+  code: string
+  colors: ThemeColors
+  params?: Record<string, string>
+}): string {
   const variables = Object.entries(colors)
     .map(([name, color]) => `--${name.replace('stack-', '')}: ${color};`)
     .join(' ')
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Script</title><style>:root { ${variables} }${style}</style></head><body><script>(${start.toString()})(${embedded({ code })})</script></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Script</title><style>:root { ${variables} }${style}</style></head><body><script>(${start.toString()})(${embedded({ code, params })})</script></body></html>`
 }

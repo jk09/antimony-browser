@@ -60,7 +60,28 @@ function Command({ command }: { command: CommandInfo }) {
   )
 }
 
-function SkillItem({ skill, onDelete }: { skill: Skill; onDelete?: () => void }) {
+/** What a script reads, and its code. */
+function Code({ code, reads }: { code: string; reads: string[] }) {
+  return (
+    <>
+      <p className="skills-reads">Reads {reads.join(', ') || 'none of your data'}.</p>
+      <details className="skills-code">
+        <summary>Show script</summary>
+        <pre tabIndex={0}>{code}</pre>
+      </details>
+    </>
+  )
+}
+
+function SkillItem({
+  skill,
+  onDelete,
+  onRestore,
+}: {
+  skill: Skill
+  onDelete?: () => void
+  onRestore?: () => void
+}) {
   return (
     <li className="skills-item">
       <div className="skills-name">
@@ -68,6 +89,16 @@ function SkillItem({ skill, onDelete }: { skill: Skill; onDelete?: () => void })
         <ResultTag ai={skill.ai} />
         {skill.params.length > 0 && (
           <span className="skills-usage">{skill.params.map(paramLabel).join(' ')}</span>
+        )}
+        {skill.previous && onRestore && (
+          <button
+            type="button"
+            aria-label={`Previous version of /${skill.name}`}
+            title="Go back to the version before the last change; this one is kept in its place"
+            onClick={onRestore}
+          >
+            Previous version
+          </button>
         )}
         {onDelete && (
           <button type="button" aria-label={`Delete /${skill.name}`} onClick={onDelete}>
@@ -86,7 +117,11 @@ function SkillItem({ skill, onDelete }: { skill: Skill; onDelete?: () => void })
           ))}
         </dl>
       )}
-      <Script steps={skill.steps} />
+      {skill.script ? (
+        <Code code={skill.script.code} reads={skill.reads ?? []} />
+      ) : (
+        <Script steps={skill.steps} />
+      )}
     </li>
   )
 }
@@ -134,9 +169,9 @@ export function SkillsView() {
       close()
     }
   }
-  const remove = (name: string) => {
+  const change = (work: Promise<void>) => {
     setError(null)
-    api.skills.delete(name).catch((reason: unknown) => {
+    work.catch((reason: unknown) => {
       setError(reason instanceof Error ? reason.message : String(reason))
     })
   }
@@ -209,7 +244,12 @@ export function SkillsView() {
             ) : (
               <ul className="skills-list">
                 {macros.map((skill) => (
-                  <SkillItem key={skill.name} skill={skill} onDelete={() => remove(skill.name)} />
+                  <SkillItem
+                    key={skill.name}
+                    skill={skill}
+                    onDelete={() => change(api.skills.delete(skill.name))}
+                    onRestore={() => change(api.skills.restorePrevious(skill.name))}
+                  />
                 ))}
               </ul>
             )}

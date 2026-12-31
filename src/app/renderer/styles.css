@@ -4075,6 +4075,33 @@ button.prompt-chip-open {
   overflow-wrap: anywhere;
 }
 
+.skills-name button[aria-label^='Previous'] {
+  color: var(--text);
+}
+
+.skills-name button + button {
+  margin-left: 0;
+}
+
+.skills-reads {
+  color: var(--muted);
+}
+
+.skills-code summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.skills-code pre {
+  max-height: 320px;
+  margin: 6px 0 0;
+  padding: 6px;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font-size: 12px;
+}
+
 .skills-tool {
   color: var(--accent);
   font-weight: 600;

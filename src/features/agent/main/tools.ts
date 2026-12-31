@@ -99,13 +99,18 @@ export interface MacroInfo {
   description: string
   params: { name: string; hint: string }[]
   steps: { tool: string; input: Record<string, string | number | boolean> }[]
+  /** It runs this in a sealed page instead of steps. */
+  script?: { title: string; code: string; needs: string }
 }
 
 /** The macro store, provided by the skills feature (provideMacros in main.ts). */
 export interface MacroPort {
   list(): MacroInfo[]
   /** Validates and stores (creates or replaces) a macro; throws a TypeError the model can read. */
-  save(definition: unknown): MacroInfo
+  save(definition: unknown): MacroInfo & {
+    /** What it reads now that the script of this name didn't, in the user's words. */
+    added?: string[]
+  }
   /** Throws a TypeError for unknown or built-in names. */
   delete(name: string): void
 }
@@ -381,6 +386,11 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
         ? `List the pages of @${String(input['tab']).replace(/^@/, '')}`
         : 'List tabs'
     case 'save_macro': {
+      const script = input['script'] as { needs?: unknown } | undefined
+      if (script) {
+        const needs = String(script.needs ?? '').slice(0, 100)
+        return `Save macro /${String(input['name'])} (a script that reads ${needs.trim() || 'nothing'})`
+      }
       const steps = Array.isArray(input['steps']) ? input['steps'].length : 0
       return `Save macro /${String(input['name'])} (${steps} step${steps === 1 ? '' : 's'})`
     }
@@ -450,12 +460,17 @@ export interface ToolOutput {
   thumbnail?: string
   /** Linked pages to show in the conversation (summarize_links). */
   links?: LinkSummary[]
-  /** A line for the user when a skill ran the tool; the model says it in its own words. */
+  /**
+   * A line for the user when a skill ran the tool; the model says it in its own words, except what
+   * saving a macro has to tell.
+   */
   notice?: string
   /** Help text to show in the conversation (help). */
   help?: string
   /** The text holds words a script made, maybe from what it read: like page content. */
   tainted?: boolean
+  /** It ran, but didn't do what it should: why, for the user. */
+  failed?: string
 }
 
 export const MAX_PAGE_TEXT = 20_000
@@ -685,24 +700,32 @@ function runMacroTool(macros: MacroPort | null, name: string, input: Input): Too
     case 'save_macro': {
       const saved = macroCall(() => macros.save(input))
       return {
-        text: `Saved ${macroSignature(saved)} (${saved.steps.length} step(s)). The user runs it by typing ${macroSignature(saved)} in the prompt.`,
+        text: `Saved ${macroSignature(saved)} (${saved.script ? 'a script' : `${saved.steps.length} step(s)`}). The user runs it by typing ${macroSignature(saved)} in the prompt.`,
+        ...(saved.added?.length && {
+          notice: `/${saved.name} now also reads ${saved.added.join(', ')}.`,
+        }),
       }
     }
     case 'delete_macro':
       macroCall(() => macros.delete(String(input['name'])))
       return { text: `Deleted /${String(input['name'])}.` }
     default: {
-      const list = macros.list()
+      const only = input['name'] === undefined ? null : String(input['name']).replace(/^\//, '')
+      const list = macros.list().filter((macro) => only === null || macro.name === only)
       return {
         text:
           list.length === 0
-            ? 'No macros are saved.'
+            ? only === null
+              ? 'No macros are saved.'
+              : `No macro /${only}.`
             : JSON.stringify(
-                list.map(({ name: macro, description, params, steps }) => ({
+                list.map(({ name: macro, description, params, steps, script }) => ({
                   name: macro,
                   description,
                   params,
-                  steps,
+                  ...(script
+                    ? { script: only === null ? { ...script, code: '(give its name)' } : script }
+                    : { steps }),
                 })),
                 null,
                 1,
@@ -719,6 +742,24 @@ export function scriptAccess(input: Input): { page: boolean; history: boolean } 
     page: needs.includes('page'),
     history: needs.some((need) => need !== '' && need !== 'page'),
   }
+}
+
+/** Why a script with these needs can't run with the access the user gave; null if it can. */
+export function refuseScript(
+  input: Input,
+  access: { pageAccess: boolean; historyAccess: boolean },
+): string | null {
+  const needed = scriptAccess(input)
+  const missing =
+    needed.history && !access.historyAccess
+      ? 'history'
+      : needed.page && !access.pageAccess
+        ? 'page'
+        : null
+  return (
+    missing &&
+    `The script needs ${missing} access, which is off; the user has to turn it on (/${missing}-access on). Nothing was read.`
+  )
 }
 
 async function runScript(
@@ -752,6 +793,7 @@ async function runScript(
   return {
     text: `The script failed. ${summary}\n${untrusted(outcome.error ?? '')}`,
     tainted: true,
+    failed: `The script failed: ${outcome.error || 'it gave no reason'}`,
   }
 }
 

@@ -33,7 +33,8 @@ let targetPort: number
 let hits: string[]
 let model: Server
 /** The script the fake model runs next, and what it got back. */
-let next: { title: string; code: string; needs: string }
+let next: Record<string, unknown>
+let tool: string
 let answers: string[]
 let udp: Socket
 let tcp: TcpServer
@@ -84,7 +85,7 @@ test.beforeAll(async () => {
       if (result) answers.push(JSON.stringify(result['content']))
       const content = result
         ? [{ type: 'text', text: 'Done.' }]
-        : [{ type: 'tool_use', id: 'toolu_1', name: 'run_script', input: next }]
+        : [{ type: 'tool_use', id: 'toolu_1', name: tool, input: next }]
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ content }))
     })
@@ -94,6 +95,7 @@ test.beforeAll(async () => {
 
 test.beforeEach(() => {
   hits = []
+  tool = 'run_script'
   answers = []
 })
 
@@ -205,7 +207,7 @@ const inResult = <T>(app: ElectronApplication, code: string): Promise<T> =>
     return result.executeJavaScript(code)
   }, code) as Promise<T>
 /** Asks the fake model for `next` and waits for what it gets back. */
-const run = async (app: ElectronApplication, window: Page, script: typeof next) => {
+const run = async (app: ElectronApplication, window: Page, script: Record<string, unknown>) => {
   next = script
   const before = answers.length
   await type(app, window, 'please')
@@ -368,6 +370,65 @@ test('a script that never ends is ended, and one that fails tells the assistant 
     await expect(window.getByRole('region', { name: 'About this result' })).toBeHidden()
     expect(await urls(app)).not.toContain('antimony-script://run/')
     await visit(app, window, '/two')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a script saved as /name takes what is typed as text, runs without the model and is back after a restart', async () => {
+  const profile = newProfile()
+  const line = (window: Page) => window.getByRole('region', { name: 'About this result' })
+  const text = (app: ElectronApplication) =>
+    inResult<string>(app, `document.body.innerText`).catch(() => '')
+  let app = await launch([], profile)
+  try {
+    const window = await app.firstWindow()
+    await visit(app, window, '/one')
+    tool = 'save_macro'
+    const answer = await run(app, window, {
+      name: 'visits',
+      description: 'Count visits',
+      params: [
+        { name: 'days', hint: 'number of days' },
+        { name: 'word', hint: 'a word' },
+      ],
+      script: {
+        title: 'Number of visits',
+        needs: 'history:30',
+        code: `const visits = await browser.history.visits({ days: Number(params.days) })
+          document.body.textContent = params.word + ' ' + visits.length`,
+      },
+    })
+    expect(answer).toContain('Saved /visits <days> <word>')
+    const asked = answers.length
+    await type(app, window, `/visits 7 '); window.evil = 1 //</script>`)
+    await expect.poll(() => text(app)).toMatch(/window\.evil = 1 \/\/<\/script> \d/)
+    expect(await inResult(app, 'typeof evil')).toBe('undefined')
+    await expect(line(window)).toContainText('in your history')
+    // More days than it declared.
+    await type(app, window, '/visits 60 x')
+    await expect(window.getByText(/The script failed: .*further back/).first()).toBeVisible()
+    await type(app, window, '/visits 3 again')
+    await expect.poll(() => text(app)).toMatch(/^again \d/)
+    expect(answers).toHaveLength(asked)
+  } finally {
+    await app.close()
+  }
+
+  app = await launch([], profile)
+  try {
+    const chrome = () => app.windows().find((page) => page.url().endsWith('/renderer/index.html'))
+    await expect.poll(() => chrome() !== undefined).toBe(true)
+    const window = chrome()!
+    await expect.poll(() => urls(app)).toContain(`${origin}/one`)
+    expect(await urls(app)).not.toContain('antimony-script://run/')
+    await window.evaluate(async () => {
+      const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+      const { stacks } = await antimony.stacks.state()
+      await antimony.stacks.switch(stacks.find((stack) => stack.script)!.id)
+    })
+    await expect.poll(() => text(app)).toMatch(/^again \d/)
+    await expect(line(window)).toBeVisible()
   } finally {
     await app.close()
   }
