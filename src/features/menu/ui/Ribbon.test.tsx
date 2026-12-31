@@ -180,31 +180,39 @@ describe('Ribbon sound', () => {
     expect(stacks.muteAll).toHaveBeenLastCalledWith(false)
   })
 
-  it('lists the pages, playing ones first, and mutes them one by one', async () => {
+  it('lists only the pages that play sound, muted or not, and mutes them one by one', async () => {
     const { stacks, sounds } = await setup()
-    sounds(sound('news'), sound('music', { audible: true }))
+    sounds(
+      sound('news'),
+      sound('music', { audible: true }),
+      sound('talk', { audible: true, muted: true }),
+      sound('docs', { muted: true }),
+    )
     await click('Mute single pages')
     expect(rows()).toEqual([
       'Mute Page of music, music, playing false',
-      'Mute Page of news, news, silent false',
+      'Mute Page of talk, talk, muted true',
     ])
     fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /music/ }))
     expect(stacks.setMuted).toHaveBeenLastCalledWith('music', true)
-    // It stays open, and the row where it is.
-    sounds(sound('news'), sound('music', { audible: true, muted: true }))
+    fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /talk/ }))
+    expect(stacks.setMuted).toHaveBeenLastCalledWith('talk', false)
+    // One that starts is added; one that stops keeps its row while the list is open.
+    sounds(sound('news', { audible: true }), sound('music'))
     expect(rows()).toEqual([
-      'Mute Page of music, music, muted true',
-      'Mute Page of news, news, silent false',
+      'Mute Page of news, news, playing false',
+      'Mute Page of music, music, silent false',
     ])
-    fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /music/ }))
-    expect(stacks.setMuted).toHaveBeenLastCalledWith('music', false)
+    await click('Mute single pages')
+    await click('Mute single pages')
+    expect(rows()).toEqual(['Mute Page of news, news, playing false'])
     sounds()
-    expect(popup().getByText('No page is loaded.')).toBeTruthy()
+    expect(popup().getByText('No page plays sound.')).toBeTruthy()
   })
 
   it('has its list beside the folders for the keys and the pointer', async () => {
     const { sounds } = await setup()
-    sounds(sound('news'))
+    sounds(sound('news', { audible: true }))
     fireEvent.keyDown(button('Mute single pages'), { key: 'ArrowDown' })
     await settle()
     expect(focused()).toContain('Page of news')

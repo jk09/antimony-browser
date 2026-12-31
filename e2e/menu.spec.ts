@@ -23,7 +23,10 @@ test.beforeAll(async () => {
     response.setHeader('content-type', 'text/html')
     response.end(
       '<!doctype html><title>Form</title><input id="field" value="page text" autofocus>' +
-        '<p><a id="next" href="/two">Next</a></p>',
+        '<p><a id="next" href="/two">Next</a></p>' +
+        (request.url === '/sound'
+          ? '<script>const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.start()</script>'
+          : ''),
     )
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -220,7 +223,11 @@ test('the ribbon’s icons move, reload, zoom and simplify the page, which keeps
 
 test('the speaker mutes every page and its list single ones, also from a tab’s own window', async () => {
   const app = await electron.launch({
-    args: [...args, `--user-data-dir=${newProfile({ home: `${origin}/one` })}`],
+    args: [
+      ...args,
+      '--autoplay-policy=no-user-gesture-required',
+      `--user-data-dir=${newProfile({ home: `${origin}/one` })}`,
+    ],
     env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') },
   })
   try {
@@ -237,28 +244,30 @@ test('the speaker mutes every page and its list single ones, also from a tab’s
       )
     const mutedPages = async () => (await muted()).filter(([, is]) => is).map(([path]) => path)
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
-    await prompt.fill(`${origin}/two`)
+    await prompt.fill(`${origin}/sound`)
     await prompt.press('Enter')
     await expect(window.locator('.ribbon [name="back"]')).toHaveAttribute('aria-disabled', 'false')
     await press(app, window, 'New tab')
     const speaker = window.locator('.ribbon [name="mute"]')
     const list = await openMenu(app, window, 'Mute single pages')
     const rows = list.getByRole('menuitemcheckbox')
-    await expect(rows).toHaveCount(2)
+    // Only the page that plays.
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toHaveAccessibleName(/, playing$/)
 
     await press(app, window, 'Mute all pages')
     await expect(speaker).toHaveAttribute('aria-pressed', 'true')
-    expect(await mutedPages()).toEqual(['/one', '/two'])
+    expect(await mutedPages()).toEqual(['/one', '/sound'])
     await expect.poll(() => popups(app).length).toBe(0)
 
     // The list stays open, and the speaker follows.
     await openMenu(app, window, 'Mute single pages')
-    const second = popups(app)[0]!.getByRole('menuitemcheckbox').last()
+    const second = popups(app)[0]!.getByRole('menuitemcheckbox')
     await expect(second).toHaveAttribute('aria-checked', 'true')
     await second.click()
     await expect(second).toHaveAttribute('aria-checked', 'false')
     await expect(speaker).toHaveAttribute('aria-pressed', 'false')
-    expect(await mutedPages()).toHaveLength(1)
+    expect(await mutedPages()).toEqual(['/one'])
     await press(app, window, 'Mute single pages')
     await expect.poll(() => popups(app).length).toBe(0)
 
@@ -271,7 +280,7 @@ test('the speaker mutes every page and its list single ones, also from a tab’s
     const own = uis().find((each) => each !== window)!
     await own.getByRole('button', { name: 'Mute all pages' }).click()
     await expect(speaker).toHaveAttribute('aria-pressed', 'true')
-    expect(await mutedPages()).toEqual(['/one', '/two'])
+    expect(await mutedPages()).toEqual(['/one', '/sound'])
   } finally {
     await app.close()
   }

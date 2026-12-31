@@ -7,7 +7,7 @@ Shows a ribbon on top of every window: icons for back, forward, reload, new tab,
 - Main: `register` in `main.ts` – reads `Menu.getApplicationMenu()` on every call (visible items only, no separators) and runs an item with `MenuItem.click`, targeting the window the item was typed in and its page's `WebContents` (or the chrome UI before the first page), as if clicked with the page focused
 - Shared: `shared/names.ts` – label → name (`Open Location…` → `open-location`, repeats get `-2`), accelerator display per platform, path resolution with the choices at each level
 - Shared: `shared/ribbon.ts` – which menu items are icons and which folder each other one is in, by id (a role in lower case for Electron's own); an item no folder names is under More
-- UI: `ui/Ribbon.tsx` (icons in `ui/icons.tsx`) – mounted in `src/app/renderer/main.tsx` above the shell of every window; an open folder (`ui/FolderItems.tsx`) or the list of pages to mute (`ui/SoundItems.tsx`), both in `ui/MenuPopup.tsx`, is drawn over the page (`PageOverlay`, ADR 0038)
+- UI: `ui/Ribbon.tsx` (icons in `ui/icons.tsx`) – mounted in `src/app/renderer/main.tsx` above the shell of every window; an open folder (`ui/FolderItems.tsx`) or the list of pages that play sound (`ui/SoundItems.tsx`), both in `ui/MenuPopup.tsx`, is drawn over the page (`PageOverlay`, ADR 0038)
 - IPC: `menu:bar-opening|bar-place|bar-pick|bar-leave` (UI → main) – what had the keyboard when the ribbon was pressed, where the open folder goes, run an item there, give the keyboard back
 - UI: prompt's `/menu` command (`prompt/ui/commands.ts`) and nested suggestions (`prompt/shared/suggest.ts`) use the bridge
 - App: the native menu bar is hidden and only handles accelerators (`hideNativeMenuBar`, `src/app/main/index.ts`)
@@ -17,7 +17,7 @@ Shows a ribbon on top of every window: icons for back, forward, reload, new tab,
 - Only commands that act at once and predictably on the interface go in the ribbon; the rest is for skills and the assistant (ADR 0047)
 - Every visible menu item is an icon or in a folder (Close Page and Close Page with Child Pages under Page) – `shared/ribbon.test.ts`
 - Icons that can't act are dimmed: no page, nowhere to go, or the page is covered – `ui/Ribbon.test.tsx › wait while there is no page…`, `e2e/menu.spec.ts`
-- The speaker mutes every loaded page, or unmutes them once all are muted; the arrow beside it lists them, those playing when it opened first, and a click on a row toggles it, keeping the list open and the rows in place – `ui/Ribbon.test.tsx › Ribbon sound`, `e2e/menu.spec.ts › the speaker mutes every page…`
+- The speaker mutes every loaded page, or unmutes them once all are muted; the arrow beside it lists only the pages that play sound, muted or not, in the order of the tabs, and a click on a row toggles it, keeping the list open; one that stops playing keeps its row until the list is closed – `ui/Ribbon.test.tsx › Ribbon sound`, `e2e/menu.spec.ts › the speaker mutes every page…`
 - Every button fits the narrowest window – `e2e/menu.spec.ts › every button…`
 - An open folder never moves the page, and the ribbon acts on what had the keyboard before, which gets it back – `main.test.ts › runs a ribbon item on…`, `e2e/menu.spec.ts`
 - Only visible, enabled leaf items run; unknown names and submenu paths list the choices instead – `main.test.ts`, `shared/names.test.ts`

@@ -1,10 +1,8 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import type { PageSound } from '../../stacks/ipc'
 import { icons } from './icons'
 
-const playing = (page: PageSound) => page.audible && !page.muted
-
-/** Every loaded page with its sound; a click mutes or unmutes it and leaves the list open. */
+/** The pages of all tabs that play sound, muted or not; a click mutes or unmutes one and leaves the list open. */
 export function SoundItems({
   pages,
   onMute,
@@ -12,34 +10,33 @@ export function SoundItems({
   pages: PageSound[]
   onMute: (page: PageSound, muted: boolean) => void
 }) {
-  // Which pages played when the list opened: a row that is clicked must not move away.
-  const [first] = useState(() => new Set(pages.filter(playing).map((page) => page.stackId)))
-  const above = pages.filter((page) => first.has(page.stackId))
-  const below = pages.filter((page) => !first.has(page.stackId))
+  // A page that stops playing keeps its row until the list is closed, so rows don't move under the pointer.
+  const [listed, setListed] = useState<ReadonlySet<string>>(new Set())
+  const started = pages.filter((page) => page.audible && !listed.has(page.stackId))
+  if (started.length > 0) setListed(new Set([...listed, ...started.map((page) => page.stackId)]))
+  const shown = pages.filter((page) => listed.has(page.stackId))
   return (
     <>
-      {pages.length === 0 && <p className="sound-none">No page is loaded.</p>}
-      {[...above, ...below].map((page, n) => {
+      {shown.length === 0 && <p className="sound-none">No page plays sound.</p>}
+      {shown.map((page) => {
         const state = page.muted ? 'muted' : page.audible ? 'playing' : 'silent'
         return (
-          <Fragment key={page.stackId}>
-            {n > 0 && n === above.length && <hr />}
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              className={`sound-page ${state}`}
-              aria-checked={page.muted}
-              aria-label={`Mute ${page.title}, ${page.name || 'New tab'}, ${state}`}
-              title={`${page.title} – click to ${page.muted ? 'unmute' : 'mute'}`}
-              tabIndex={-1}
-              onPointerMove={(event) => event.currentTarget.focus()}
-              onClick={() => onMute(page, !page.muted)}
-            >
-              {icons[state === 'playing' ? 'sound' : state]}
-              <span className="sound-title">{page.title}</span>
-              <span className="sound-tab">{page.name || 'New tab'}</span>
-            </button>
-          </Fragment>
+          <button
+            key={page.stackId}
+            type="button"
+            role="menuitemcheckbox"
+            className={`sound-page ${state}`}
+            aria-checked={page.muted}
+            aria-label={`Mute ${page.title}, ${page.name || 'New tab'}, ${state}`}
+            title={`${page.title} – click to ${page.muted ? 'unmute' : 'mute'}`}
+            tabIndex={-1}
+            onPointerMove={(event) => event.currentTarget.focus()}
+            onClick={() => onMute(page, !page.muted)}
+          >
+            {icons[state === 'playing' ? 'sound' : state]}
+            <span className="sound-title">{page.title}</span>
+            <span className="sound-tab">{page.name || 'New tab'}</span>
+          </button>
         )
       })}
     </>
