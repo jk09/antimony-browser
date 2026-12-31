@@ -337,6 +337,8 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect(branches.locator('.stack-row:focus')).toContainText('Page C2')
     await window.keyboard.press('Enter')
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
+    // The row takes this branch once it has drawn its page, which can be after the page shows.
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B', 'Page C2*'])
 
     // All crumbs are equally wide.
     const widths = () =>

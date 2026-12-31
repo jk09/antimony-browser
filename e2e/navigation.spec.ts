@@ -18,11 +18,26 @@ let server: Server
 let origin: string
 /** The user agent of the last request for each path. */
 const userAgents = new Map<string, string | undefined>()
+/** How often each path was requested. */
+const requests = new Map<string, number>()
+
+/** A site that signs in through a pop-up of another page, as "Sign in with Google" does. */
+const signInPages: Record<string, string> = {
+  '/site': `<!doctype html><title>Site</title><h1>Signed out</h1>
+    <button onclick="window.open('/sign-in', 'signin', 'width=500,height=600')">Sign in</button>
+    <button onclick="const w = window.open('', 'later'); setTimeout(() => (w.location = '/sign-in'), 100)">Sign in later</button>
+    <script>onmessage = (e) => (document.querySelector('h1').textContent = e.data)</script>`,
+  '/sign-in': `<!doctype html><title>Sign-in</title>
+    <button onclick="opener.postMessage('Signed in', origin); setTimeout(() => window.close(), 100)">Allow</button>`,
+}
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     userAgents.set(request.url ?? '', request.headers['user-agent'])
+    requests.set(request.url ?? '', (requests.get(request.url ?? '') ?? 0) + 1)
     response.writeHead(200, { 'content-type': 'text/html' })
+    const signIn = signInPages[request.url ?? '']
+    if (signIn) return void response.end(signIn)
     response.end(
       request.url === '/links'
         ? '<!doctype html><title>Links</title><a href="/hello" target="_blank">New window</a>'
@@ -166,18 +181,74 @@ test('links that open a new window open a new tab and stack', async () => {
     const linksPage = () => app.windows().find((candidate) => candidate.url() === `${origin}/links`)
     await expect.poll(linksPage).toBeTruthy()
     const page = linksPage()!
+    requests.delete('/hello')
+    // Ctrl+click opens a tab in the background, loaded once.
+    await page.getByRole('link', { name: 'New window' }).click({ modifiers: ['ControlOrMeta'] })
+    await expect.poll(() => pageUrls(app)).toHaveLength(2)
+    await expect.poll(() => requests.get('/hello')).toBe(1)
+
     await page.getByRole('link', { name: 'New window' }).click()
 
     // The first tab keeps its page; the new one is shown instead. No window is created.
     await expect
       .poll(async () => (await pageUrls(app)).sort())
-      .toEqual([`${origin}/hello`, `${origin}/links`])
+      .toEqual([`${origin}/hello`, `${origin}/hello`, `${origin}/links`])
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
     await expect(window.getByRole('button', { name: /^test-page/ })).toBeVisible()
+    // It is loaded once too, and neither has a hold on the page the link is on.
+    expect(requests.get('/hello')).toBe(2)
+    const opened = app.windows().filter((candidate) => candidate.url() === `${origin}/hello`)
+    expect(opened).toHaveLength(2)
+    for (const tab of opened) expect(await tab.evaluate(() => window.opener)).toBeNull()
   } finally {
     await app.close()
   }
 })
+
+for (const button of ['Sign in', 'Sign in later']) {
+  test(`a sign-in pop-up answers its page and closes: ${button}`, async () => {
+    const app = await launch()
+    try {
+      const window = await app.firstWindow()
+      const location = await openLocation(app, window)
+      await location.fill(`${origin}/site`)
+      await location.press('Enter')
+      const pageAt = async (path: string) => {
+        const find = () => app.windows().find((page) => page.url() === `${origin}${path}`)
+        await expect.poll(find).toBeTruthy()
+        return find()!
+      }
+      const site = await pageAt('/site')
+      await site.getByRole('button', { name: button, exact: true }).click()
+
+      const popup = await pageAt('/sign-in')
+      await expect(window.getByRole('button', { name: /^sign-in/ })).toBeVisible()
+      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(
+        1,
+      )
+      expect(await popup.evaluate(() => 'require' in globalThis || 'process' in globalThis)).toBe(
+        false,
+      )
+      await popup.getByRole('button', { name: 'Allow' }).click()
+
+      // The page got the answer, and is shown again in place of the closed pop-up.
+      await expect(site.getByRole('heading')).toHaveText('Signed in')
+      await expect.poll(() => pageUrls(app)).toEqual([`${origin}/site`])
+      await expect(window.getByRole('button', { name: /^site/ })).toBeVisible()
+      await expect
+        .poll(() =>
+          app.evaluate(({ BrowserWindow, WebContentsView }) =>
+            BrowserWindow.getAllWindows()[0]!.contentView.children.flatMap((view) =>
+              view instanceof WebContentsView ? [view.webContents.getURL()] : [],
+            ),
+          ),
+        )
+        .toContain(`${origin}/site`)
+    } finally {
+      await app.close()
+    }
+  })
+}
 
 test('names itself to sites as plain Chrome, in requests and in the page', async () => {
   const app = await launch()

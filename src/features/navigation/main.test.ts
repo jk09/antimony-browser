@@ -25,7 +25,9 @@ class FakeWebContents {
     getAllEntries: () => this.urls.map((url) => ({ url, title: '' })),
   }
   close = vi.fn()
-  isDestroyed = () => false
+  destroyed = false
+  isDestroyed = () => this.destroyed
+  once = this.on.bind(this)
   isCrashed = () => false
   isFocused = vi.fn(() => false)
   getOSProcessId = () => 42
@@ -58,6 +60,16 @@ class FakeWebContents {
   }
 }
 
+/** Does what Electron does with the handler's answer; `made`: Chromium's page for a pop-up. */
+function openFrom(page: FakeWebContents, details: object, made?: FakeWebContents) {
+  const answer = page.windowOpenHandler!(details) as {
+    action: string
+    createWindow?: (options: object) => unknown
+  }
+  const contents = answer.createWindow?.({ ...(made && { webContents: made }) })
+  return { action: answer.action, contents }
+}
+
 class FakeView {
   static all: FakeView[] = []
   static get last() {
@@ -67,6 +79,8 @@ class FakeView {
   setBounds = vi.fn()
   setVisible = vi.fn()
   constructor(public options: unknown) {
+    const { webContents } = options as { webContents?: FakeWebContents }
+    if (webContents) this.webContents = webContents
     FakeView.all.push(this)
   }
 }
@@ -85,6 +99,7 @@ function setup() {
   let zoom = 1
   const ctx = {
     window: {
+      isDestroyed: () => false,
       getContentSize: () => size,
       contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
       webContents: {
@@ -328,16 +343,18 @@ describe('navigation main', () => {
     go('example.com')
     const events: unknown[] = []
     const unsubscribe = onPageEvent((event) => events.push(event))
-    const open = page.webContents.windowOpenHandler!
+    const open = (details: object) => openFrom(page.webContents, details)
     const referrer = { url: 'https://example.com/', policy: 'strict-origin-when-cross-origin' }
-    expect(open({ url: 'https://example.org/a', referrer, disposition: 'foreground-tab' })).toEqual(
-      { action: 'deny' },
-    )
+    // The page Electron gets is the new tab's, so it makes no window of its own.
+    expect(
+      open({ url: 'https://example.org/a', referrer, disposition: 'foreground-tab' }).contents,
+    ).toBe(FakeView.last.webContents)
     const postBody = { data: [], contentType: 'application/x-www-form-urlencoded' }
     expect(
-      open({ url: 'https://example.org/form', referrer, postBody, disposition: 'background-tab' }),
-    ).toEqual({ action: 'deny' })
-    for (const url of ['about:blank', 'javascript:alert(1)', 'file:///etc/passwd']) {
+      open({ url: 'https://example.org/form', referrer, postBody, disposition: 'background-tab' })
+        .contents,
+    ).toBe(FakeView.last.webContents)
+    for (const url of ['javascript:alert(1)', 'file:///etc/passwd']) {
       expect(open({ url, referrer, disposition: 'foreground-tab' }), url).toEqual({
         action: 'deny',
       })
@@ -371,6 +388,46 @@ describe('navigation main', () => {
       { tabId: 2, type: 'activated', url: 'https://example.com/' },
       { tabId: 3, type: 'opened', openerId: 1, active: false },
     ])
+  })
+
+  it('keeps a pop-up linked with its page, and closes its tab when it closes itself', () => {
+    const { page, go, ctx } = setup()
+    go('example.com')
+    const events: unknown[] = []
+    const unsubscribe = onPageEvent((event) => events.push(event))
+    for (const url of ['https://accounts.example/', 'about:blank']) {
+      const made = new FakeWebContents()
+      const details = { url, disposition: 'new-window' }
+      expect(openFrom(page.webContents, details, made).contents).toBe(made)
+      const popup = FakeView.last
+      const id = getTabs()!.active()!
+      // Chromium loads it: loading it again would cut the link.
+      expect(made.loadURL).not.toHaveBeenCalled()
+      expect(popup.options).toEqual({ ...(page.options as object), webContents: made })
+      expect(ctx.window.contentView.addChildView).toHaveBeenLastCalledWith(popup, 0)
+
+      made.destroyed = true
+      made.listeners.get('destroyed')!()
+      expect(ctx.window.contentView.removeChildView).toHaveBeenLastCalledWith(popup)
+      expect(getTabs()!.ids()).toEqual([1])
+      expect(events.at(-1)).toEqual({ tabId: id, type: 'closed', openerId: 1 })
+    }
+    unsubscribe()
+  })
+
+  it('doesn’t report tabs that are closed here, or that end with the app, as closed', () => {
+    const { page, go, ctx } = setup()
+    go('example.com')
+    const second = getTabs()!.create({ activate: false, url: 'example.org' })
+    const events: unknown[] = []
+    const unsubscribe = onPageEvent((event) => events.push(event))
+    getTabs()!.close(second)
+    FakeView.last.webContents.listeners.get('destroyed')!()
+    ctx.window.isDestroyed = () => true
+    page.webContents.listeners.get('destroyed')!()
+    unsubscribe()
+    expect(events).toEqual([])
+    expect(getTabs()!.ids()).toEqual([1])
   })
 
   it('switches, loads and closes tabs', () => {
