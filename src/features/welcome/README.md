@@ -12,7 +12,7 @@ Walks new users through setup on a welcome page over the page area: asks whether
 - The test runs only when the user reaches it or asks again, and shows each check with the CLI's message and a fix – `ui/WelcomeView.test.tsx › tests a working CLI…`, `› says what failed…`, `› shows the install steps…`
 - The Theme step appears only with a slot, after Model, and Next skips it – `ui/WelcomeView.test.tsx › has a Theme step…`, `e2e/prompt.spec.ts › a fresh profile…`
 - The Import step appears only with a slot, after Theme, never imports by itself and Next skips it – `ui/WelcomeView.test.tsx › has an Import step…`, `e2e/prompt.spec.ts › a fresh profile…`
-- The Skills step explains the Script and AI tags the prompt shows (`src/shared/result-kind.ts`); its text is written out, so rename it along with them; so are the shortcuts and what it says of tabs and the page list (list or breadcrumbs)
+- The Skills step explains the Script and AI tags the prompt shows (`src/shared/result-kind.ts`); its text is written out, so rename it along with them; so are the shortcuts and what it says of tabs, the page list (list or breadcrumbs) and adding the page with + in the prompt
 - The Prompt step names Ctrl+Tab (stacks' overview), `/history-topics off` and what is never sent (history, ADR 0032); its text is written out, so change it along with them
 - The model step changes the same setting as the prompt's picker – `ui/WelcomeView.test.tsx › picks the model strength`, `e2e/prompt.spec.ts › a fresh profile…`
 
@@ -30,4 +30,4 @@ Walks new users through setup on a welcome page over the page area: asks whether
 |---|---|---|---|
 | – | | | |
 
-Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, paired-beacon-w8n3qk · ADRs: 0015, 0016, 0018, 0031, 0032, 0036
+Spec: first-light-w5k8rd, fitting-palette-t7q3mw, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, twin-harbor-c4n8vy, even-focus-n4r7wd, slender-ribbon-u5k9wc, plain-compass-b7k2qd, tidy-annex-v5k8rd, lofty-gallery-m7r2xd, paired-beacon-w8n3qk, framed-basket-w4t9kc · ADRs: 0015, 0016, 0018, 0031, 0032, 0036

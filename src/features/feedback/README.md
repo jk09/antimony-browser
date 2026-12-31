@@ -1,10 +1,10 @@
 # feedback
 
-Lets you send feedback to the developers from the prompt (a speech-bubble icon that fills in `/feedback `, then your text and Enter) and, after a crash of the main process, the chrome UI or a page, asks in a popup whether to send a crash report; either becomes an issue in `jk09/antimony-browser`, created with your own `gh` CLI login, or, without one, through GitHub's new-issue form opened prefilled in your default browser.
+Lets you send feedback to the developers from the prompt (`/feedback`, your text and Enter) and, after a crash of the main process, the chrome UI or a page, asks in a popup whether to send a crash report; either becomes an issue in `jk09/antimony-browser`, created with your own `gh` CLI login, or, without one, through GitHub's new-issue form opened prefilled in your default browser.
 
 ## Entry points
 - IPC: `feedback:send` (UI → main, the text, 1–5000 characters; returns `{ via: 'gh' | 'form', url }`) – `ipc.ts`
-- UI: none of its own – prompt's `ui/Prompt.tsx` shows the icon and `ui/commands.ts` runs `/feedback <text>`
+- UI: none of its own – prompt's `ui/commands.ts` runs `/feedback <text>`
 - Main: `register` in `main.ts` – the IPC handler; `process.on('uncaughtException' | 'unhandledRejection')` and `app.on('render-process-gone')` record crashes; the popup (`dialog.showMessageBox`: Send report / Don’t send) shows at once, or when the window first shows for reports from an earlier run
 - Main: `main/github.ts` (`ghCommand`: `GH_PATH`, PATH, install folders; `ghCreateIssue`: fixed argv, body on stdin, 30 s; `sendIssue`: gh, else the form), `main/crash-store.ts` (pending reports, written synchronously)
 - Shared: `shared/report.ts` – issue titles and bodies, the form URL (under 8000 characters), home-folder scrubbing, stored-report parsing
@@ -14,10 +14,10 @@ Lets you send feedback to the developers from the prompt (a speech-bubble icon t
 - `gh` runs without a shell, the title as one argument and the body on stdin – `main/github.test.ts › passes the title as an argument…`
 - When `gh` fails, the prefilled form opens instead and its URL stays under GitHub's limit – `main/github.test.ts › opens the prefilled form…`, `shared/report.test.ts › shortens a long body…`
 - A crash is offered once in one popup (crashes during it join it); either answer clears the pending reports; `clean-exit` and `killed` renderers and stuck pages that navigation ended are ignored – `main.test.ts`, `e2e/feedback.spec.ts`
-- Empty, over-long or non-text feedback is rejected; `/feedback` alone sends nothing – `main.test.ts › rejects…`, `../prompt/ui/Prompt.test.tsx › the feedback icon…`
+- Empty, over-long or non-text feedback is rejected; `/feedback` alone sends nothing – `main.test.ts › rejects…`, `../prompt/ui/Prompt.test.tsx › /feedback sends…`
 
 ## Dependencies
-- Features: prompt (mounts the icon and `/feedback`, through `window.antimony.feedback`), navigation (`endedOnPurpose`)
+- Features: prompt (runs `/feedback`, through `window.antimony.feedback`), navigation (`endedOnPurpose`)
 - Electron: `dialog`, `shell.openExternal`, `app` `render-process-gone`; Node `child_process` (the user's `gh`)
 - App: `buildCommit` (`src/shared/build-info.ts`)
 - Stored data: `userData/crash-reports.json` (pending reports, at most 5, removed once answered)

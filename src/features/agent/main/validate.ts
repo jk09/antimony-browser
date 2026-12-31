@@ -7,8 +7,19 @@ import {
   type RunInput,
 } from '../ipc'
 
+/** Throws unless `data` is base64 of at most `bytes`; returns it. */
+function parseBase64(data: unknown, bytes: number, what: string): string {
+  if (typeof data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new TypeError(`${what} data must be base64`)
+  }
+  if ((data.length * 3) / 4 > bytes) throw new TypeError(`${what} is too large`)
+  return data
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const MAX_URL = 8192
 
 function parseAttachment(value: unknown): Attachment {
   if (!isRecord(value)) throw new TypeError('attachment must be an object')
@@ -17,11 +28,22 @@ function parseAttachment(value: unknown): Attachment {
   if (value['kind'] === 'image') {
     const { mediaType, data } = value
     if (!imageTypes.includes(mediaType as ImageType)) throw new TypeError('unsupported image type')
-    if (typeof data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-      throw new TypeError('image data must be base64')
+    return {
+      kind: 'image',
+      name,
+      mediaType: mediaType as ImageType,
+      data: parseBase64(data, limits.imageBytes, 'image'),
     }
-    if ((data.length * 3) / 4 > limits.imageBytes) throw new TypeError('image is too large')
-    return { kind: 'image', name, mediaType: mediaType as ImageType, data }
+  }
+  if (value['kind'] === 'pdf') {
+    return { kind: 'pdf', name, data: parseBase64(value['data'], limits.pdfBytes, 'PDF') }
+  }
+  if (value['kind'] === 'page') {
+    const { url } = value
+    if (typeof url !== 'string' || url.length > MAX_URL || !/^https?:\/\/[^\s<>]+$/i.test(url)) {
+      throw new TypeError('page address')
+    }
+    return { kind: 'page', name, url }
   }
   if (value['kind'] === 'text') {
     const text = value['text']

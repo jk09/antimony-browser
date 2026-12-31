@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react'
+import { dragPage, isWebAddress } from '../../../shared/page-drag'
 import type { StackRow, StackSummary } from '../ipc'
 import { branchesAt, trailOf } from '../shared/trail'
 import { leadsTo } from '../shared/walk'
@@ -202,6 +203,8 @@ export function Breadcrumbs({
                   tabIndex={active ? 0 : -1}
                   data-tree-item=""
                   data-row-id={row.id}
+                  draggable={isWebAddress(row.url)}
+                  onDragStart={(event) => dragPage(event.dataTransfer, row)}
                   onClick={() => onPick(row)}
                 >
                   <span className="stack-row-title">{label}</span>

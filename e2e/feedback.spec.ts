@@ -53,7 +53,7 @@ async function intercept(app: ElectronApplication) {
     )
 }
 
-test('the feedback icon sends feedback; a crashed page offers a crash report', async () => {
+test('/feedback sends feedback; a crashed page offers a crash report', async () => {
   const app = await electron.launch({
     args: [...args, `--user-data-dir=${newProfile()}`],
     env,
@@ -64,8 +64,7 @@ test('the feedback icon sends feedback; a crashed page offers a crash report', a
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
     await expect(prompt).toBeVisible()
 
-    await window.getByRole('button', { name: 'Send feedback' }).click()
-    await expect(prompt).toHaveValue('/feedback ')
+    await prompt.fill('/feedback ')
     await prompt.pressSequentially('The tabs are handy')
     await prompt.press('Escape')
     await prompt.press('Enter')

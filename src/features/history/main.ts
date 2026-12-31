@@ -9,6 +9,7 @@ import {
   complete,
   provideBookmarks,
   provideHistorySearch,
+  providePageText,
   type AttachedImage,
   type HistoryHit,
   type HistoryRecall,
@@ -712,6 +713,12 @@ export function register({ window, ipc, everyWindow, fileMenu }: MainContext): v
     const path = (href: string) => href.replace(/[?#].*$/, '')
     return visit && path(visit.url) === path(url) ? visit.pageId : null
   }
+
+  // Pages the user adds to a request. Private pages have no text here.
+  providePageText((address) => {
+    const pageId = pageIdAt(address)
+    return (pageId !== null && db.summarySource(pageId)?.text) || null
+  })
 
   // The assistant's add_bookmark and /bookmark only ever add to a note.
   provideBookmarks({

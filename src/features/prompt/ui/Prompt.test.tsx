@@ -279,11 +279,10 @@ describe('Prompt', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('the feedback icon fills in /feedback; Enter sends the text and says where it went', async () => {
+  it('/feedback sends the text and says where it went; it has no button of its own', async () => {
     const { api, box } = await openPrompt()
-    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
-    expect(box.value).toBe('/feedback ')
-    expect(document.activeElement).toBe(box)
+    expect(screen.queryByRole('button', { name: /feedback/i })).toBeNull()
+    type(box, '/feedback ')
     press(box, 'Escape')
     press(box, 'Enter')
     await act(async () => {})
@@ -357,10 +356,100 @@ describe('Prompt', () => {
     expect((await screen.findAllByRole('option'))[0]!.textContent).toContain('Script')
   })
 
-  it('returns to the input after switching page access, so ↑ asks again', async () => {
-    const { box } = await openPrompt()
-    fireEvent.click(screen.getByRole('button', { name: 'Page access off' }))
+  const openContext = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add context' }))
+    const menu = screen.getByRole('dialog', { name: 'Add context' })
+    await act(async () => {})
+    return within(menu)
+  }
+  const context = () =>
+    within(screen.getByRole('list', { name: 'Context' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+  const onPage = {
+    url: 'https://bread.example/',
+    title: 'Bread',
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+    zoom: 1,
+    covered: false,
+  }
+
+  it('adds the page on screen with +, shows it at the top and removes it with its ×', async () => {
+    const { api, box, emit } = await openPrompt()
+    act(() => emit.navigation(onPage))
+    expect(screen.queryByRole('list', { name: 'Context' })).toBeNull()
+    fireEvent.click((await openContext()).getByRole('button', { name: 'This page' }))
+    expect(api.agent.updateSettings).toHaveBeenLastCalledWith({ pageAccess: true })
+    // Back in the input, so ↑ asks again.
     expect(document.activeElement).toBe(box)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    act(() => emit.settings({ model: 'claude-sonnet-5-5', pageAccess: true, historyAccess: true }))
+    expect(context()).toEqual(['This pageBread×'])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove this page' }))
+    expect(api.agent.updateSettings).toHaveBeenLastCalledWith({ pageAccess: false })
+  })
+
+  it('adds other open pages with +, found by typing, and sends them with the request', async () => {
+    const { api, box } = await openPrompt({ stacks, stackPages })
+    const menu = await openContext()
+    fireEvent.change(menu.getByRole('searchbox'), { target: { value: 'rust book' } })
+    expect(menu.queryByRole('button', { name: 'Comments' })).toBeNull()
+    fireEvent.click(menu.getByRole('button', { name: 'The Book' }))
+    expect(context()).toEqual(['The Book×'])
+    // It isn't offered twice.
+    expect((await openContext()).queryByRole('button', { name: 'The Book' })).toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(document.activeElement).toBe(box)
+
+    type(box, 'what is it about?')
+    press(box, 'Enter')
+    await waitFor(() =>
+      expect(api.agent.run).toHaveBeenCalledWith({
+        text: 'what is it about?',
+        attachments: [{ kind: 'page', name: 'The Book', url: 'https://site.example/the-book' }],
+      }),
+    )
+    expect(screen.queryByRole('list', { name: 'Context' })).toBeNull()
+  })
+
+  it('takes dropped files, links and pages of a list, and leaves dropped text alone', async () => {
+    const { api, emit } = await openPrompt()
+    act(() => emit.navigation(onPage))
+    const card = screen.getByRole('group', { name: 'Prompt' })
+    const drop = (data: Record<string, string>, files: File[] = []) => {
+      const dataTransfer = {
+        files,
+        types: [...Object.keys(data), ...(files.length > 0 ? ['Files'] : [])],
+        getData: (name: string) => data[name] ?? '',
+      }
+      const over = fireEvent.dragOver(card, { dataTransfer })
+      expect(card.classList.contains('dropping')).toBe(!over)
+      const left = fireEvent.drop(card, { dataTransfer })
+      expect(card.classList.contains('dropping')).toBe(false)
+      return left
+    }
+    drop({ 'text/uri-list': 'https://www.a.example/x/' })
+    drop({
+      'application/x-antimony-page': JSON.stringify({ url: 'https://b.example/', title: 'B' }),
+    })
+    expect(context()).toEqual(['a.example/x×', 'B×'])
+    drop({}, [
+      new File(['one\ntwo'], 'notes.md'),
+      new File(['%PDF'], 'paper.pdf', { type: 'application/pdf' }),
+      new File([new Uint8Array([80, 75, 0, 255])], 'letter.docx'),
+    ])
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'letter.docx: only images (PNG, JPEG, GIF, WebP), PDFs and text files',
+    )
+    expect(context()).toEqual(['a.example/x×', 'B×', 'notes.md · 2 lines×', 'paper.pdf×'])
+    // The page on screen becomes "This page", which the assistant reads live.
+    drop({ 'text/uri-list': 'https://bread.example/' })
+    expect(api.agent.updateSettings).toHaveBeenLastCalledWith({ pageAccess: true })
+    expect(context()).toHaveLength(4)
+    expect(drop({ 'text/plain': 'words' })).toBe(true)
   })
 
   it('keeps the text of a command that did not run, so it can be completed or corrected', async () => {
@@ -687,9 +776,9 @@ describe('Prompt', () => {
     )
     expect(box.value).toBe('')
 
-    const pdf = new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' })
-    fireEvent.paste(box, { clipboardData: { files: [pdf], getData: () => '' } })
-    expect((await screen.findByRole('alert')).textContent).toContain('only PNG, JPEG, GIF and WebP')
+    const video = new File(['x'], 'clip.mp4', { type: 'video/mp4' })
+    fireEvent.paste(box, { clipboardData: { files: [video], getData: () => '' } })
+    expect((await screen.findByRole('alert')).textContent).toContain('only images')
   })
 
   it('Escape stops a running assistant', async () => {
@@ -701,16 +790,6 @@ describe('Prompt', () => {
     expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeTruthy()
   })
 
-  it('changes model and page access from the prompt row', async () => {
-    const { api } = await openPrompt()
-    fireEvent.change(screen.getByRole('combobox', { name: 'Model' }), {
-      target: { value: 'claude-opus-5-5' },
-    })
-    expect(api.agent.updateSettings).toHaveBeenCalledWith({ model: 'claude-opus-5-5' })
-    fireEvent.click(screen.getByRole('button', { name: 'Page access off' }))
-    expect(api.agent.updateSettings).toHaveBeenCalledWith({ pageAccess: true })
-  })
-
   it('sends queries without any key; the CLI signs in on its own', async () => {
     const { api, box } = await openPrompt()
     type(box, 'hello there')
@@ -720,18 +799,29 @@ describe('Prompt', () => {
     )
   })
 
-  it('offers exactly the three Claude model strengths in the picker', async () => {
-    const { api } = await openPrompt({ settings: { model: 'claude-opus-5-5' } })
-    const picker = screen.getByRole('combobox', { name: 'Model' }) as HTMLSelectElement
-    await waitFor(() => expect(picker.value).toBe('claude-opus-5-5'))
-    expect(within(picker).queryAllByRole('group')).toHaveLength(0)
-    expect(
-      within(picker)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Haiku 4.5', 'Sonnet 5.5', 'Opus 5.5'])
-    fireEvent.change(picker, { target: { value: 'claude-haiku-4-5' } })
+  it('offers exactly the three Claude models, nested under Claude, and names the one in use', async () => {
+    const { api, box } = await openPrompt({ settings: { model: 'claude-opus-5-5' } })
+    const button = screen.getByRole('button', { name: 'Model: Claude Opus 5.5' })
+    fireEvent.click(button)
+    const menu = within(screen.getByRole('menu', { name: 'Model' }))
+    const models = menu.getAllByRole('menuitemradio')
+    expect(models.map((model) => model.textContent)).toEqual([
+      expect.stringMatching(/^Haiku 4\.5/),
+      expect.stringMatching(/^Sonnet 5\.5/),
+      expect.stringMatching(/^Opus 5\.5/),
+    ])
+    // The keyboard starts on the model in use and walks up to the others.
+    expect(document.activeElement).toBe(models[2])
+    fireEvent.keyDown(models[2]!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(models[1])
+    const claude = menu.getByRole('menuitem', { name: 'Claude' })
+    fireEvent.click(claude)
+    expect(menu.queryAllByRole('menuitemradio')).toHaveLength(0)
+    fireEvent.click(claude)
+    fireEvent.click(menu.getByRole('menuitemradio', { name: /Haiku/ }))
     expect(api.agent.updateSettings).toHaveBeenCalledWith({ model: 'claude-haiku-4-5' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(box)
   })
 
   it('/model picks a model by short name, label or id and suggests the short names', async () => {

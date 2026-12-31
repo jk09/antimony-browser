@@ -639,11 +639,18 @@ test('the model picker offers the Claude model strengths, all run through the CL
   try {
     const window = await app.firstWindow()
     const prompt = await openPrompt(app, window)
-    const picker = window.getByRole('combobox', { name: 'Model' })
-    await expect(picker.getByRole('option')).toHaveText(['Haiku 4.5', 'Sonnet 5.5', 'Opus 5.5'])
-    await expect(picker).toHaveValue('claude-sonnet-5-5')
-    await picker.selectOption('claude-haiku-4-5')
-    await expect(picker).toHaveValue('claude-haiku-4-5')
+    const picker = window.getByRole('button', { name: /^Model:/ })
+    await expect(picker).toHaveText('Claude Sonnet 5.5')
+    await picker.click()
+    const models = window.getByRole('menu', { name: 'Model' }).getByRole('menuitemradio')
+    await expect(models).toHaveText([/^Haiku 4\.5/, /^Sonnet 5\.5/, /^Opus 5\.5/])
+    // Inside the panel: the page's view covers what is drawn beside it.
+    const panel = (await window.getByRole('complementary', { name: 'Assistant' }).boundingBox())!
+    const menu = (await window.getByRole('menu', { name: 'Model' }).boundingBox())!
+    expect(menu.x).toBeGreaterThanOrEqual(panel.x)
+    expect(menu.x + menu.width).toBeLessThanOrEqual(panel.x + panel.width)
+    await models.first().click()
+    await expect(picker).toHaveText('Claude Haiku 4.5')
 
     // The fake CLI without a model script: "open <url>" calls navigate over MCP.
     await prompt.fill(`open ${origin}/hello`)
@@ -677,7 +684,7 @@ test('a fresh profile opens the welcome page, which tests the CLI and picks the 
 
     await welcome.getByRole('button', { name: 'Next' }).click()
     await welcome.getByRole('radio', { name: /Opus 5\.5/ }).check()
-    await expect(window.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-opus-5-5')
+    await expect(window.getByRole('button', { name: 'Model: Claude Opus 5.5' })).toBeVisible()
     await welcome.getByRole('button', { name: 'Next' }).click()
     // The Theme step can be skipped; the system look stays.
     await expect(welcome).toContainText('What should the browser look like for you?')
@@ -817,8 +824,9 @@ test('with page access, the assistant reads the page and acts on it only after a
     await expect.poll(covered).toBe(true)
 
     await openPrompt(app, window)
-    await window.getByRole('button', { name: 'Page access off' }).click()
-    await expect(window.getByRole('button', { name: 'Page access on' })).toBeVisible()
+    await window.getByRole('button', { name: 'Add context' }).click()
+    await window.getByRole('button', { name: 'This page' }).click()
+    await expect(window.getByRole('list', { name: 'Context' })).toContainText('This pageForm')
     await prompt.fill('search for cats, then go to hello')
     await prompt.press('Enter')
 
@@ -848,6 +856,52 @@ test('with page access, the assistant reads the page and acts on it only after a
     // The click followed the link.
     await expect.poll(() => pageUrls(app)).toEqual([`${origin}/hello`])
     await expect(window.getByRole('alertdialog')).toBeHidden()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a page dragged from the list and one picked with + go with the request, as history has them', async () => {
+  script = () => [{ type: 'text', text: 'Compared.' }]
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    const prompt = await openPrompt(app, window)
+    for (const path of ['hello', 'other', 'form']) {
+      await prompt.fill(`${origin}/${path}`)
+      await prompt.press('Enter')
+      await expect.poll(() => pageUrls(app)).toContain(`${origin}/${path}`)
+      await expect(window.getByTestId('page-info')).toContainText(`/${path}`)
+      // History reads the page a moment after it loaded.
+      await expect
+        .poll(() =>
+          window.evaluate(async () => {
+            const { antimony } = globalThis as unknown as { antimony: AntimonyApi }
+            return (await antimony.history.current())?.title ?? ''
+          }),
+        )
+        .not.toBe('')
+    }
+    const context = window.getByRole('list', { name: 'Context' }).getByRole('listitem')
+    await window.getByRole('button', { name: 'Add context' }).click()
+    await window.getByRole('searchbox', { name: 'Find an open page' }).fill('test page')
+    await window.keyboard.press('Enter')
+    await expect(context).toHaveText([/^Test page/])
+    // The page on screen, dragged from the list of pages, is read live.
+    await window
+      .getByRole('treeitem', { name: 'Form' })
+      .dragTo(window.getByRole('group', { name: 'Prompt' }))
+    await expect(context).toHaveText([/^This pageForm/, /^Test page/])
+    await window.getByRole('button', { name: 'Remove this page' }).click()
+    await expect(context).toHaveText([/^Test page/])
+
+    await prompt.fill('what does it say?')
+    await prompt.press('Enter')
+    await expect(window.getByRole('region', { name: 'Conversation' })).toContainText('Compared.')
+    await expect(context).toHaveCount(0)
+    const sent = JSON.stringify(requests[0]!.body.messages[0]!.content)
+    expect(sent).toContain('<attached_page>')
+    expect(sent).toContain('Hello from the test server')
   } finally {
     await app.close()
   }

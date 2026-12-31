@@ -1,5 +1,6 @@
 // The current stack's pages as a tree, used by the tab list and by the branches of the breadcrumbs.
 import { useMemo, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
+import { dragPage, isWebAddress } from '../../../shared/page-drag'
 import type { StackRow, StacksState, StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { leadsTo, walk, type Step } from '../shared/walk'
@@ -89,6 +90,8 @@ function Row({
       tabIndex={active ? 0 : -1}
       data-tree-item=""
       data-row-id={row.id}
+      draggable={isWebAddress(row.url)}
+      onDragStart={(event) => dragPage(event.dataTransfer, row)}
       onClick={() => onPick(row)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
