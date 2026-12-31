@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Signing in through a pop-up ("Sign in with Google") works |
 | **Spec ID** | returning-envoy-d7p4kx |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 13:30 +00:00 |
-| **Last updated** | 2026-12-31 13:30 +00:00 |
+| **Last updated** | 2026-12-31 13:56 +00:00 |
 | **Affected features** | navigation, stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0049](../adr/0049-keep-pop-ups-linked-with-the-page-that-opened-them.md), [branching-trail-k4w9zp](./branching-trail-k4w9zp.md) (this reverses its non-goal 4) |
@@ -64,7 +64,7 @@
 - [x] A pop-up's message reaches the page that opened it, and its tab closes
 - [x] The same for a pop-up opened empty
 - [x] New-tab links load once and have no opener
-- [ ] Signing in with Google at archive.org works (needs a Google account)
+- [ ] Signing in with Google at archive.org works (left to the owner: it needs a Google account; checked up to Google's form, which has its opener)
 
 ## 12. Testing / Verification
 
