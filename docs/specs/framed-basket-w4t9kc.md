@@ -6,15 +6,15 @@
 | --- | --- |
 | **Feature name** | The prompt shows what a request takes along as removable items, adds to it with + or by drag and drop, and names its model in a nested menu |
 | **Spec ID** | framed-basket-w4t9kc |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 13:55 +00:00 |
-| **Last updated** | 2026-12-31 14:00 +00:00 |
+| **Last updated** | 2026-12-31 14:45 +00:00 |
 | **Affected features** | prompt, agent, history, stacks, feedback, welcome |
 | **Target release** | – |
-| **Related links** | ADR 0004, ADR 0015, ADR 0050 |
+| **Related links** | PR #204, ADR 0004, ADR 0015, ADR 0050 |
 
 **Status definitions:**
 - **Draft:** The spec is being written or reviewed. The scope may still change.
