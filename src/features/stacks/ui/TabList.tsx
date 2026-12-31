@@ -332,7 +332,11 @@ export function TabList({
               ? 'Show pages as a list at the left'
               : 'Show pages as breadcrumbs above the page'
           }
-          onClick={() => api.stacks.setBreadcrumbs(!breadcrumbs).catch(report)}
+          onClick={() => {
+            // Asked for here, so the list shows even where a small window starts without it.
+            onReveal?.()
+            api.stacks.setBreadcrumbs(!breadcrumbs).catch(report)
+          }}
         >
           <LayoutIcon breadcrumbs={!breadcrumbs} />
         </button>
