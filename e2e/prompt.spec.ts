@@ -812,7 +812,7 @@ test('with page access, the assistant reads the page and acts on it only after a
     // Shown simplified: it reads the page underneath, and acting gives the page itself back.
     const form = app.windows().find((candidate) => candidate.url() === `${origin}/form`)!
     await form.evaluate(() => document.body.append('Words enough to simplify the page. '.repeat(3)))
-    await window.locator('.viewer-button').click()
+    await window.locator('.ribbon').getByRole('button', { name: 'Viewer mode' }).click()
     const covered = () => form.evaluate(() => document.body.inert)
     await expect.poll(covered).toBe(true)
 

@@ -33,14 +33,11 @@ export function clampWidth(requested: number): number {
  */
 export function AssistantPanel({
   startShown = true,
-  pageActions,
   notice,
   conversation,
 }: {
   /** Whether it is shown at first. */
   startShown?: boolean
-  /** Beside the page's title: what can be done with the page (viewer's button). */
-  pageActions?: ReactNode
   /** Above the conversation, under the page's title (passwords' offer to save a login, history's note editor). */
   notice?: ReactNode
   /** Gets a function that puts text in the prompt, for the user to run. */
@@ -206,7 +203,6 @@ export function AssistantPanel({
             <span className="assistant-page-title">{title || 'New tab'}</span>
             {navigation?.title && <span className="assistant-page-url">{navigation.url}</span>}
           </div>
-          {pageActions}
         </header>
         {notice}
         <div className="assistant-body">{hasConversation && conversation?.(fillPrompt)}</div>

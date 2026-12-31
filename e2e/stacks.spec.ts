@@ -528,9 +528,6 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     const b = await pageWindow(app, '/b')
     await b.getByRole('link', { name: 'to C', exact: true }).click()
     await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
-    await expect(
-      window.locator('.stacks-panel').getByRole('button', { name: 'Reload page' }),
-    ).toHaveAttribute('title', /Reload page \((Ctrl|Cmd)\+R\)/)
 
     // Ctrl+W in the page closes the active page; its parent is shown.
     await pageWindow(app, '/c')

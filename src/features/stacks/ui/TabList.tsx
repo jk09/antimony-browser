@@ -184,8 +184,7 @@ export function TabList({
     if (!breadcrumbs && !onSystem) api.navigation[direction]().catch(report)
   }
 
-  // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI) do what the
-  // buttons do.
+  // Ctrl/Cmd+R, +N, +T, +W and +E from main (caught in the page or the chrome UI).
   const commands = useRef({
     reload,
     newStack,
@@ -303,35 +302,18 @@ export function TabList({
             <WindowIcon back />
           </button>
         ) : (
-          <>
-            <button
-              type="button"
-              className="stack-action"
-              aria-label="Open in a new window"
-              title={
-                running
-                  ? 'Stop the assistant first to move the tab'
-                  : 'Open this tab in a new window'
-              }
-              disabled={!canOpenWindow}
-              onClick={openWindow}
-            >
-              <WindowIcon />
-            </button>
-            <button
-              type="button"
-              className="stack-action"
-              aria-label="New tab"
-              title={
-                running ? 'Stop the assistant first to open a tab' : `New tab (${hint('new')})`
-              }
-              aria-keyshortcuts={ariaShortcut('new')}
-              disabled={running}
-              onClick={newStack}
-            >
-              +
-            </button>
-          </>
+          <button
+            type="button"
+            className="stack-action"
+            aria-label="Open in a new window"
+            title={
+              running ? 'Stop the assistant first to move the tab' : 'Open this tab in a new window'
+            }
+            disabled={!canOpenWindow}
+            onClick={openWindow}
+          >
+            <WindowIcon />
+          </button>
         )}
         <button
           ref={glass}
@@ -346,17 +328,6 @@ export function TabList({
           onClick={() => (search ? endSearch() : openSearch())}
         >
           <SearchIcon />
-        </button>
-        <button
-          type="button"
-          className="stack-action"
-          aria-label="Reload page"
-          title={`Reload page (${hint('reload')})`}
-          aria-keyshortcuts={ariaShortcut('reload')}
-          disabled={activeId === null || onSystem}
-          onClick={reload}
-        >
-          ↻
         </button>
         <button
           type="button"
