@@ -244,7 +244,7 @@ describe('Breadcrumbs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mute Page 3' }))
     expect(api.stacks.setMuted).toHaveBeenCalledWith('s1', true)
     const close = screen.getByRole('button', { name: 'Close Page 3' }) as HTMLButtonElement
-    expect(close.title).toBe('Close page (Ctrl+W)')
+    expect(close.title).toBe('Close page (Ctrl+W)\nClose with child pages (Ctrl+Alt+W)')
     act(() => emit.state({ ...idleState, status: 'running' }))
     expect(close.disabled).toBe(true)
     act(() => emit.state(idleState))
@@ -256,7 +256,7 @@ describe('Breadcrumbs', () => {
   it('shows closed pages go one after another and offers Undo', async () => {
     const { api, emit } = await renderPanel(state(all, 2))
     vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: 'Close Page 2' }))
+    act(() => emit.stackCommand('close-branch'))
     const closed = { id: 7, title: 'Page 2', children: 1 }
     act(() => emit.stacks({ ...state([row(1, 0), row(4, 1), row(5, 2)], 1), closed }))
     const leaving = [...document.querySelectorAll<HTMLElement>('.crumb-step.leaving')]

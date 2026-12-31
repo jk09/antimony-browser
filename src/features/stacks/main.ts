@@ -62,7 +62,7 @@ import { StackFolders } from './main/folders'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
 import { reopenNode, stackFromRecord } from './shared/recorded'
 import {
-  isHeldToggle,
+  isHeldRepeat,
   OVERVIEW_SHORTCUT,
   overviewKeyFor,
   pageStepFor,
@@ -83,12 +83,8 @@ import { parseStoredStacks, STACKS_FILE_VERSION, type StoredStacks } from './sha
 import {
   backTarget,
   branchOf,
-  canRejoin,
-  cutAround,
-  type CutBranch,
   deriveName,
   forwardTarget,
-  isAboveActive,
   MAX_STACKS,
   navigated,
   newStack,
@@ -97,8 +93,8 @@ import {
   pageOutline,
   pageRefs,
   prune,
-  rejoin,
   removeBranch,
+  removeNode,
   restoreBranch,
   rows,
   setTitle,
@@ -247,8 +243,6 @@ export function register({
         stack: LookedStack
         /** The closed pages; null when the stack's root, so the whole stack, was closed. */
         branch: StackNode[] | null
-        /** Set when the page shown was under the closed one, and so was kept. */
-        cut: CutBranch | null
         /** The page the stack showed when it was closed. */
         activeId: number | null
         /** The stack's place in the order. */
@@ -261,9 +255,9 @@ export function register({
   /** The last close as the UI may offer to undo it: not once what it belongs to is gone or back. */
   const undoable = () => {
     if (!undo) return null
-    const { stack, branch, cut } = undo
+    const { stack, branch } = undo
     if (!branch) return stacks.has(stack.id) ? null : undo
-    const possible = cut ? canRejoin(stack, cut) : stack.nodes[branch[0]!.parentId!] !== undefined
+    const possible = stack.nodes[branch[0]!.parentId!] !== undefined
     return possible && stacks.get(stack.id) === stack ? undo : null
   }
 
@@ -1034,18 +1028,12 @@ export function register({
       if (stack) closeAndSwitch(stack)
       return stack !== undefined
     },
-    // Like the page's × in the tree, in any stack: the root closes the stack; a stack without a
-    // live tab only moves its active page (its tab loads it when switched to).
-    closePage: (name, ref) => {
+    // Like the page's × in the tree or, with its children, Ctrl/Cmd+Alt+W, in any stack.
+    closePage: (name, ref, children) => {
       const stack = byName(name)
       const row = stack && pageRefs(rows(stack)).find((candidate) => candidate.ref === ref)
       if (!stack || !row) return false
-      if (row.id === stack.rootId) {
-        closeAndSwitch(stack)
-        return true
-      }
-      if (removeBranch(stack, row.id) && tabOfStack.has(stack.id)) goToNode(stack, stack.activeId!)
-      changed()
+      closePages(stack, row.id, children)
       return true
     },
     folders: {
@@ -1102,6 +1090,20 @@ export function register({
   const closeAndSwitch = (stack: Stack, next?: Stack) => {
     if (stack.id === currentId) moveOn(() => closeStack(stack), next)
     else closeStack(stack)
+    changed()
+  }
+
+  /**
+   * Closes a page of any stack, alone or with its branch; with its last page the stack goes. When
+   * the page it shows closed, a stack without a live tab loads the next one once switched to.
+   */
+  const closePages = (stack: Stack, nodeId: number, branch: boolean) => {
+    if (nodeId === stack.rootId && (branch || nodeCount(stack) === 1)) {
+      closeAndSwitch(stack)
+      return
+    }
+    const wasActive = (branch ? removeBranch : removeNode)(stack, nodeId)
+    if (wasActive && tabOfStack.has(stack.id)) goToNode(stack, stack.activeId!)
     changed()
   }
 
@@ -1164,6 +1166,7 @@ export function register({
     })
     own.ipc.handle(channels.goToNode, (value) => goToNodeOf(own.stack, value))
     own.ipc.handle(channels.closeNode, (value) => closeNodeOf(own.stack, value))
+    own.ipc.handle(channels.closeBranch, (value) => closeBranchOf(own.stack, value))
     // `@name` in the window's prompt: a stack shown in another window stays there.
     own.ipc.handle(channels.switch, (value) => {
       if (value === SYSTEM_STACK && system.size > 0) return raiseSystemPage(system.active)
@@ -1345,16 +1348,23 @@ export function register({
     // The next stack's page took the keyboard; while the overview covers it, it goes back there.
     if (overview) window.webContents.focus()
   })
-  const closeNodeOf = (stack: LookedStack | null, value: unknown) => {
+  const nodeIn = (channel: string, stack: LookedStack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
-      throw new TypeError(`${channels.closeNode} expects a node of the current tab`)
+      throw new TypeError(`${channel} expects a node of the current tab`)
     }
-    const { activeId } = stack
-    // The page on screen stays open when one above it is closed.
-    const cut = isAboveActive(stack, value) ? cutAround(stack, value) : null
-    const branch = cut?.nodes ?? branchOf(stack, value)
+    return { stack, nodeId: value }
+  }
+  const closeNodeOf = (shown: LookedStack | null, value: unknown) => {
+    const { stack, nodeId } = nodeIn(channels.closeNode, shown, value)
+    undo = null
+    closePages(stack, nodeId, false)
+  }
+  const closeBranchOf = (shown: LookedStack | null, value: unknown) => {
+    const { stack, nodeId } = nodeIn(channels.closeBranch, shown, value)
+    const branch = branchOf(stack, nodeId)
     const { title, url } = branch[0]!
-    const whole = !cut && value === stack.rootId
+    const whole = nodeId === stack.rootId
+    const last = whole && stack.id === currentId && !nextStack()
     undo =
       branch.length < 2
         ? null
@@ -1364,23 +1374,20 @@ export function register({
             children: branch.length - 1,
             stack,
             branch: whole ? null : branch,
-            cut,
-            activeId,
+            activeId: stack.activeId,
             index: inOrder().indexOf(stack),
             opened: null,
           }
-    if (whole) {
-      const last = stack.id === currentId && !nextStack()
-      closeAndSwitch(stack)
-      if (undo && last) undo.opened = currentId
-      return
-    }
-    if (!cut && removeBranch(stack, value)) goToNode(stack, stack.activeId!)
-    changed()
+    closePages(stack, nodeId, true)
+    if (undo && last) undo.opened = currentId
   }
   ipc.handle(channels.closeNode, (value) => {
     if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
     closeNodeOf(current(), value)
+  })
+  ipc.handle(channels.closeBranch, (value) => {
+    if (system.shown) return closeSystemPage(parseSystemNode(channels.closeBranch, value))
+    closeBranchOf(current(), value)
   })
   const undoClose = (value: unknown) => {
     const closed = undoable()
@@ -1388,10 +1395,9 @@ export function register({
       throw new TypeError(`${channels.undoClose} expects the id of the last close`)
     }
     undo = null
-    const { stack, branch, cut, activeId } = closed
+    const { stack, branch, activeId } = closed
     if (branch) {
-      if (cut) rejoin(stack, cut)
-      else restoreBranch(stack, branch)
+      restoreBranch(stack, branch)
       // Back to the page shown before, unless the user has moved on from the one shown instead.
       const back =
         branch.some(({ id }) => id === activeId) && stack.activeId === branch[0]!.parentId
@@ -1523,7 +1529,11 @@ export function register({
     if (own) raise(window)
     if (!name.startsWith('overview')) {
       // A page that can't be seen is neither closed, reloaded nor left.
-      if (overview && ['close-page', 'reload', 'page-back', 'page-forward'].includes(name)) return
+      if (
+        overview &&
+        ['close-page', 'close-branch', 'reload', 'page-back', 'page-forward'].includes(name)
+      )
+        return
       showOverview(false)
     }
     // Right after a switch the new order must be there first: Ctrl+Tab steps through it.
@@ -1550,6 +1560,12 @@ export function register({
       label: 'Close Page',
       accelerator: 'CmdOrCtrl+W',
       click: () => command('close-page'),
+    },
+    {
+      id: 'stacks-close-branch',
+      label: 'Close Page with Child Pages',
+      accelerator: 'CmdOrCtrl+Alt+W',
+      click: () => command('close-branch'),
     },
     {
       id: 'stacks-focus-tree',
@@ -1615,7 +1631,7 @@ export function register({
         if (!input.isAutoRepeat) command(pageStep, owner())
         return
       }
-      if (isHeldToggle(input, process.platform)) return event.preventDefault()
+      if (isHeldRepeat(input, process.platform)) return event.preventDefault()
       const name = stackCommandFor(input, process.platform)
       if (name === null) return
       event.preventDefault()

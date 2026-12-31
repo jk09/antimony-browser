@@ -18,6 +18,7 @@ const menus = [
     children: [
       item('stacks-reload', 'Reload Page', { accelerator: 'Ctrl+R' }),
       item('stacks-close-page', 'Close Page'),
+      item('stacks-close-branch', 'Close Page with Child Pages'),
       item('find', 'Find', { accelerator: 'Ctrl+F' }),
       item('brand-new', 'Brand New'),
       item(undefined, 'No Id'),
@@ -38,7 +39,7 @@ describe('ribbonFolders', () => {
       items.map(({ label, separated }) => (separated ? `| ${label}` : label)),
     ])
     expect(shown).toEqual([
-      ['page', ['Find', '| Close Page']],
+      ['page', ['Find', '| Close Page', 'Close Page with Child Pages']],
       ['view', ['Larger Interface', '| Close Window']],
       ['more', ['Appearance', '| Brand New', 'No Id', '| Quit']],
     ])

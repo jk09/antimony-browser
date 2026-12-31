@@ -399,7 +399,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     // would keep the hint row, which moves the page, though the page has the keyboard.
     await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await expect.poll(pageBox).toEqual(under)
-    await pressCtrl(app, 'F', 'page', true)
+    await pressCtrl(app, 'F', 'page', 'shift')
     const overlay = await openedOverlay()
     const box = overlay.getByRole('combobox')
     await expect(box).toBeFocused()
@@ -450,10 +450,11 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect.poll(() => overlays().length).toBe(0)
     await expect.poll(pageBox).toEqual(under)
 
-    // Closing B takes both branches; Undo brings them back.
+    // Ctrl+Alt+W on B takes both branches; Undo brings them back.
     await trail.getByText('Page B').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
-    await window.getByRole('button', { name: 'Close Page B' }).click()
+    await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
+    await pressCtrl(app, 'W', 'page', 'alt')
     await expect.poll(crumbs).toEqual(['Page A*'])
     await window.getByRole('button', { name: 'Undo' }).click()
     await expect.poll(crumbs).toEqual(['Page A', 'Page B*', 'Page C2'])
@@ -578,11 +579,11 @@ const pressCtrl = (
   app: ElectronApplication,
   keyCode: string,
   target: 'page' | 'ui',
-  shift = false,
+  extra?: 'shift' | 'alt',
 ) =>
   app.evaluate(
-    ({ BrowserWindow }, { keyCode, target, shift }) => {
-      const modifiers: ('control' | 'shift')[] = shift ? ['control', 'shift'] : ['control']
+    ({ BrowserWindow }, { keyCode, target, extra }) => {
+      const modifiers: ('control' | 'shift' | 'alt')[] = extra ? ['control', extra] : ['control']
       const window = BrowserWindow.getAllWindows()[0]!
       const [view] = window.contentView.children
       const contents =
@@ -591,10 +592,10 @@ const pressCtrl = (
       contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
       contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
     },
-    { keyCode, target, shift },
+    { keyCode, target, extra },
   )
 
-test('closes pages with × and Ctrl+W and opens new stacks at the home page with Ctrl+N', async () => {
+test('closes pages with ×, Ctrl+W and Ctrl+Alt+W and opens new stacks at the home page with Ctrl+N', async () => {
   const profile = newProfile()
   const app = await electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
   try {
@@ -629,7 +630,7 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(titles).toEqual(['Page A', 'Page C'])
     expect(await shownUrl(app)).toBe(`${origin}/c`)
 
-    // The × of the page on screen closes it with everything below it: they go one after another,
+    // Ctrl+Alt+W closes the page on screen with everything below it: they go one after another,
     // the leaf first, and Undo brings them back with the page that was shown.
     await tree.getByText('Page A').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
@@ -640,7 +641,8 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/c2`)
     await tree.getByText('Page B').click()
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
-    await closeB()
+    await expect(tree.locator('[aria-current="page"]')).toContainText('Page B')
+    await pressCtrl(app, 'W', 'page', 'alt')
     await expect(tree.locator('.stack-row.leaving')).toHaveCount(2)
     await expect.poll(titles).toEqual(['Page A', 'Page C'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
@@ -649,9 +651,12 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     await expect.poll(titles).toEqual(['Page A', 'Page C', 'Page B', 'Page C2'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/b`)
     await expect(window.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+
+    // Its × closes only the page itself, and the page opened from it moves up.
     await closeB()
-    await expect.poll(titles).toEqual(['Page A', 'Page C'])
+    await expect.poll(titles).toEqual(['Page A', 'Page C', 'Page C2'])
     await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await expect(window.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 
     // Ctrl+N opens a new stack at the home page.
     await prompt.fill(`/home ${origin}/c2`)

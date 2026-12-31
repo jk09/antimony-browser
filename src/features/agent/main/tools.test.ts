@@ -429,37 +429,45 @@ describe('close_page', () => {
     },
   ]
 
-  it('names the branch it closes; the root closes the stack', () => {
+  it('names what it closes: one page, its branch, or with the last page the stack', () => {
     expect(toolNamed('close_page')).toMatchObject({ kind: 'stack', replayable: false })
-    expect(describeClosePage(stacks, '@docs/manual')).toBe('Close @docs/manual and 1 page below it')
-    expect(describeClosePage(stacks, 'docs/faq')).toBe('Close @docs/faq')
-    expect(describeClosePage(stacks, '@docs/home')).toBe(
-      'Close @docs/home, the first page: the whole tab @docs',
-    )
-    expect(describeClosePage(stacks, '@docs/nope')).toBe('Close @docs/nope')
+    const describe = (page: string, children: boolean) => describeClosePage(stacks, page, children)
+    expect(describe('@docs/manual', false)).toBe('Close @docs/manual')
+    expect(describe('@docs/manual', true)).toBe('Close @docs/manual and 1 page below it')
+    expect(describe('docs/faq', true)).toBe('Close @docs/faq')
+    expect(describe('@docs/home', false)).toBe('Close @docs/home')
+    const whole = 'Close @docs/home, the first page: the whole tab @docs'
+    expect(describe('@docs/home', true)).toBe(whole)
+    const only = [{ ...stacks[0]!, pages: [page('home', 0)] }]
+    expect(describeClosePage(only, '@docs/home', false)).toBe(whole)
+    expect(describe('@docs/nope', false)).toBe('Close @docs/nope')
   })
 
   it('closes through the port and reports; unknown pages fail', async () => {
-    const closed: string[][] = []
+    const closed: unknown[][] = []
     const port = {
       open: () => {},
       list: () => stacks,
       switch: () => true,
       close: () => true,
-      closePage: (name: string, ref: string) => closed.push([name, ref]) > 0,
+      closePage: (...args: [name: string, ref: string, children: boolean]) => closed.push(args) > 0,
       move: () => true,
       mute: () => 0,
       rename: () => null,
     }
-    expect(
-      (await executeTool(null, 'close_page', { page: '@docs/faq' }, { stacks: port })).text,
-    ).toBe('Closed @docs/faq.')
-    expect(
-      (await executeTool(null, 'close_page', { page: '@docs/home' }, { stacks: port })).text,
-    ).toBe('Closed @docs/home, the first page, with the whole tab.')
+    const close = async (input: { page: string; children?: boolean }) =>
+      (await executeTool(null, 'close_page', input, { stacks: port })).text
+    expect(await close({ page: '@docs/manual' })).toBe('Closed @docs/manual.')
+    expect(await close({ page: '@docs/manual', children: true })).toBe(
+      'Closed @docs/manual and 1 page below it.',
+    )
+    expect(await close({ page: '@docs/home', children: true })).toBe(
+      'Closed @docs/home, the first page, with the whole tab.',
+    )
     expect(closed).toEqual([
-      ['docs', 'faq'],
-      ['docs', 'home'],
+      ['docs', 'manual', false],
+      ['docs', 'manual', true],
+      ['docs', 'home', true],
     ])
     await expect(
       executeTool(null, 'close_page', { page: '@news/x' }, { stacks: port }),

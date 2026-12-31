@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isHeldToggle,
+  isHeldRepeat,
   overviewKeyFor,
   pageStepFor,
   shortcutLabel,
@@ -11,6 +11,7 @@ import {
 const key = (k: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
   key: k,
+  code: '',
   control: true,
   meta: false,
   alt: false,
@@ -42,14 +43,33 @@ describe('stack shortcuts', () => {
     expect(stackCommandFor(key('r', { control: false }), 'linux')).toBeNull()
   })
 
+  it('closes the branch with Ctrl/Cmd+Alt+W, once however long it is held', () => {
+    const w = (extra: Partial<KeyInput> = {}) => key('w', { code: 'KeyW', alt: true, ...extra })
+    expect(stackCommandFor(w(), 'win32')).toBe('close-branch')
+    expect(stackCommandFor(w({ shift: true }), 'win32')).toBeNull()
+    const mac = { key: '∑', control: false, meta: true }
+    expect(stackCommandFor(w(mac), 'darwin')).toBe('close-branch')
+    expect(stackCommandFor(w({ isAutoRepeat: true }), 'win32')).toBeNull()
+    expect(isHeldRepeat(w({ isAutoRepeat: true }), 'win32')).toBe(true)
+    expect(shortcutLabel('close-branch', 'win32')).toBe('Ctrl+Alt+W')
+    expect(shortcutLabel('close-branch', 'darwin')).toBe('Cmd+Alt+W')
+  })
+
+  it('leaves AltGr+W alone where it types a character (Czech and Slovak layouts)', () => {
+    const pipe = { code: 'KeyW', alt: true }
+    expect(stackCommandFor(key('|', pipe), 'win32')).toBeNull()
+    // How Chromium reports it on Windows, for Ctrl+Alt+W too.
+    expect(stackCommandFor(key('|', { code: 'KeyW', control: false }), 'win32')).toBeNull()
+  })
+
   it('toggles the panel with Ctrl/Cmd+B, not with Alt, and tells a held key apart', () => {
     expect(stackCommandFor(key('b'), 'linux')).toBe('toggle-panel')
     expect(stackCommandFor(key('b', { control: false, meta: true }), 'darwin')).toBe('toggle-panel')
     expect(stackCommandFor(key('b', { alt: true }), 'win32')).toBeNull()
     expect(stackCommandFor(key('b', { isAutoRepeat: true }), 'linux')).toBeNull()
-    expect(isHeldToggle(key('b', { isAutoRepeat: true }), 'linux')).toBe(true)
-    expect(isHeldToggle(key('b'), 'linux')).toBe(false)
-    expect(isHeldToggle(key('w', { isAutoRepeat: true }), 'linux')).toBe(false)
+    expect(isHeldRepeat(key('b', { isAutoRepeat: true }), 'linux')).toBe(true)
+    expect(isHeldRepeat(key('b'), 'linux')).toBe(false)
+    expect(isHeldRepeat(key('w', { isAutoRepeat: true }), 'linux')).toBe(false)
   })
 
   it('maps Alt+← and Alt+→ to the pages beside the current one, Cmd+[ and Cmd+] on macOS', () => {

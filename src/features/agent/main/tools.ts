@@ -185,10 +185,10 @@ export interface StackPort {
   /** Closes the named stack (the current one: the most recent becomes current); false if none. */
   close(name: string): boolean
   /**
-   * Closes the page `ref` of the named stack with its branch (the root: the whole stack); false if
-   * there is no such page.
+   * Closes the page `ref` of the named stack, with `children` also its branch (the root: the whole
+   * stack); false if there is no such page.
    */
-  closePage(name: string, ref: string): boolean
+  closePage(name: string, ref: string, children: boolean): boolean
   /** The folders the stacks are in. */
   folders?: FolderPort
 }
@@ -796,28 +796,34 @@ export function pageBranch(
   return { stack, ref, root: depth === 0, below }
 }
 
+/** What close_page closes: the page, the pages below it (`children`) or, with its last page, the tab. */
+function closedWith(branch: NonNullable<ReturnType<typeof pageBranch>>, children: boolean) {
+  const { below } = branch
+  return {
+    target: `@${branch.stack.name}/${branch.ref}`,
+    tab: branch.root && (children || below === 0),
+    below: children && below > 0 ? ` and ${below} ${below === 1 ? 'page' : 'pages'} below it` : '',
+  }
+}
+
 /** The approval line for close_page, with what else it closes. */
-export function describeClosePage(stacks: StackInfo[], page: string): string {
+export function describeClosePage(stacks: StackInfo[], page: string, children: boolean): string {
   const branch = pageBranch(stacks, page)
   if (!branch) return `Close ${page}`
-  const target = `@${branch.stack.name}/${branch.ref}`
-  if (branch.root) return `Close ${target}, the first page: the whole tab @${branch.stack.name}`
-  if (branch.below === 0) return `Close ${target}`
-  return `Close ${target} and ${branch.below} ${branch.below === 1 ? 'page' : 'pages'} below it`
+  const { target, tab, below } = closedWith(branch, children)
+  if (tab) return `Close ${target}, the first page: the whole tab @${branch.stack.name}`
+  return `Close ${target}${below}`
 }
 
 function closePage(stacks: StackPort | null, input: Input): ToolOutput {
   if (!stacks) throw new ToolError('Tabs are not available.')
   const page = String(input['page'])
+  const children = input['children'] === true
   const branch = pageBranch(stacks.list(), page)
   if (!branch) throw new ToolError(`No page ${page}. Call list_tabs with the tab to see its pages.`)
-  stacks.closePage(branch.stack.name, branch.ref)
-  const target = `@${branch.stack.name}/${branch.ref}`
-  if (branch.root) return { text: `Closed ${target}, the first page, with the whole tab.` }
-  const below =
-    branch.below === 0
-      ? ''
-      : ` and ${branch.below} ${branch.below === 1 ? 'page' : 'pages'} below it`
+  stacks.closePage(branch.stack.name, branch.ref, children)
+  const { target, tab, below } = closedWith(branch, children)
+  if (tab) return { text: `Closed ${target}, the first page, with the whole tab.` }
   return { text: `Closed ${target}${below}.` }
 }
 

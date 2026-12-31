@@ -310,6 +310,7 @@ export function fakeApi(
       setFolderView: vi.fn(async (_folderView: boolean) => {}),
       setLook: vi.fn(async (_stackId: string, _look: object) => {}),
       closeNode: vi.fn(async (_nodeId: number) => {}),
+      closeBranch: vi.fn(async (_nodeId: number) => {}),
       undoClose: vi.fn(async (_closedId: number) => {}),
       home: vi.fn(async () => home),
       setHome: vi.fn(async (url: string | null) => {

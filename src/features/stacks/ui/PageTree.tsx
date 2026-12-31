@@ -4,7 +4,7 @@ import { dragPage, isWebAddress } from '../../../shared/page-drag'
 import type { StackRow, StacksState, StackSummary } from '../ipc'
 import { guides, type Guide } from '../shared/guides'
 import { leadsTo, walk, type Step } from '../shared/walk'
-import { ariaShortcut, AudioButton, hint, pageStepHint } from './parts'
+import { ariaShortcut, AudioButton, closeHint, hint, pageStepHint } from './parts'
 
 const LANE_PX = 12
 /** Deeper branches share the last lane, so titles keep their room. */
@@ -114,7 +114,7 @@ function Row({
         type="button"
         className="stack-row-close"
         aria-label={`Close ${label}`}
-        title={active ? `Close page (${hint('close-page')})` : 'Close page'}
+        title={active ? closeHint() : 'Close page'}
         aria-keyshortcuts={active ? ariaShortcut('close-page') : undefined}
         tabIndex={active ? 0 : -1}
         disabled={!onClose}

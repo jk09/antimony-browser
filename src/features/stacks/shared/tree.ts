@@ -343,6 +343,32 @@ export function branchOf(stack: Stack, nodeId: number): StackNode[] {
 }
 
 /**
+ * Removes one node; the pages opened from it move up to the page it was opened from. When it is the
+ * root, its first child takes its place, over the others: a page is never under a newer one. If it
+ * was the active node its parent becomes active (the root's: the child visited last); returns
+ * whether that happened (the caller loads that page).
+ */
+export function removeNode(stack: Stack, nodeId: number): boolean {
+  const node = stack.nodes[nodeId]
+  const heir = node && stack.nodes[node.parentId ?? node.children[0] ?? -1]
+  if (!heir) throw new RangeError('removeNode expects a node of a tab with other pages')
+  const wasActive = stack.activeId === nodeId
+  const next = node.parentId ?? forwardTarget(stack)
+  const moved = node.children.filter((id) => id !== heir.id)
+  for (const id of moved) stack.nodes[id]!.parentId = heir.id
+  heir.children = [...heir.children.filter((id) => id !== nodeId), ...moved].sort((a, b) => a - b)
+  if (node.parentId === null) {
+    heir.parentId = null
+    stack.rootId = heir.id
+    // It isn't the home page a new stack opened at: the stack is named after it.
+    delete stack.startRoot
+  }
+  delete stack.nodes[nodeId]
+  if (wasActive) stack.activeId = next
+  return wasActive
+}
+
+/**
  * Removes a node below the root and every node under it. If the active node was among them its
  * parent becomes active; returns whether that happened (the caller loads the parent).
  */
@@ -368,68 +394,4 @@ export function restoreBranch(stack: Stack, branch: StackNode[]): void {
   if (!parent) throw new RangeError('restoreBranch expects a branch whose parent is in the tab')
   for (const node of branch) stack.nodes[node.id] = node
   parent.children = [...parent.children, top!.id].sort((a, b) => a - b)
-}
-
-/** What `cutAround` took out, and what `rejoin` needs to put it back. */
-export interface CutBranch {
-  /** The closed page first, parents before their children. */
-  nodes: StackNode[]
-  keptId: number
-  /** The page the kept one was opened from. */
-  keptParentId: number
-  startRoot: boolean
-}
-
-/** Whether the page the stack shows was opened, directly or not, from this one. */
-export const isAboveActive = (stack: Stack, nodeId: number): boolean =>
-  nodeId !== stack.activeId && pathTo(stack, stack.activeId).includes(nodeId)
-
-/**
- * Removes a node above the active one and every node under it, except the active node with the
- * pages opened from it: that takes the removed node's place, as the root if it was the root.
- */
-export function cutAround(stack: Stack, nodeId: number): CutBranch {
-  if (!isAboveActive(stack, nodeId))
-    throw new RangeError('cutAround expects a node above the active')
-  const top = stack.nodes[nodeId]!
-  const kept = activeNode(stack)!
-  const staying = new Set(branchOf(stack, kept.id).map(({ id }) => id))
-  const cut: CutBranch = {
-    nodes: branchOf(stack, nodeId).filter(({ id }) => !staying.has(id)),
-    keptId: kept.id,
-    keptParentId: kept.parentId!,
-    startRoot: stack.startRoot === true,
-  }
-  for (const { id } of cut.nodes) delete stack.nodes[id]
-  replaceChild(stack, top, kept)
-  // The kept page isn't the home page a new stack opened at: the stack is named after it.
-  if (top.parentId === null) delete stack.startRoot
-  return cut
-}
-
-/** Puts `by` where `node` is: under its parent, among its children in creation order, or the root. */
-function replaceChild(stack: Stack, node: StackNode, by: StackNode): void {
-  by.parentId = node.parentId
-  if (node.parentId === null) {
-    stack.rootId = by.id
-    return
-  }
-  const parent = stack.nodes[node.parentId]!
-  parent.children = [...parent.children.filter((id) => id !== node.id), by.id].sort((a, b) => a - b)
-}
-
-/** Whether the kept page still is where `cutAround` put it, so `rejoin` can undo that. */
-export const canRejoin = (stack: Stack, { nodes, keptId }: CutBranch): boolean =>
-  stack.nodes[keptId] !== undefined && stack.nodes[keptId].parentId === nodes[0]!.parentId
-
-/** Puts back what `cutAround` took out; the kept page goes back under the page it was opened from. */
-export function rejoin(stack: Stack, cut: CutBranch): void {
-  if (!canRejoin(stack, cut)) throw new RangeError('rejoin expects the kept page where it was put')
-  const kept = stack.nodes[cut.keptId]!
-  const top = cut.nodes[0]!
-  replaceChild(stack, kept, top)
-  for (const node of cut.nodes) stack.nodes[node.id] = node
-  // The removed parent still lists it among its children.
-  kept.parentId = cut.keptParentId
-  if (top.parentId === null && cut.startRoot) stack.startRoot = true
 }

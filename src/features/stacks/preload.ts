@@ -35,6 +35,7 @@ export const stacksBridge: StacksApi = {
   setFolderView: (folderView) => ipcRenderer.invoke(channels.setFolderView, folderView),
   setLook: (stackId, look) => ipcRenderer.invoke(channels.setLook, { stackId, ...look }),
   closeNode: (nodeId) => ipcRenderer.invoke(channels.closeNode, nodeId),
+  closeBranch: (nodeId) => ipcRenderer.invoke(channels.closeBranch, nodeId),
   undoClose: (closedId) => ipcRenderer.invoke(channels.undoClose, closedId),
   home: () => ipcRenderer.invoke(channels.home),
   setHome: (url) => ipcRenderer.invoke(channels.setHome, url),
