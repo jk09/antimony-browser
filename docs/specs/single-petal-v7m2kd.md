@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | × and Ctrl+W close one page, Ctrl+Alt+W its child pages too |
 | **Spec ID** | single-petal-v7m2kd |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 16:00 +00:00 |
-| **Last updated** | 2026-12-31 16:20 +00:00 |
+| **Last updated** | 2026-12-31 16:50 +00:00 |
 | **Affected features** | stacks, menu, agent |
 | **Target release** | 0.1.0 |
 | **Related links** | [falling-leaf-u6r3nc](./falling-leaf-u6r3nc.md) (animation and Undo, now for Ctrl+Alt+W), [steadfast-perch-j2m8wq](./steadfast-perch-j2m8wq.md) (replaced: the pages between go no more) |
