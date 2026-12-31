@@ -213,7 +213,12 @@ export interface Stack {
   siteIcon?: SiteIcon
   /** The folder it is in; missing at the top level. */
   folderId?: string
+  /** It shows the result of a script instead of pages: it has none, and isn't stored. */
+  script?: { title: string }
 }
+
+/** The only row of a tab that shows the result of a script. */
+export const SCRIPT_NODE = 1
 
 /** A page read from another browser's export. */
 export interface ImportedPage {
@@ -277,6 +282,8 @@ export interface StackSummary extends StackLook {
   audio: StackAudio
   /** The stack of the browser's own pages: it can't be renamed, recoloured or moved. */
   system?: true
+  /** It shows the result of a script, only in the browser window. */
+  script?: true
   /** The stack is in a window of its own. */
   ownWindow?: true
   /** The folder it is in; missing at the top level. */

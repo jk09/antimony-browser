@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Scripts the assistant writes, run in a sealed page |
 | **Spec ID** | sealed-atelier-n5q8vk |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Active <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2026-12-31 18:45 +00:00 |
-| **Last updated** | 2026-12-31 18:45 +00:00 |
+| **Last updated** | 2026-12-31 19:30 +00:00 |
 | **Affected features** | scripts (new), agent, skills, history, stacks, navigation |
 | **Target release** | |
 | **Related links** | [ADR 0051](../adr/0051-run-scripts-the-assistant-writes-in-a-sealed-page.md) (replaces part of [ADR 0013](../adr/0013-create-macros-only-through-the-assistant-as-tool-call-scripts.md)); [proposal](https://claude.ai/artifact/AtgPKoZUmhoDtNe48vaqwY) |
@@ -127,12 +127,12 @@
 
 ## 11. Acceptance Criteria
 
-- [ ] From the sealed page none of these reaches a test server or causes a DNS lookup: fetch, XHR, image, style, script, WebSocket, beacon, EventSource, frame, `srcdoc` frame, prefetch, preconnect, dns-prefetch, WebRTC over UDP and TCP, worker, pop-up, form, navigation. The same test shows that they do from an ordinary page.
-- [ ] The sealed page has no Node, bridge, cookies, storage left from an earlier run, or `eval`.
-- [ ] A script gets the visits of the period it declared, and none of sensitive pages; an undeclared call, or one for more days, is refused.
-- [ ] With history access off nothing is read and the assistant is told how to turn it on.
-- [ ] The line above a result states what was really read, also when the script shows invented data.
-- [ ] The model receives counts and errors, never titles, addresses or notes from a successful run.
+- [x] From the sealed page none of these reaches a test server or causes a DNS lookup: fetch, XHR, image, style, script, WebSocket, beacon, EventSource, frame, `srcdoc` frame, prefetch, preconnect, dns-prefetch, WebRTC over UDP and TCP, worker, pop-up, form, navigation. The same test shows that they do from an ordinary page.
+- [x] The sealed page has no Node, bridge, cookies, storage left from an earlier run, or `eval`.
+- [x] A script gets the visits of the period it declared, and none of sensitive pages; an undeclared call, or one for more days, is refused.
+- [x] With history access off nothing is read and the assistant is told how to turn it on.
+- [x] The line above a result states what was really read, also when the script shows invented data.
+- [x] The model receives counts and errors, never titles, addresses or notes from a successful run.
 - [ ] A click in the result opens a page Antimony gave out; an unknown address, or an open without a click, asks first.
 - [ ] A list of changes runs only after **Allow**, entry by entry; refused, or with a bad entry, nothing changes.
 - [ ] HTML and SVG files can't be saved.
@@ -154,3 +154,12 @@
 
 ## 14. Changes during implementation
 
+- Built in parts, one pull request each: (1) the seal, reading and showing, opening known pages by a click; (2) saving; (3) changes, including the question for unknown addresses, which are refused until then.
+- `needs` is one comma-separated string, as tool arguments have no lists of words. `changes` and `args` come with parts 2 and 3.
+- A click on an address the run was given needs no declaration.
+- **Show script** opens under the line and pushes the result down instead of covering it, so nothing of the chrome UI lies over a script's page.
+- The line says "Made by AI" and "From 612 visits in your history", and its button **Refresh**, after a test with a first-time user; `/help graph` explains how to ask.
+- A result's tab stays in the browser window: it can't move to a window of its own.
+- Refresh of a script that read a page uses the text read at the first run, as another page may be shown by then.
+- `preconnect` isn't compared with an ordinary page: Electron never acts on that hint. The seal's test still checks that no lookup comes from it.
+- An endless loop is ended in the end-to-end test; the memory limit is not tested.

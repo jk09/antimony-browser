@@ -92,6 +92,7 @@ function setup() {
     ...ctx,
     main: true,
     contents: () => pageContents,
+    guest: () => null,
     inView: () => inView,
     page: { setHidden },
   })
@@ -108,7 +109,13 @@ describe('prompt main', () => {
     const own = fakeContents()
     const page = fakeContents(ctx.browsingSession)
     const ipc = { handle: vi.fn(), send: vi.fn() }
-    open({ window: { webContents: own }, ipc, contents: () => page, page: { setHidden } })
+    open({
+      window: { webContents: own },
+      ipc,
+      contents: () => page,
+      guest: () => null,
+      page: { setHidden },
+    })
     const item = (id: string) =>
       (ctx.fileMenu.find((entry) => entry.id === id)!.click as () => void)()
     focused = 1

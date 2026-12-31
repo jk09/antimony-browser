@@ -23,6 +23,7 @@ Antimony is a minimal Chromium-based browser built on [Electron](https://www.ele
 - **Chrome UI = frontend.** The `BrowserWindow`'s own webContents renders the browser's own UI (stacks panel, assistant panel with the prompt, debugger) in React. It has no Node access; it calls `window.antimony.<feature>.*`, which the preload maps to `ipcRenderer.invoke`, and subscribes to events the main process sends.
 - **A stack's own window** ([ADR 0033](./adr/0033-give-a-stack-a-light-window-of-its-own.md)) is a second `BrowserWindow` (`ctx.openWindow`) whose chrome UI is `src/app/renderer/StackWindow.tsx` (same document, `?view=stack`). It has an assistant of its own ([ADR 0036](./adr/0036-give-every-window-an-assistant-of-its-own.md)): features register what is about a window's page with navigation's `onPageArea`. An IPC handler answers only the window it was registered for; `ctx.everyWindow` reaches all. "The active page" (`getPage`) means the browser window's.
 - **Web pages** are separate `WebContentsView`s added to `window.contentView` and laid out by the main process in the page area, between the stacks panel (left, or on top as breadcrumbs) and the assistant panel (right). They run on their own session partition, get no preload and can reach the app only through normal browser behaviour (navigation, `window.open`, permission requests), which the main process intercepts.
+- **Results of the assistant's scripts** ([ADR 0051](./adr/0051-run-scripts-the-assistant-writes-in-a-sealed-page.md)) are `WebContentsView`s too, each with an empty in-memory session of its own that reaches no network. The main process fetches what they ask for with `executeJavaScript`; they have no preload and no IPC.
 
 ## UI notes
 
@@ -87,6 +88,7 @@ Set up in `src/app/main/security.ts` and `src/app/main/ipc.ts`; see the Security
 - The chrome UI can only navigate to its own document and has a strict CSP (`index.html`).
 - Web content starts with every permission denied; a feature that grants one does it through a spec and an ADR.
 - Sites see Chrome's user agent for the real engine version, without Antimony's and Electron's names (`src/app/main/user-agent.ts`, [ADR 0035](./adr/0035-name-the-browser-to-sites-as-plain-chrome.md)).
+- Code the model wrote runs only in scripts' sealed page (`src/features/scripts/main/seal.ts`), never in a web page, the main process or the chrome UI.
 - IPC handlers only answer the main frame of the window's chrome UI they were registered for and receive `unknown` arguments.
 
 ## Testing

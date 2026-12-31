@@ -86,6 +86,7 @@ describe('toolsFor', () => {
       'search_history',
       'recall_history',
       'add_bookmark',
+      'run_script',
       'save_macro',
       'list_macros',
       'delete_macro',

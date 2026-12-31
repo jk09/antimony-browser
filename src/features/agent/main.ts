@@ -24,6 +24,7 @@ import {
   type HistoryPort,
   type ImportPort,
   type MacroPort,
+  type ScriptPort,
   type StackPort,
 } from './main/tools'
 import type { HelpTopics } from './shared/help'
@@ -43,6 +44,8 @@ export type {
   ImportPort,
   MacroInfo,
   MacroPort,
+  ScriptOutcome,
+  ScriptPort,
   StackInfo,
   StackPageInfo,
   StackPort,
@@ -55,6 +58,7 @@ let readVisited: ((url: string) => string | null) | null = null
 let bookmarkStore: BookmarkPort | null = null
 let macroStore: MacroPort | null = null
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
+let scriptPorts: ((window: BrowserWindow) => ScriptPort) | null = null
 let importer: ImportPort | null = null
 let summarizeLinks: SummarizeLinks | null = null
 let translatePage: TranslatePage | null = null
@@ -153,6 +157,16 @@ export function provideStacks(portOf: (window: BrowserWindow) => StackPort): voi
   stackPorts = portOf
 }
 
+/** The tabs as a window's assistant sees and changes them, for scripts; null before stacks. */
+export function stacksOf(window: BrowserWindow): StackPort | null {
+  return stackPorts?.(window) ?? null
+}
+
+/** Lets each window's assistant run scripts in a sealed page (run_script); called by scripts. */
+export function provideScripts(portOf: (window: BrowserWindow) => ScriptPort): void {
+  scriptPorts = portOf
+}
+
 /** Lets the assistant and skills import a browsing-data export (import_browsing_data); called by the import feature. */
 export function provideImporter(port: ImportPort): void {
   importer = port
@@ -231,7 +245,8 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
       pageText: (url) => readVisited?.(url) ?? null,
       bookmarks: () => bookmarkStore,
       macros: () => macroStore,
-      stacks: () => stackPorts?.(window) ?? null,
+      stacks: () => stacksOf(window),
+      scripts: () => scriptPorts?.(window) ?? null,
       importer: () => importer,
       links: () =>
         summarizeLinks && {

@@ -132,6 +132,8 @@ export interface StackInfo {
   audio?: 'playing' | 'muted'
   /** The folder it is in, as `Outer/Inner`; missing at the top level. */
   folder?: string
+  /** It shows the result of a script and has no pages. */
+  script?: true
   /** Its pages in tree order (depth first). */
   pages: StackPageInfo[]
 }
@@ -235,6 +237,27 @@ export interface TranslatePort {
   translate(language: string, signal?: AbortSignal): Promise<string>
 }
 
+/** What a script read, by kind; the model gets these numbers and never the data. */
+export interface ScriptReads {
+  visits?: { count: number; cut: boolean }
+  bookmarks?: number
+  tabs?: number
+  page?: string
+}
+
+export interface ScriptOutcome {
+  ok: boolean
+  reads: ScriptReads
+  /** The script's own words (untrusted) or why it was ended; at most 500 characters. */
+  error?: string
+}
+
+/** Runs scripts in a sealed page, provided by the scripts feature (provideScripts in main.ts). */
+export interface ScriptPort {
+  /** Resolves when the result is drawn or the script failed; rejects if it can't be run. */
+  run(input: Record<string, unknown>, signal?: AbortSignal): Promise<ScriptOutcome>
+}
+
 const byName = new Map(toolSpecs.map((tool) => [tool.name, tool]))
 
 export function toolNamed(name: string): ToolSpec | undefined {
@@ -289,7 +312,7 @@ export function validateInput(name: string, input: unknown): Input {
     if (spec.enum && !spec.enum.includes(value as string)) {
       throw new ToolError(`${name}: ${key} must be one of ${spec.enum.join(', ')}`)
     }
-    if (typeof value === 'string' && value.length > 10_000) {
+    if (typeof value === 'string' && value.length > (spec.maxLength ?? 10_000)) {
       throw new ToolError(`${name}: ${key} is too long`)
     }
   }
@@ -361,6 +384,8 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       const steps = Array.isArray(input['steps']) ? input['steps'].length : 0
       return `Save macro /${String(input['name'])} (${steps} step${steps === 1 ? '' : 's'})`
     }
+    case 'run_script':
+      return `Run script: ${String(input['title']).replace(/\s+/g, ' ').slice(0, 80)}`
     case 'list_macros':
       return 'List macros'
     case 'delete_macro':
@@ -429,6 +454,8 @@ export interface ToolOutput {
   notice?: string
   /** Help text to show in the conversation (help). */
   help?: string
+  /** The text holds words a script made, maybe from what it read: like page content. */
+  tainted?: boolean
 }
 
 export const MAX_PAGE_TEXT = 20_000
@@ -442,6 +469,9 @@ export function untrusted(text: string): string {
 }
 
 export function formatState(state: NavigationState): string {
+  if (state.guest) {
+    return `No web page: the current tab shows the result of a script, ${untrusted(state.title)}`
+  }
   if (state.url === '') return 'No page is loaded.'
   return [
     `URL: ${state.url}`,
@@ -682,6 +712,49 @@ function runMacroTool(macros: MacroPort | null, name: string, input: Input): Too
   }
 }
 
+/** The access a script needs, by what it says it reads. */
+export function scriptAccess(input: Input): { page: boolean; history: boolean } {
+  const needs = String(input['needs'] ?? '').split(/[\s,]+/)
+  return {
+    page: needs.includes('page'),
+    history: needs.some((need) => need !== '' && need !== 'page'),
+  }
+}
+
+async function runScript(
+  scripts: ScriptPort | null,
+  input: Input,
+  signal?: AbortSignal,
+): Promise<ToolOutput> {
+  if (!scripts) throw new ToolError('Scripts are not available.')
+  let outcome: ScriptOutcome
+  try {
+    outcome = await scripts.run(input, signal)
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : String(error))
+  }
+  const { visits, bookmarks, tabs, page } = outcome.reads
+  const read = [
+    ...(visits
+      ? [`${visits.count} visits${visits.cut ? ' (there are more, older ones)' : ''}`]
+      : []),
+    ...(bookmarks !== undefined ? [`${bookmarks} bookmarks`] : []),
+    ...(tabs !== undefined ? [`${tabs} tabs`] : []),
+    ...(page !== undefined ? ['the page'] : []),
+  ]
+  const summary = `It read ${read.join(', ') || 'no browsing data'}.`
+  if (outcome.ok) {
+    return {
+      text: `The result is shown to the user in a tab of its own. ${summary}`,
+      notice: 'The result is in a tab of its own.',
+    }
+  }
+  return {
+    text: `The script failed. ${summary}\n${untrusted(outcome.error ?? '')}`,
+    tainted: true,
+  }
+}
+
 async function importBrowsingData(
   importer: ImportPort | null,
   input: Input,
@@ -741,7 +814,9 @@ export function formatStackList(stacks: StackInfo[], folders: FolderInfo[] = [])
     [
       stackLabel(stack),
       stack.rootTitle,
-      `${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}`,
+      stack.script
+        ? 'the result of a script'
+        : `${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}`,
       ...(stack.current ? ['current'] : []),
       ...(stack.imported ? ['imported'] : []),
       ...(stack.audio ? [stack.audio === 'muted' ? 'muted' : 'playing sound'] : []),
@@ -964,6 +1039,7 @@ export interface ToolPorts {
   importer?: ImportPort | null
   links?: LinkSummaryPort | null
   translator?: TranslatePort | null
+  scripts?: ScriptPort | null
   /** The help text for a name ('' for everything). */
   help?: (name: string) => HelpText
   /** Images attached to the current request (recall_history). */
@@ -1006,6 +1082,7 @@ export async function executeTool(
     return importBrowsingData(ports.importer ?? null, input, ports.signal)
   if (name === 'summarize_links') return summarizeLinks(ports.links ?? null, ports.signal)
   if (name === 'translate_page') return translatePage(ports.translator ?? null, input, ports.signal)
+  if (name === 'run_script') return runScript(ports.scripts ?? null, input, ports.signal)
   if (toolNamed(name)?.kind === 'macro') return runMacroTool(ports.macros ?? null, name, input)
   if (!browser) throw new ToolError('The browser page is not available.')
   if (name === 'new_tab') {
@@ -1019,6 +1096,11 @@ export async function executeTool(
     return { text: `Opened a new tab. ${formatState(browser.state())}` }
   }
   const needsPage = !['navigate', 'get_page_state'].includes(name)
+  if (needsPage && browser.state().guest) {
+    throw new ToolError(
+      'The current tab shows the result of a script, not a web page: page tools do nothing there. Use navigate, or switch_tab to a tab with pages.',
+    )
+  }
   if (needsPage && !browser.hasPage()) throw new ToolError('No page is loaded. Use navigate first.')
 
   switch (name) {

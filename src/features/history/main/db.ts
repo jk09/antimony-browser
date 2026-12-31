@@ -11,6 +11,28 @@ import { topicTerms, type TopicSource } from './topics'
 export type Transition =
   'typed' | 'link' | 'back_forward' | 'assistant' | 'reload' | 'in_page' | 'import'
 
+/** A visit as scripts get it (without the id). */
+export interface VisitRow {
+  id: number
+  url: string
+  title: string
+  /** The registrable domain (`wikipedia.org`). */
+  site: string
+  /** Epoch milliseconds. */
+  at: number
+  dwellMs: number
+  /** The page it was opened from, if known. */
+  from: string | null
+}
+
+export interface BookmarkRow {
+  url: string
+  title: string
+  note: string
+  /** Epoch milliseconds of the last change of the note. */
+  at: number
+}
+
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const SCHEMA_VERSION = 3
@@ -832,6 +854,51 @@ export class HistoryDb {
         to: Number(row['target']),
         count: Number(row['n']),
       }))
+  }
+
+  /** The visits from `from` up to `to`, newest first, without those to sensitive pages. */
+  visitsBetween(from: number, to: number, limit: number): VisitRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT v.id, v.started_at, v.dwell_ms, p.url, p.title, p.domain, r.url AS referrer
+         FROM visits v JOIN pages p ON p.id = v.page_id
+         LEFT JOIN pages r ON r.id = v.referrer_page_id AND r.sensitive = 0
+         WHERE v.started_at >= ? AND v.started_at <= ? AND p.sensitive = 0
+         ORDER BY v.started_at DESC, v.id DESC LIMIT ?`,
+      )
+      .all(from, to, limit) as Row[]
+    return rows.map((row) => ({
+      id: Number(row['id']),
+      url: String(row['url']),
+      title: String(row['title'] ?? ''),
+      site: String(row['domain'] ?? ''),
+      at: Number(row['started_at']),
+      dwellMs: Number(row['dwell_ms']),
+      from: (row['referrer'] as string | null) ?? null,
+    }))
+  }
+
+  /** The noted pages, the latest note first, without sensitive ones. */
+  bookmarked(): BookmarkRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT url, title, note, coalesce(note_updated_at, last_visit_at) AS at FROM pages
+         WHERE note IS NOT NULL AND sensitive = 0 ORDER BY at DESC, id DESC`,
+      )
+      .all() as Row[]
+    return rows.map((row) => ({
+      url: String(row['url']),
+      title: String(row['title'] ?? ''),
+      note: String(row['note']),
+      at: Number(row['at']),
+    }))
+  }
+
+  /** Whether the page with this key had a password or card field when it was visited. */
+  isSensitive(key: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM pages WHERE url = ? AND sensitive = 1').get(key) !== undefined
+    )
   }
 
   /** Pages by id, in the given order, optionally only noted ones. */

@@ -22,6 +22,7 @@ import {
   onPageEvent,
   setHistoryResolver,
   type PageEvent,
+  type Guest,
   type WindowArea,
 } from '../navigation/main'
 import { channels as promptChannels } from '../prompt/ipc'
@@ -30,6 +31,7 @@ import {
   DEFAULT_HOME,
   EDITOR_POPUP,
   MAX_STACK_QUERY,
+  SCRIPT_NODE,
   SEARCH_POPUP,
   SYSTEM_STACK,
   MAX_SUMMARIZED_STACKS,
@@ -45,6 +47,7 @@ import {
   type StackCover,
   type StackNode,
   type StackPages,
+  type StackRow,
   type StacksState,
   type StackSummary,
   type SystemPageId,
@@ -98,7 +101,7 @@ import {
   removeBranch,
   removeNode,
   restoreBranch,
-  rows,
+  rows as pageRows,
   setTitle,
   slug,
   trimToActive,
@@ -143,6 +146,41 @@ export function importStacks(groups: ImportedStack[]): ImportedStacks {
   if (!stackImporter) throw new Error('Tabs are not available.')
   return stackImporter(groups)
 }
+
+/** Tabs that show the result of a script, for the scripts feature. */
+export interface ScriptTabs {
+  /**
+   * Shows a guest in the browser window: in the tab `replace` (an id this returned) if that is still
+   * open, else in a new one named after its title. Returns the tab's id.
+   */
+  show(guest: Guest, replace?: string): string
+  /** Closes the tab, if it is still open. */
+  close(id: string): void
+  /** Opens an address in a new tab and shows it. */
+  open(url: string): void
+}
+
+let scriptTabs: ScriptTabs | null = null
+
+/** The tabs for results of scripts; null until stacks is registered. */
+export function getScriptTabs(): ScriptTabs | null {
+  return scriptTabs
+}
+
+/** A script's tab has a row for its result, so it is listed, closed and switched to like others. */
+const rows = (stack: Stack): StackRow[] =>
+  stack.script
+    ? [
+        {
+          id: SCRIPT_NODE,
+          url: 'Made by a script',
+          title: stack.script.title,
+          depth: 0,
+          last: true,
+        },
+      ]
+    : pageRows(stack)
+const activeOf = (stack: Stack) => (stack.script ? SCRIPT_NODE : stack.activeId)
 
 let systemPageFocus: (() => boolean) | null = null
 
@@ -294,6 +332,7 @@ export function register({
   }
 
   const rootTitle = (stack: Stack) => {
+    if (stack.script) return stack.script.title
     const node = iconNode(stack)
     return node ? node.title || node.url : ''
   }
@@ -324,6 +363,7 @@ export function register({
     audio: audioOf(stack),
     color: stack.color,
     ...badgeLook(stack, iconNode(stack)?.url ?? ''),
+    ...(stack.script && { script: true as const }),
     ...(inOwnWindow(stack) && { ownWindow: true as const }),
     ...(stack.folderId !== undefined && { folderId: stack.folderId }),
   })
@@ -331,7 +371,7 @@ export function register({
     id: stack.id,
     name: stack.name ?? '',
     rows: rows(stack),
-    activeId: stack.activeId,
+    activeId: activeOf(stack),
   })
   /** The last close, for the window it is offered in: a stack's own, else the browser window. */
   const closedIn = (stack: Stack | null) => {
@@ -407,10 +447,13 @@ export function register({
   }
   const changed = () => {
     for (const stack of stacks.values()) siteIcons.settle(stack)
+    // The result of a script is gone after a restart; the last used tab with pages is shown then.
+    const shown = current()
+    const kept = shown?.script ? byRecentUse().find((stack) => !stack.script)?.id : currentId
     store.set({
       version: STACKS_FILE_VERSION,
-      current: currentId,
-      stacks: [...stacks.values()],
+      current: kept ?? null,
+      stacks: [...stacks.values()].filter((stack) => !stack.script),
       home,
       ...(breadcrumbs && { breadcrumbs }),
       ...storedFolders(),
@@ -537,7 +580,8 @@ export function register({
     const known = stackOfTab.get(tabId)
     if (known !== undefined) return stacks.get(known)!
     const cur = current()
-    const stack = cur && !tabOfStack.has(cur.id) && cur.rootId === null ? cur : addStack()
+    const stack =
+      cur && !tabOfStack.has(cur.id) && cur.rootId === null && !cur.script ? cur : addStack()
     bind(stack, tabId)
     if (tabs.active() === tabId) makeCurrent(stack)
     return stack
@@ -643,6 +687,10 @@ export function register({
         return leaveSystem()
       case 'activated': {
         leaveSystem()
+        // An address asked for over a script's result (navigation opens it beside that).
+        if (!stackOfTab.has(event.tabId) && current()?.script) {
+          bind(addStack(), event.tabId)
+        }
         const id = stackOfTab.get(event.tabId)
         if (id !== undefined && id !== currentId) {
           makeCurrent(stacks.get(id)!)
@@ -720,6 +768,9 @@ export function register({
     siteIcons.clear()
     record(() => archive.clear())
     if (!all) return publish()
+    // Results of scripts are made from the history.
+    const made = [...stacks.values()].filter((stack) => stack.script)
+    made.forEach((stack) => closeAndSwitch(stack))
     for (const stack of [...stacks.values()]) {
       if (stack.id === currentId || inOwnWindow(stack)) trimToActive(stack)
       else closeStack(stack)
@@ -786,6 +837,7 @@ export function register({
     return page
   }
   const goToNodeOf = (stack: Stack | null, value: unknown) => {
+    if (stack?.script && value === SCRIPT_NODE) return switchTo(stack)
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channels.goToNode} expects a node of the current tab`)
     }
@@ -884,7 +936,7 @@ export function register({
     leaveSystem()
     const cur = current()
     // An empty current stack already is a new one; it only needs the home page.
-    const empty = cur && cur.rootId === null ? cur : null
+    const empty = cur && cur.rootId === null && !cur.script ? cur : null
     const emptyTab = empty && tabOfStack.get(empty.id)
     if (empty && home === null) return
     const spareTab = takeSpare()
@@ -945,7 +997,7 @@ export function register({
   }
   /** Still new: without a page, or with only the home page it opened at. */
   const isUnused = (stack: Stack) =>
-    stack.rootId === null || (stack.startRoot === true && nodeCount(stack) === 1)
+    !stack.script && (stack.rootId === null || (stack.startRoot === true && nodeCount(stack) === 1))
   /** Loads a typed address in the stack a window shows while that is still new; returns whether it did. */
   const openInUnused = (stack: Stack | null, url: string): boolean => {
     const tabId = stack && tabOfStack.get(stack.id)
@@ -998,7 +1050,9 @@ export function register({
           current: stack === (windowIn(from)?.stack ?? current()),
           imported: stack.imported !== undefined,
           ...(stack.folderId !== undefined && { folder: pathName(folders.list(), stack.folderId) }),
-          pages: pageRefs(rows(stack)).map((row) => ({
+          ...(stack.script && { script: true as const }),
+          // The result of a script isn't a page the assistant can act on.
+          pages: pageRefs(pageRows(stack)).map((row) => ({
             title: row.title,
             url: row.url,
             depth: row.depth,
@@ -1130,6 +1184,8 @@ export function register({
   /** Shows a stack in a stack's own window, wherever it was; the one shown there goes back to the others. */
   const showIn = (own: OwnWindow, stack: LookedStack) => {
     if (own.stack === stack) return
+    // A script's result has only the browser window.
+    if (stack.script) return goToWindow(stack)
     closeWindow(stack)
     const leave = () => {
       if (own.stack) windows.delete(own.stack.id)
@@ -1382,6 +1438,13 @@ export function register({
     // The next stack's page took the keyboard; while the overview covers it, it goes back there.
     if (overview) window.webContents.focus()
   })
+  /** Closes the tab of a script's result when its only row is closed; whether it was one. */
+  const closedScript = (value: unknown) => {
+    const stack = current()
+    if (!stack?.script || value !== SCRIPT_NODE) return false
+    closeAndSwitch(stack)
+    return true
+  }
   const nodeIn = (channel: string, stack: LookedStack | null, value: unknown) => {
     if (!stack || typeof value !== 'number' || !stack.nodes[value]) {
       throw new TypeError(`${channel} expects a node of the current tab`)
@@ -1417,10 +1480,12 @@ export function register({
   }
   ipc.handle(channels.closeNode, (value) => {
     if (system.shown) return closeSystemPage(parseSystemNode(channels.closeNode, value))
+    if (closedScript(value)) return
     closeNodeOf(current(), value)
   })
   ipc.handle(channels.closeBranch, (value) => {
     if (system.shown) return closeSystemPage(parseSystemNode(channels.closeBranch, value))
+    if (closedScript(value)) return
     closeBranchOf(current(), value)
   })
   const undoClose = (value: unknown) => {
@@ -1691,6 +1756,7 @@ export function register({
       return `${SYSTEM_TITLE}, opened by these commands:\n${open.map((row) => `${row.title}: ${row.url}`).join('\n')}`
     }
     if (!stack) return null
+    if (stack.script) return `Tab @${name}: the result of a script, "${stack.script.title}".`
     return ref === undefined ? outline(stack) : pageOutline(stack, ref)
   })
   everyWindow.handle(channels.pages, (): StackPages[] => [
@@ -1704,7 +1770,7 @@ export function register({
         name: stack.name!,
         rootTitle: rootTitle(stack),
         rows: pageRefs(rows(stack)),
-        activeId: stack.activeId,
+        activeId: activeOf(stack),
       })),
   ])
   ipc.handle(channels.searchIndex, (): IndexedStack[] => [
@@ -1735,7 +1801,7 @@ export function register({
       if (tabId !== undefined) tabs.activate(tabId)
     }
     // The shown page already is the one asked for: nothing to load (a load would reload it).
-    if (!(tabOfStack.has(stack.id) && stack.activeId === nodeId)) goToNode(stack, nodeId)
+    if (!(tabOfStack.has(stack.id) && activeOf(stack) === nodeId)) goToNode(stack, nodeId)
     if (own) raise(own.window)
     tabs.focus(tabOfStack.get(stack.id)!)
     changed()
@@ -1747,6 +1813,7 @@ export function register({
     const { stackId, nodeId } = (value ?? {}) as { stackId?: unknown; nodeId?: unknown }
     if (stackId === SYSTEM_STACK) return { system: parseSystemNode(channel, nodeId) }
     const stack = typeof stackId === 'string' ? stacks.get(stackId) : undefined
+    if (stack?.script && nodeId === SCRIPT_NODE) return { stack, nodeId }
     if (!stack || typeof nodeId !== 'number' || !stack.nodes[nodeId]) {
       throw new TypeError(`${channel} expects { stackId, nodeId } of an open tab's page`)
     }
@@ -1894,6 +1961,43 @@ export function register({
   everyWindow.handle(channels.requestHistory, (value) =>
     ipc.send(channels.openHistory, parseQuery(channels.requestHistory, value)),
   )
+
+  scriptTabs = {
+    show(guest, replace) {
+      const known = replace === undefined ? undefined : stacks.get(replace)
+      const old = known?.script && tabOfStack.get(known.id)
+      const stack = known?.script ? known : addStack()
+      stack.script = { title: guest.title }
+      stack.name ??= uniqueName(slug(guest.title) || 'script', takenNames(stack))
+      const tabId = tabs.createGuest(guest)
+      bind(stack, tabId)
+      catchKeys(guest.view.webContents)
+      showOverview(false)
+      leaveSystem()
+      makeCurrent(stack)
+      tabs.activate(tabId)
+      if (typeof old === 'number') {
+        stackOfTab.delete(old)
+        tabs.close(old)
+      }
+      // What is being typed in the prompt goes on; a hidden page must not keep the keyboard.
+      if (!window.webContents.isFocused()) tabs.focus(tabId)
+      changed()
+      return stack.id
+    },
+    close(id) {
+      const stack = stacks.get(id)
+      if (stack?.script) closeAndSwitch(stack)
+    },
+    open(url) {
+      const stack = addStack()
+      makeCurrent(stack)
+      const tabId = tabs.create({ activate: true, url, transition: 'link' })
+      bind(stack, tabId)
+      tabs.focus(tabId)
+      changed()
+    },
+  }
 
   for (const stack of stacks.values()) outgrowSearch(stack, takenNames(stack))
 

@@ -44,6 +44,7 @@ describe('the overview', () => {
     expect(help('skill').text).toMatch(/^Skill: something/)
     expect(help('Page access').text).toMatch(/^Page access: whether/)
     expect(help('tabs')).toEqual(help('stack'))
+    expect(help('graph').text).toContain('draw a graph of the sites I visited this week')
   })
 })
 

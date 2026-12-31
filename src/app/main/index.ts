@@ -10,6 +10,7 @@ import {
 } from 'electron'
 import { windowTitle } from '../../shared/build-info'
 import { chromeUiZoomed, focusedPageArea } from '../../features/navigation/main'
+import { registerScriptScheme } from '../../features/scripts/main'
 import { applyAppIcon } from './app-icon'
 import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
@@ -121,6 +122,7 @@ async function createWindow(): Promise<void> {
 }
 
 hardenApp()
+registerScriptScheme()
 // Before any session exists, so requests, pages and workers of every session agree.
 app.userAgentFallback = browserUserAgent(app.userAgentFallback)
 

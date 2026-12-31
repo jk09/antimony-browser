@@ -33,6 +33,7 @@ import type {
   Secret,
 } from '../../features/passwords/ipc'
 import { toUrl } from '../../features/navigation/shared/to-url'
+import type { ScriptState } from '../../features/scripts/ipc'
 import type { Skill } from '../../features/skills/ipc'
 import type {
   RecordedPage,
@@ -122,6 +123,7 @@ export function fakeApi(
   const findClosed = channel<void>()
   const findResult = channel<FindResult>()
   const viewer = channel<ViewerState>()
+  const script = channel<ScriptState | null>()
   const historyOpen = channel<OpenRequest>()
   const historyChanged = channel<void>()
   const historySettings = channel<HistorySettings>()
@@ -276,6 +278,12 @@ export function fakeApi(
       coverPage: vi.fn(async (): Promise<string | null> => null),
       uncoverPage: vi.fn(async () => {}),
     },
+    scripts: {
+      state: vi.fn(async (): Promise<ScriptState | null> => null),
+      code: vi.fn(async () => ''),
+      runAgain: vi.fn(async () => {}),
+      onStateChanged: script.subscribe,
+    },
     skills: {
       list: vi.fn(async () => options.skills ?? builtins),
       onListChanged: skills.subscribe,
@@ -420,6 +428,7 @@ export function fakeApi(
       findClosed: () => findClosed.emit(),
       findResult: findResult.emit,
       viewer: viewer.emit,
+      script: script.emit,
       historyOpen: historyOpen.emit,
       historyChanged: () => historyChanged.emit(),
       recallOpen: recallOpen.emit,
