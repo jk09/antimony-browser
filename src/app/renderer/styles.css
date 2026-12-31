@@ -161,6 +161,12 @@ textarea {
   padding: 0 5px;
 }
 
+/* The arrow beside an icon, which opens a list. */
+.ribbon .ribbon-more {
+  min-width: 16px;
+  padding: 0 4px;
+}
+
 /* The page zoom in percent keeps its width. */
 .ribbon [name='zoom-reset'] {
   width: 46px;
@@ -202,7 +208,7 @@ textarea {
   }
 }
 
-@container (max-width: 600px) {
+@container (max-width: 660px) {
   .ribbon-group {
     gap: 0;
   }
@@ -224,8 +230,24 @@ textarea {
     padding: 0 3px;
   }
 
-  .ribbon-chevron {
+  .ribbon .ribbon-more {
+    min-width: 12px;
+    padding: 0 2px;
+  }
+
+  .ribbon-folder .ribbon-chevron {
     display: none;
+  }
+}
+
+@container (max-width: 520px) {
+  .ribbon button {
+    min-width: 25px;
+  }
+
+  .ribbon .ribbon-icon,
+  .ribbon .ribbon-folder {
+    padding: 0 2px;
   }
 }
 
@@ -286,6 +308,50 @@ textarea {
   margin: 4px 8px;
   border: 0;
   border-top: 1px solid var(--card-border);
+}
+
+/* The list of pages to mute. */
+.menu-popup .sound-page {
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.sound-page svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.sound-page.playing svg {
+  color: var(--accent);
+}
+
+.sound-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sound-page.muted .sound-title {
+  color: var(--muted);
+}
+
+.sound-tab {
+  flex: none;
+  max-width: 35%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sound-none {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
 }
 
 /* Beside the stacks panel its children share the row with it; under the breadcrumbs it is a row. */

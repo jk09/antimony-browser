@@ -218,6 +218,65 @@ test('the ribbon’s icons move, reload, zoom and simplify the page, which keeps
   }
 })
 
+test('the speaker mutes every page and its list single ones, also from a tab’s own window', async () => {
+  const app = await electron.launch({
+    args: [...args, `--user-data-dir=${newProfile({ home: `${origin}/one` })}`],
+    env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') },
+  })
+  try {
+    const window = await chromeUi(app)
+    const muted = () =>
+      app.evaluate(
+        ({ webContents }, from) =>
+          webContents
+            .getAllWebContents()
+            .filter((each) => each.getURL().startsWith(from))
+            .map((each) => [new URL(each.getURL()).pathname, each.isAudioMuted()])
+            .sort(),
+        origin,
+      )
+    const mutedPages = async () => (await muted()).filter(([, is]) => is).map(([path]) => path)
+    const prompt = window.getByRole('textbox', { name: 'Prompt' })
+    await prompt.fill(`${origin}/two`)
+    await prompt.press('Enter')
+    await expect(window.locator('.ribbon [name="back"]')).toHaveAttribute('aria-disabled', 'false')
+    await press(app, window, 'New tab')
+    const speaker = window.locator('.ribbon [name="mute"]')
+    const list = await openMenu(app, window, 'Mute single pages')
+    const rows = list.getByRole('menuitemcheckbox')
+    await expect(rows).toHaveCount(2)
+
+    await press(app, window, 'Mute all pages')
+    await expect(speaker).toHaveAttribute('aria-pressed', 'true')
+    expect(await mutedPages()).toEqual(['/one', '/two'])
+    await expect.poll(() => popups(app).length).toBe(0)
+
+    // The list stays open, and the speaker follows.
+    await openMenu(app, window, 'Mute single pages')
+    const second = popups(app)[0]!.getByRole('menuitemcheckbox').last()
+    await expect(second).toHaveAttribute('aria-checked', 'true')
+    await second.click()
+    await expect(second).toHaveAttribute('aria-checked', 'false')
+    await expect(speaker).toHaveAttribute('aria-pressed', 'false')
+    expect(await mutedPages()).toHaveLength(1)
+    await press(app, window, 'Mute single pages')
+    await expect.poll(() => popups(app).length).toBe(0)
+
+    // A tab's own window reaches all pages too.
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('stacks-window')!.click(),
+    )
+    const uis = () => app.windows().filter((each) => each.url().includes('/renderer/index.html'))
+    await expect.poll(() => uis().length).toBe(2)
+    const own = uis().find((each) => each !== window)!
+    await own.getByRole('button', { name: 'Mute all pages' }).click()
+    await expect(speaker).toHaveAttribute('aria-pressed', 'true')
+    expect(await mutedPages()).toEqual(['/one', '/two'])
+  } finally {
+    await app.close()
+  }
+})
+
 test('every button of the ribbon fits the narrowest window', async () => {
   const app = await electron.launch({
     args: [...args, `--user-data-dir=${newProfile()}`],
@@ -225,7 +284,7 @@ test('every button of the ribbon fits the narrowest window', async () => {
   })
   try {
     const window = await chromeUi(app)
-    for (const width of [1000, 620, 480]) {
+    for (const width of [1000, 670, 620, 480]) {
       await app.evaluate(
         ({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 500),
         width,

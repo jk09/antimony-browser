@@ -73,6 +73,7 @@ describe('toolsFor', () => {
       'close_tab',
       'rename_tab',
       'move_tab',
+      'mute_pages',
       'group_tabs',
       'move_folder',
       'remove_folder',
@@ -194,6 +195,7 @@ describe('switch_tab and close_tab', () => {
       close: (name: string) => closed.push(name) > 0,
       closePage: () => true,
       move: () => true,
+      mute: () => 0,
       rename: () => null,
     }
     expect(toolNamed('switch_tab')).toMatchObject({ kind: 'stack', replayable: true })
@@ -236,6 +238,7 @@ describe('rename_tab', () => {
       close: () => true,
       closePage: () => true,
       move: () => true,
+      mute: () => 0,
       rename: (name: string) => results[name] ?? null,
     }
     const run = (stack: string) =>
@@ -271,6 +274,7 @@ describe('move_tab', () => {
       close: () => true,
       closePage: () => true,
       move: (name: string, position: number) => moved.push([name, position]) > 0,
+      mute: () => 0,
       rename: () => null,
     }
     expect(toolNamed('move_tab')).toMatchObject({ kind: 'stack', replayable: true })
@@ -297,6 +301,37 @@ describe('move_tab', () => {
     await expect(
       executeTool(null, 'move_tab', { tab: 'nope', position: 1 }, { stacks: port }),
     ).rejects.toThrow('No tab is named @nope')
+  })
+})
+
+describe('mute_pages', () => {
+  it('mutes all pages or one tab’s, without approval, and says what changed', async () => {
+    const mute = vi.fn((name: string | null, _muted: boolean): number | null =>
+      name === 'nope' ? null : name === 'asleep' ? 0 : name ? 1 : 3,
+    )
+    const port = {
+      open: () => {},
+      list: () => [],
+      switch: () => true,
+      close: () => true,
+      closePage: () => true,
+      move: () => true,
+      mute,
+      rename: () => null,
+    }
+    const run = async (input: Record<string, unknown>) =>
+      (await executeTool(null, 'mute_pages', input, { stacks: port })).text
+    expect(toolNamed('mute_pages')).toMatchObject({ kind: 'stack', replayable: true })
+    expect(describeCall('mute_pages', { muted: true })).toBe('Mute all pages')
+    expect(describeCall('mute_pages', { muted: false, tab: '@music' })).toBe('Unmute @music')
+    expect(await run({ muted: true })).toBe('Muted all 3 pages loaded.')
+    expect(mute).toHaveBeenLastCalledWith(null, true)
+    expect(await run({ muted: false, tab: '@music' })).toBe('Unmuted @music.')
+    expect(mute).toHaveBeenLastCalledWith('music', false)
+    await expect(run({ muted: true, tab: 'nope' })).rejects.toThrow('No tab is named @nope')
+    await expect(run({ muted: true, tab: 'asleep' })).rejects.toThrow('no page loaded')
+    mute.mockReturnValueOnce(0)
+    await expect(run({ muted: true })).rejects.toThrow('No page is loaded')
   })
 })
 
@@ -330,6 +365,7 @@ describe('folders of stacks', () => {
       close: () => true,
       closePage: () => true,
       move: () => true,
+      mute: () => 0,
       rename: () => null,
       folders,
     }
@@ -412,6 +448,7 @@ describe('close_page', () => {
       close: () => true,
       closePage: (name: string, ref: string) => closed.push([name, ref]) > 0,
       move: () => true,
+      mute: () => 0,
       rename: () => null,
     }
     expect(
@@ -458,6 +495,7 @@ describe('list_tabs', () => {
     close: () => true,
     closePage: () => true,
     move: () => true,
+    mute: () => 0,
     rename: () => null,
   }
 
@@ -517,6 +555,7 @@ describe('list_tabs', () => {
           close: () => true,
           closePage: () => true,
           move: () => true,
+          mute: () => 0,
           rename: () => null,
         },
       },

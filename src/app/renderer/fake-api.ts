@@ -41,6 +41,7 @@ import type {
   StackCommand,
   StackPages,
   IndexedStack,
+  PageSound,
   StacksState,
   SystemPageId,
   SystemState,
@@ -129,6 +130,7 @@ export function fakeApi(
   const mapOpen = channel<void>()
   const stacks = channel<StacksState>()
   const stackHistory = channel<string>()
+  const sound = channel<PageSound[]>()
   const systemChanged = channel<SystemState>()
   /** The System stack as main keeps it; `emit.leaveSystem` is a click on another stack. */
   let system: SystemState = { open: [], shown: null, asked: 0 }
@@ -314,6 +316,9 @@ export function fakeApi(
         home = url
       }),
       setMuted: vi.fn(async (_stackId: string, _muted: boolean) => {}),
+      muteAll: vi.fn(async (_muted: boolean) => {}),
+      sound: vi.fn(async (): Promise<PageSound[]> => []),
+      onSoundChanged: sound.subscribe,
       setBreadcrumbs: vi.fn(async (_breadcrumbs: boolean) => {}),
       placeSearch: vi.fn(async (_box: object) => {}),
       history: vi.fn(async (_query: string): Promise<RecordedStack[]> => []),
@@ -424,6 +429,7 @@ export function fakeApi(
       passwordsChanged: () => passwordsChanged.emit(),
       stacks: stacks.emit,
       stackHistory: stackHistory.emit,
+      sound: sound.emit,
       leaveSystem: () => setSystem({ ...system, shown: null }),
       stackCommand: stackCommand.emit,
       welcomeOpen: () => welcomeOpen.emit(),

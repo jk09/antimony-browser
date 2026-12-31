@@ -1,27 +1,25 @@
-import { Fragment, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useDismiss } from '../../../app/renderer/useDismiss'
-import type { RibbonFolder, RibbonItem } from '../shared/ribbon'
 
-/** The commands of one folder. The focused one is marked; the pointer and the keys move the focus. */
-export function FolderPopup({
-  folder,
-  byKeys,
-  onPick,
-  onStep,
-  onClose,
-  onDismiss,
-}: {
-  folder: RibbonFolder
+interface MenuPopupProps {
+  label: string
   /** Opened with the keyboard: starts on the first item. */
   byKeys: boolean
-  onPick: (item: RibbonItem) => void
-  /** ← and →: the folder beside this one. */
+  /** ← and →: what the button beside this one opens. */
   onStep: (step: 1 | -1) => void
   /** Escape or Tab. */
   onClose: () => void
   /** Something elsewhere was used, which has the keyboard now. */
   onDismiss: () => void
-}) {
+  /** Its buttons are the items. */
+  children: ReactNode
+}
+
+/**
+ * What a ribbon button opens. It stays mounted from one to the next: unmounting would take the focus
+ * from its view, which closes it. The focused item is marked; the pointer and the keys move the focus.
+ */
+export function MenuPopup({ label, byKeys, onStep, onClose, onDismiss, children }: MenuPopupProps) {
   const popup = useRef<HTMLDivElement>(null)
   useDismiss(popup, true, onDismiss, '.ribbon [aria-haspopup]')
   const items = () => Array.from(popup.current!.querySelectorAll('button'))
@@ -29,7 +27,7 @@ export function FolderPopup({
     popup.current?.scrollTo?.({ top: 0 })
     if (byKeys) items()[0]?.focus()
     else popup.current?.focus()
-  }, [folder.name, byKeys])
+  }, [label, byKeys])
 
   const onKeyDown = (event: KeyboardEvent) => {
     const all = items()
@@ -55,26 +53,11 @@ export function FolderPopup({
       ref={popup}
       className="menu-popup"
       role="menu"
-      aria-label={folder.label}
+      aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      {folder.items.map((item) => (
-        <Fragment key={item.path.join('/')}>
-          {item.separated && <hr />}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            aria-disabled={!item.enabled}
-            onPointerMove={(event) => event.currentTarget.focus()}
-            onClick={() => item.enabled && onPick(item)}
-          >
-            {item.label}
-            {item.accelerator && <kbd>{item.accelerator}</kbd>}
-          </button>
-        </Fragment>
-      ))}
+      {children}
     </div>
   )
 }

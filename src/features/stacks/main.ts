@@ -36,6 +36,7 @@ import {
   type ImportedStack,
   type ImportedStacks,
   type IndexedStack,
+  type PageSound,
   type Stack,
   type StackAudio,
   type StackFolder,
@@ -273,6 +274,25 @@ export function register({
     return audio?.audible ? 'playing' : null
   }
 
+  /** The live tabs with a page: what can play. */
+  const pageSounds = (): PageSound[] =>
+    inOrder().flatMap((stack) => {
+      const tabId = tabOfStack.get(stack.id)
+      const audio = tabId === undefined ? null : tabs.audio(tabId)
+      const page = stack.activeId === null ? undefined : stack.nodes[stack.activeId]
+      if (!audio || !page) return []
+      const { id: stackId, name } = stack
+      return [{ stackId, name: name ?? '', title: page.title || page.url, ...audio }]
+    })
+  /** Mutes or unmutes these stacks' pages; returns how many have one loaded. */
+  const mutePages = (of: Iterable<Stack>, muted: boolean): number => {
+    const live = [...of].flatMap((stack) =>
+      stack.activeId === null ? [] : (tabOfStack.get(stack.id) ?? []),
+    )
+    live.forEach((tabId) => tabs.setMuted(tabId, muted))
+    return live.length
+  }
+
   const rootTitle = (stack: Stack) => {
     const node = iconNode(stack)
     return node ? node.title || node.url : ''
@@ -363,6 +383,7 @@ export function register({
   }
 
   let systemSent = JSON.stringify(system.state())
+  let soundSent = '[]'
   let timer: ReturnType<typeof setTimeout> | null = null
   const publishNow = () => {
     if (timer !== null) clearTimeout(timer)
@@ -375,6 +396,11 @@ export function register({
       const stack = stacks.get(id)
       if (stack) own.ipc.send(channels.stateChanged, windowState(stack))
     }
+    const sounds = pageSounds()
+    if (JSON.stringify(sounds) === soundSent) return
+    soundSent = JSON.stringify(sounds)
+    ipc.send(channels.soundChanged, sounds)
+    for (const own of windows.values()) own.ipc.send(channels.soundChanged, sounds)
   }
   const publish = () => {
     timer ??= setTimeout(publishNow, PUBLISH_DELAY_MS)
@@ -949,20 +975,24 @@ export function register({
       else openNewStack()
     },
     list: (): StackInfo[] =>
-      inOrder().map((stack) => ({
-        name: stack.name ?? '',
-        rootTitle: rootTitle(stack),
-        current: stack === (windowIn(from)?.stack ?? current()),
-        imported: stack.imported !== undefined,
-        ...(stack.folderId !== undefined && { folder: pathName(folders.list(), stack.folderId) }),
-        pages: pageRefs(rows(stack)).map((row) => ({
-          title: row.title,
-          url: row.url,
-          depth: row.depth,
-          ref: row.ref,
-          active: row.id === stack.activeId,
-        })),
-      })),
+      inOrder().map((stack) => {
+        const audio = audioOf(stack)
+        return {
+          ...(audio && { audio }),
+          name: stack.name ?? '',
+          rootTitle: rootTitle(stack),
+          current: stack === (windowIn(from)?.stack ?? current()),
+          imported: stack.imported !== undefined,
+          ...(stack.folderId !== undefined && { folder: pathName(folders.list(), stack.folderId) }),
+          pages: pageRefs(rows(stack)).map((row) => ({
+            title: row.title,
+            url: row.url,
+            depth: row.depth,
+            ref: row.ref,
+            active: row.id === stack.activeId,
+          })),
+        }
+      }),
     rename: (name, wanted) => {
       const stack = byName(name)
       return stack ? rename(stack, wanted) : null
@@ -973,6 +1003,11 @@ export function register({
       place(stack, Math.max(0, position - 1))
       changed()
       return true
+    },
+    mute: (name, muted) => {
+      if (name === null) return mutePages(stacks.values(), muted)
+      const stack = byName(name)
+      return stack ? mutePages([stack], muted) : null
     },
     switch: (name) => {
       const stack = byName(name)
@@ -1116,7 +1151,6 @@ export function register({
     })
     own.ipc.handle(channels.goToNode, (value) => goToNodeOf(own.stack, value))
     own.ipc.handle(channels.closeNode, (value) => closeNodeOf(own.stack, value))
-    own.ipc.handle(channels.setMuted, (value) => setMuted(value, own.stack!))
     // `@name` in the window's prompt: a stack shown in another window stays there.
     own.ipc.handle(channels.switch, (value) => {
       if (value === SYSTEM_STACK && system.size > 0) return raiseSystemPage(system.active)
@@ -1365,8 +1399,8 @@ export function register({
     }
   }
   everyWindow.handle(channels.undoClose, undoClose)
-  /** `only`: the stack a window may mute, when it isn't the browser window. */
-  const setMuted = (value: unknown, only?: Stack) => {
+  // In every window: the ribbon's list has the pages of all of them.
+  everyWindow.handle(channels.setMuted, (value) => {
     const { stackId, muted } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       muted?: unknown
@@ -1374,12 +1408,13 @@ export function register({
     if (typeof muted !== 'boolean') {
       throw new TypeError(`${channels.setMuted} expects { stackId, muted: boolean }`)
     }
-    const stack = parseStackId(channels.setMuted, stackId)
-    if (only && stack !== only) throw new TypeError(`${channels.setMuted} expects this tab`)
-    const tabId = tabOfStack.get(stack.id)
-    if (tabId !== undefined) tabs.setMuted(tabId, muted)
-  }
-  ipc.handle(channels.setMuted, (value) => setMuted(value))
+    mutePages([parseStackId(channels.setMuted, stackId)], muted)
+  })
+  everyWindow.handle(channels.muteAll, (muted) => {
+    if (typeof muted !== 'boolean') throw new TypeError(`${channels.muteAll} expects a boolean`)
+    mutePages(stacks.values(), muted)
+  })
+  everyWindow.handle(channels.sound, () => pageSounds())
   everyWindow.handle(channels.home, () => home)
   everyWindow.handle(channels.setHome, (value) => {
     const url = value === null ? null : parseHome(value)
