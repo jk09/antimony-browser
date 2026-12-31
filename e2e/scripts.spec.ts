@@ -234,6 +234,8 @@ const run = async (app: ElectronApplication, window: Page, script: Record<string
   const before = answers.length
   await type(app, window, 'please')
   await expect.poll(() => answers.length, { timeout: 40_000 }).toBe(before + 1)
+  // Nothing can be typed to run before this run has ended, a moment after its last words.
+  await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeHidden()
   return answers.at(-1)!
 }
 
@@ -417,7 +419,6 @@ test('a script saved as /name takes what is typed as text, runs without the mode
       },
     })
     expect(answer).toContain('Saved /visits <days> <word>')
-    await expect(window.getByText('Done.', { exact: true })).toBeVisible()
     const asked = answers.length
     await type(app, window, `/visits 7 '); window.evil = 1 //</script>`)
     await expect.poll(() => text(app)).toMatch(/window\.evil = 1 \/\/<\/script> \d/)
