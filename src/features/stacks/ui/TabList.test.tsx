@@ -271,12 +271,13 @@ describe('TabList', () => {
     })
   })
 
-  it('has a sound button for each other stack that plays or is muted', async () => {
+  it('has no sound button for other stacks, which the ribbon lists', async () => {
     const stacks = state([row(1, 0)], 1)
-    stacks.stacks[1]!.audio = 'playing'
-    const { api } = await renderHeader(stacks)
-    fireEvent.click(screen.getByRole('button', { name: 'Mute docs' }))
-    expect(api.stacks.setMuted).toHaveBeenCalledWith('s2', true)
+    for (const stack of stacks.stacks) stack.audio = 'muted'
+    await renderHeader(stacks)
+    expect(screen.getAllByRole('button', { name: /mute/i }).map((each) => each.ariaLabel)).toEqual([
+      'Unmute Page 1',
+    ])
   })
 
   it('lists every page of a long stack', async () => {
