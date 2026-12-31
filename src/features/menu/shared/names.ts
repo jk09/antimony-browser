@@ -27,7 +27,7 @@ export function uniqueNames(labels: string[]): string[] {
   })
 }
 
-/** An Electron accelerator as the user presses it on `platform`: `CmdOrCtrl+L` → `Ctrl+L`. */
+/** An Electron accelerator as the user presses it on `platform`: `CmdOrCtrl+I` → `Ctrl+I`. */
 export function formatAccelerator(accelerator: string, platform: string): string {
   const mac = platform === 'darwin'
   return accelerator

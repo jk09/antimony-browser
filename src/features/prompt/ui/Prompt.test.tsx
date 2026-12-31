@@ -27,7 +27,7 @@ const press = (box: HTMLTextAreaElement, key: string, extra: object = {}) =>
   fireEvent.keyDown(box, { key, ...extra })
 
 describe('Prompt', () => {
-  it('is shown and focused at start; Ctrl/Cmd+L refocuses and selects; Escape keeps it', async () => {
+  it('is shown and focused at start; Ctrl/Cmd+Alt+I refocuses and selects; Escape keeps it', async () => {
     const fake = fakeApi()
     render(<AssistantPanel />)
     await act(async () => {})

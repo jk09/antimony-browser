@@ -66,7 +66,7 @@ describe('AssistantPanel', () => {
     expect(screen.queryByRole('button', { name: /hide|close/i })).toBeNull()
   })
 
-  it('hides with Ctrl/Cmd+Alt+B and shows again with Ctrl/Cmd+L, focusing the prompt', async () => {
+  it('hides with Ctrl/Cmd+Alt+B and shows again with Ctrl/Cmd+Alt+I, focusing the prompt', async () => {
     const { emit } = await renderPanel()
     act(() => emit.toggle())
     expect(panel()).toBeNull()

@@ -147,7 +147,7 @@ export interface Compose {
 /**
  * The prompt: a Claude-style card at the bottom of the assistant panel. URLs and /commands are
  * handled without the model; everything else goes to the assistant. `focusRequest` changes on
- * every Ctrl/Cmd+L, which focuses the input and selects its text. As a composer (the field of
+ * every Ctrl/Cmd+Alt+I, which focuses the input and selects its text. As a composer (the field of
  * view) it only collects the entry; a new `handoff` makes it run an entry composed elsewhere.
  */
 export function Prompt({

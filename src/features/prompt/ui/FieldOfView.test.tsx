@@ -61,7 +61,7 @@ describe('FieldOfView', () => {
     expect(api.prompt.uncoverPage).toHaveBeenCalledTimes(3)
   })
 
-  it('closes when the sidebar prompt is opened (Ctrl/Cmd+L, Ctrl/Cmd+Alt+I)', async () => {
+  it('closes when the sidebar prompt is opened (Ctrl/Cmd+Alt+I)', async () => {
     const { api, emit } = await open()
     act(() => emit.open())
     expect(overlay()).toBeNull()

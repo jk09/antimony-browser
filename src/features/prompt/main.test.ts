@@ -113,7 +113,7 @@ describe('prompt main', () => {
       (ctx.fileMenu.find((entry) => entry.id === id)!.click as () => void)()
     focused = 1
     item('prompt-toggle')
-    item('prompt')
+    item('prompt-sidebar')
     expect(ipc.send.mock.calls).toEqual([
       [channels.toggle, null],
       [channels.open, null],
@@ -157,15 +157,6 @@ describe('prompt main', () => {
     ]) {
       expect(() => call(channels.record, bad)).toThrow(TypeError)
     }
-  })
-
-  it('adds File → Prompt… (Ctrl/Cmd+L), which focuses the chrome UI and opens the prompt', () => {
-    const { ctx } = setup()
-    const [item] = ctx.fileMenu
-    expect(item).toMatchObject({ id: 'prompt', label: 'Prompt…', accelerator: 'CmdOrCtrl+L' })
-    ;(item!.click as () => void)()
-    expect(ctx.window.webContents.focus).toHaveBeenCalled()
-    expect(ctx.ipc.send).toHaveBeenCalledWith(channels.open, null)
   })
 
   it('adds File → Toggle Assistant (Ctrl/Cmd+Alt+B), which focuses the chrome UI and toggles', () => {
@@ -237,9 +228,11 @@ describe('prompt main', () => {
     expect(ctx.window.webContents.focus).toHaveBeenCalled()
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.fieldOfView, null)
     ctx.ipc.send.mockClear()
+    vi.mocked(ctx.window.webContents.focus).mockClear()
     const sidebar = ctx.fileMenu.find((entry) => entry.id === 'prompt-sidebar')
     expect(sidebar).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+I' })
     ;(sidebar!.click as () => void)()
+    expect(ctx.window.webContents.focus).toHaveBeenCalled()
     expect(ctx.ipc.send).toHaveBeenCalledWith(channels.open, null)
   })
 

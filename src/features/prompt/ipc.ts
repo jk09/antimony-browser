@@ -2,7 +2,7 @@ export const channels = {
   history: 'prompt:history',
   record: 'prompt:record',
   clearHistory: 'prompt:clear-history',
-  // A command from the application menu (Ctrl/Cmd+L), not a state change.
+  // A command from the application menu (Ctrl/Cmd+Alt+I), not a state change.
   open: 'prompt:open',
   // Ctrl/Cmd+Alt+B: show the panel if hidden, hide it if shown (main → UI, no payload).
   toggle: 'prompt:toggle',
@@ -161,7 +161,7 @@ export interface PromptApi {
   history(): Promise<HistoryEntry[]>
   record(entry: { kind: HistoryKind; text: string }): Promise<void>
   clearHistory(): Promise<void>
-  /** Called when the user presses Ctrl/Cmd+L. Returns an unsubscribe function. */
+  /** Called when the user presses Ctrl/Cmd+Alt+I. Returns an unsubscribe function. */
   onOpen(listener: () => void): () => void
   /** Called when the user presses Ctrl/Cmd+Alt+B. Returns an unsubscribe function. */
   onToggle(listener: () => void): () => void

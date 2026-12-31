@@ -140,12 +140,6 @@ export function register({ browsingSession, everyWindow, fileMenu }: MainContext
   const toggle = tell(channels.toggle)
   fileMenu.push(
     {
-      id: 'prompt',
-      label: 'Prompt…',
-      accelerator: 'CmdOrCtrl+L',
-      click: () => openSidebarPrompt(),
-    },
-    {
       id: 'prompt-sidebar',
       label: 'Assistant Prompt',
       accelerator: 'CmdOrCtrl+Alt+I',
