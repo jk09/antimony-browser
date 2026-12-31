@@ -12,7 +12,7 @@ import type { StacksState } from '../../features/stacks/ipc'
 import { Assistant } from './Assistant'
 import { Guard } from './Guard'
 
-/** A window at least this wide starts with the page list, and with the assistant. */
+/** A window at least this wide starts with the page list (breadcrumbs always show), and with the assistant. */
 const ROOM_FOR = { list: 1200, assistant: 900 }
 
 /**

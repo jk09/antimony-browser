@@ -1180,6 +1180,8 @@ test('stacks are grouped in folders, shown by folder and opened side by side in 
       await expect.poll(() => shownUrl(app)).toBe(`${origin}${path}`)
     }
 
+    await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
+
     // Two stacks marked in the flat view become a folder.
     let overview = await openOverview(window)
     const cards = () => overview.locator('.overview-card .overview-name')
@@ -1218,6 +1220,27 @@ test('stacks are grouped in folders, shown by folder and opened side by side in 
       { x: area.x, ...half },
       { x: area.x + area.width / 2, ...half },
     ])
+    // Too narrow for the list of pages, they still show the breadcrumbs, over the page.
+    const owns = app.windows().filter((each) => each.url().includes('view=stack'))
+    expect(owns).toHaveLength(2)
+    for (const each of owns) {
+      await expect(each.getByRole('tree', { name: 'Visited pages' })).toBeVisible()
+    }
+    await expect
+      .poll(() =>
+        app.evaluate(
+          ({ BrowserWindow }, ribbon) =>
+            BrowserWindow.getAllWindows()
+              .filter((each) => each.webContents.getURL().includes('view=stack'))
+              .map((each) => each.contentView.children[0]!.getBounds())
+              .map(({ x, y }) => [x, y > ribbon + 20 && y < ribbon + 60]),
+          RIBBON,
+        ),
+      )
+      .toEqual([
+        [0, true],
+        [0, true],
+      ])
     // The browser window kept its stack.
     const tab = (await chromeWindow(app)).locator('.stack-switcher-name')
     await expect(tab).toHaveText('other-root')

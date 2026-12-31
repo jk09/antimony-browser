@@ -12,7 +12,7 @@ export const DEFAULT_WIDTH = 280
  * The stacks panel: the current stack's pages, docked on the left edge of the window as a list or
  * on the top edge as breadcrumbs (`StacksState.breadcrumbs`, for every window). Ctrl/Cmd+B shows or hides it, Ctrl/Cmd+E shows it and focuses the pages. It stays
  * mounted while hidden, whichever way it shows the pages, so the stack shortcuts keep working. `ownWindow`: in the window of one stack.
- * `startShown`: whether it is shown at first.
+ * `startShown`: whether the list is shown at first; breadcrumbs always are, as they take none of the page's width.
  */
 export function StacksPanel({
   ownWindow = false,
@@ -24,15 +24,20 @@ export function StacksPanel({
   const api = window.antimony
   const breadcrumbs =
     useLive<StacksState>(api.stacks.state, api.stacks.onChanged)?.breadcrumbs ?? false
-  const [shown, setShown] = useState(startShown)
+  /** What was asked for in this window; until then the layout decides. */
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const shown = chosen ?? (breadcrumbs || startShown)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const panel = useRef<HTMLElement>(null)
   // Read by the toggle listener, subscribed once: rapid toggles each see the latest state.
-  const latest = useRef(startShown)
+  const latest = useRef(shown)
+  useEffect(() => {
+    latest.current = shown
+  }, [shown])
 
   const show = useCallback((next: boolean) => {
     latest.current = next
-    setShown(next)
+    setChosen(next)
   }, [])
 
   useEffect(
