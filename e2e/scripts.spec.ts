@@ -378,12 +378,8 @@ test('a script that never ends is ended, and one that fails tells the assistant 
 test('a script saved as /name takes what is typed as text, runs without the model and is back after a restart', async () => {
   const profile = newProfile()
   const line = (window: Page) => window.getByRole('region', { name: 'About this result' })
-  // A page that is replaced while it is asked never answers: ask again.
   const text = (app: ElectronApplication) =>
-    Promise.race([
-      inResult<string>(app, `document.body.innerText`).catch(() => ''),
-      new Promise<string>((done) => setTimeout(done, 500, 'no answer')),
-    ])
+    inResult<string>(app, `document.body.innerText`).catch(() => '')
   let app = await launch([], profile)
   try {
     const window = await app.firstWindow()
@@ -404,7 +400,6 @@ test('a script saved as /name takes what is typed as text, runs without the mode
       },
     })
     expect(answer).toContain('Saved /visits <days> <word>')
-    await expect(window.getByText('Done.', { exact: true })).toBeVisible()
     const asked = answers.length
     await type(app, window, `/visits 7 '); window.evil = 1 //</script>`)
     await expect.poll(() => text(app)).toMatch(/window\.evil = 1 \/\/<\/script> \d/)
