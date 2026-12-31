@@ -130,7 +130,7 @@ describe('FieldOfView', () => {
           pages: 2,
           audio: null,
           color: 'blue' as const,
-          icon: 'star' as const,
+          letter: 'S',
         },
       ],
       recent: ['s1'],

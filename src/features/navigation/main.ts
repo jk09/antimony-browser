@@ -10,6 +10,7 @@ import {
   type PageProblem,
   type ZoomStep,
 } from './ipc'
+import { followIcon } from './main/page-icon'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
@@ -196,6 +197,8 @@ export type PageEvent = { tabId: number } & (
   /** A main-frame load failed or was aborted before it committed. */
   | { type: 'failed' }
   | { type: 'title'; title: string }
+  /** The page's own icon, a small PNG as a `data:` URL; at most once per loaded page. */
+  | { type: 'icon'; image: string }
   | { type: 'loaded'; url: string }
   /** The page asked for a new window; the tab was created for it (`active`: it was shown). */
   | { type: 'opened'; openerId: number; active: boolean }
@@ -673,7 +676,9 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       return tab.pending === 'back_forward' ? 'forward' : 'new'
     }
 
+    const icon = followIcon(contents, (image) => send({ type: 'icon', image }))
     contents.on('did-navigate', (_event, url: string, status: number) => {
+      icon.anotherPage()
       arrived(tab)
       const entry = entryChange()
       const moved = entry === 'back' || entry === 'forward'
@@ -718,6 +723,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     contents.on('did-start-loading', publishIfActive)
     contents.on('did-stop-loading', () => {
       send({ type: 'loaded', url: contents.getURL() })
+      icon.loaded()
       publishIfActive()
     })
     return tab

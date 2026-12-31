@@ -198,7 +198,8 @@ export function uniqueName(base: string, taken: Set<string>): string {
   }
 }
 
-const hostOf = (url: string) => {
+/** The host of an address without `www.`, or ''. */
+export const hostOf = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
   } catch {

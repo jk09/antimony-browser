@@ -107,11 +107,7 @@ function CardPicture({ stack }: { stack: StackSummary }) {
   }, [near, stack.id, stack.system])
   return (
     <span className="overview-picture" ref={box} aria-hidden="true">
-      {picture ? (
-        <img src={picture} alt="" draggable={false} />
-      ) : (
-        <StackBadge color={stack.color} icon={stack.icon} system={stack.system} />
-      )}
+      {picture ? <img src={picture} alt="" draggable={false} /> : <StackBadge {...stack} />}
     </span>
   )
 }
@@ -847,7 +843,7 @@ export function StackOverview() {
                 <div className="overview-head">
                   {stack.system ? (
                     <span className="stack-look system">
-                      <StackBadge color={stack.color} icon={stack.icon} system />
+                      <StackBadge {...stack} />
                     </span>
                   ) : (
                     <button
@@ -859,7 +855,7 @@ export function StackOverview() {
                       title="Change colour and icon"
                       onClick={(event) => toggleLook(event, stack)}
                     >
-                      <StackBadge color={stack.color} icon={stack.icon} />
+                      <StackBadge {...stack} />
                     </button>
                   )}
                   {renaming?.id === stack.id ? (

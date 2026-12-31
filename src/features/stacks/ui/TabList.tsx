@@ -237,13 +237,7 @@ export function TabList({
 
   const title = (
     <>
-      {shownSummary && (
-        <StackBadge
-          color={shownSummary.color}
-          icon={shownSummary.icon}
-          system={shownSummary.system}
-        />
-      )}
+      {shownSummary && <StackBadge {...shownSummary} />}
       <span className="stack-switcher-name">{shown ? labelOf(shown) : 'New tab'}</span>
     </>
   )

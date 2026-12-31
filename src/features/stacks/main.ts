@@ -47,7 +47,15 @@ import {
   type StackSummary,
   type SystemPageId,
 } from './ipc'
-import { giveLook, isStackColor, isStackIcon, type LookedStack } from './shared/look'
+import {
+  badgeLook,
+  giveLook,
+  iconNode,
+  isStackColor,
+  isStackIcon,
+  SiteIcons,
+  type LookedStack,
+} from './shared/look'
 import { StackArchive } from './main/archive'
 import { StackFolders } from './main/folders'
 import { parseStackSummaries, stackSummaryPrompt, stackSummarySystem } from './main/summarize'
@@ -81,7 +89,6 @@ import {
   forwardTarget,
   isAboveActive,
   MAX_STACKS,
-  namingNode,
   navigated,
   newStack,
   nodeCount,
@@ -187,10 +194,11 @@ export function register({
   }
 
   const stored = store.get().stacks
-  // Stacks from before colours and icons get theirs here, in order, so neighbours differ.
+  // Stacks from before colours get theirs here, in order, so neighbours differ.
   const stacks = new Map<string, LookedStack>(
     stored.map((stack) => [stack.id, giveLook(stack, stored)]),
   )
+  const siteIcons = new SiteIcons(stored)
   let currentId: string | null = store.get().current
   let home: string | null = store.get().home
   let breadcrumbs = store.get().breadcrumbs ?? false
@@ -266,7 +274,7 @@ export function register({
   }
 
   const rootTitle = (stack: Stack) => {
-    const node = namingNode(stack) ?? (stack.rootId === null ? null : stack.nodes[stack.rootId]!)
+    const node = iconNode(stack)
     return node ? node.title || node.url : ''
   }
 
@@ -295,7 +303,7 @@ export function register({
     pages: nodeCount(stack),
     audio: audioOf(stack),
     color: stack.color,
-    icon: stack.icon,
+    ...badgeLook(stack, iconNode(stack)?.url ?? ''),
     ...(inOwnWindow(stack) && { ownWindow: true as const }),
     ...(stack.folderId !== undefined && { folderId: stack.folderId }),
   })
@@ -334,7 +342,7 @@ export function register({
               pages: system.size,
               audio: null,
               color: 'blue',
-              icon: 'case',
+              letter: '',
               system: true,
             },
           ]
@@ -372,6 +380,7 @@ export function register({
     timer ??= setTimeout(publishNow, PUBLISH_DELAY_MS)
   }
   const changed = () => {
+    for (const stack of stacks.values()) siteIcons.settle(stack)
     store.set({
       version: STACKS_FILE_VERSION,
       current: currentId,
@@ -640,6 +649,13 @@ export function register({
         changed()
         return
       }
+      case 'icon': {
+        const stack = stacks.get(stackOfTab.get(event.tabId) ?? '')
+        if (!stack) return
+        siteIcons.found(stack, event.image)
+        changed()
+        return
+      }
       case 'loaded': {
         const id = stackOfTab.get(event.tabId)
         const stack = id === undefined ? undefined : stacks.get(id)
@@ -658,12 +674,14 @@ export function register({
   onPageDeleted((key) => {
     // Undo must not bring back a page that was deleted.
     undo = null
+    siteIcons.clear()
     record(() => archive.forgetPage(key))
     publish()
   })
   onPageMoved((from, to) => record(() => archive.rekey(from, to)))
   onHistoryCleared((all) => {
     undo = null
+    siteIcons.clear()
     record(() => archive.clear())
     if (!all) return publish()
     for (const stack of [...stacks.values()]) {
@@ -760,10 +778,13 @@ export function register({
       color?: unknown
       icon?: unknown
     }
-    if (!isStackColor(color) || !isStackIcon(icon)) {
+    if (!isStackColor(color) || (icon !== null && !isStackIcon(icon))) {
       throw new TypeError(`${channels.setLook} expects { stackId, color, icon } of the known ones`)
     }
-    Object.assign(parseStackId(channels.setLook, stackId), { color, icon })
+    const stack = parseStackId(channels.setLook, stackId)
+    stack.color = color
+    if (icon === null) delete stack.ownIcon
+    else stack.ownIcon = icon
     changed()
   })
   // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_tab changes.

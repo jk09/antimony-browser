@@ -30,9 +30,11 @@ export function LookPicker({
   label: string
   left: number
   top: number
-  onChange: (look: { color: StackColor; icon: StackIconName }) => void
+  onChange: (look: { color: StackColor; icon: StackIconName | null }) => void
   onClose: (refocus: boolean) => void
 }) {
+  const { icon: chosen, ...ofSite } = stack
+  const site = stack.siteIcon ? 'icon of the site' : 'letter of the site'
   const box = useRef<HTMLDivElement>(null)
   const id = useId()
   const [fitted, setFitted] = useState({ left, top })
@@ -77,9 +79,9 @@ export function LookPicker({
       // Between colour and icon; in the overview behind, Tab goes from card to card.
       event.preventDefault()
       event.stopPropagation()
-      const chosen = box.current?.querySelectorAll<HTMLElement>('input:checked') ?? []
+      const checked = box.current?.querySelectorAll<HTMLElement>('input:checked') ?? []
       const group = document.activeElement?.closest('fieldset')
-      Array.from(chosen)
+      Array.from(checked)
         .find((input) => input.closest('fieldset') !== group)
         ?.focus()
       return
@@ -109,14 +111,25 @@ export function LookPicker({
               name={`${id}-color`}
               aria-label={color}
               checked={color === stack.color}
-              onChange={() => onChange({ color, icon: stack.icon })}
+              onChange={() => onChange({ color, icon: chosen ?? null })}
             />
-            <StackBadge color={color} icon={stack.icon} />
+            <StackBadge {...stack} color={color} />
           </label>
         ))}
       </fieldset>
       <fieldset>
         <legend>Icon</legend>
+        <label title={site}>
+          <input
+            type="radio"
+            className="visually-hidden"
+            name={`${id}-icon`}
+            aria-label={site}
+            checked={chosen === undefined}
+            onChange={() => onChange({ color: stack.color, icon: null })}
+          />
+          <StackBadge {...ofSite} />
+        </label>
         {stackIcons.map((icon) => (
           <label key={icon} title={iconLabels[icon] ?? icon}>
             <input
@@ -124,10 +137,10 @@ export function LookPicker({
               className="visually-hidden"
               name={`${id}-icon`}
               aria-label={iconLabels[icon] ?? icon}
-              checked={icon === stack.icon}
+              checked={icon === chosen}
               onChange={() => onChange({ color: stack.color, icon })}
             />
-            <StackBadge color={stack.color} icon={icon} />
+            <StackBadge {...stack} icon={icon} />
           </label>
         ))}
       </fieldset>

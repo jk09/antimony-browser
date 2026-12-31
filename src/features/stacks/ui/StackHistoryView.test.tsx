@@ -14,6 +14,7 @@ const stack = (id: string, overrides: Partial<RecordedStack> = {}): RecordedStac
   closedAt: null,
   named: true,
   summary: `Pages of ${id}`,
+  letter: 'S',
   summarized: false,
   ...overrides,
 })

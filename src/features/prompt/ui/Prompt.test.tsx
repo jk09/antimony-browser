@@ -96,7 +96,7 @@ describe('Prompt', () => {
         pages: 3,
         audio: null,
         color: 'blue' as const,
-        icon: 'star' as const,
+        letter: 'S',
       },
       {
         id: 's2',
@@ -105,7 +105,7 @@ describe('Prompt', () => {
         pages: 2,
         audio: null,
         color: 'blue' as const,
-        icon: 'star' as const,
+        letter: 'S',
       },
     ],
     recent: ['s1', 's2'],

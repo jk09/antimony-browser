@@ -46,7 +46,7 @@ const state = (rows: StackRow[], activeId: number): StacksState => ({
       pages: rows.length,
       audio: 'playing',
       color: 'blue',
-      icon: 'star',
+      letter: 'S',
     },
   ],
   recent: ['s1'],

@@ -25,6 +25,9 @@ const pages: Record<string, string> = {
   '/other': '<!doctype html><title>Other root</title>',
 }
 
+const svg = (color: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="${color}" d="M0 0h8v8H0z"/></svg>`
+
 let server: Server
 let origin: string
 
@@ -184,6 +187,83 @@ test('the header shows a branching stack, goes back by clicks and keeps stacks p
     await expect(again.getByRole('treeitem')).toHaveText([/Other root/])
   } finally {
     await app.close()
+  }
+})
+
+test('a tab shows the icon of its root page, or its letter, also after a restart', async () => {
+  // An .ico with one opaque blue pixel, which is where a page that names no icon has one.
+  const ico = Buffer.from(
+    '00000100010001010000010020003000000016000000' +
+      '28000000010000000200000001002000000000000400000000000000000000000000000000000000' +
+      'ff0000ff00000000',
+    'hex',
+  )
+  const site = createServer((request, response) => {
+    const { url } = request
+    // A strict policy that allows its icon, but no `data:` images.
+    const policy = "default-src 'none'; img-src 'self'"
+    const html = { 'content-type': 'text/html', 'content-security-policy': policy }
+    if (url === '/svg') {
+      response.writeHead(200, html)
+      response.end(
+        `<!doctype html><title>Vector</title><link rel="icon" href="/red"><a href="${origin}/a">out</a>`,
+      )
+    } else if (url === '/red') {
+      response.writeHead(200, { 'content-type': 'image/svg+xml' })
+      response.end(svg('red'))
+    } else if (url === '/favicon.ico') {
+      response.writeHead(200, { 'content-type': 'text/plain' })
+      response.end(ico)
+    } else {
+      response.writeHead(200, html)
+      response.end('<!doctype html><title>Plain</title>')
+    }
+  })
+  await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
+  const profile = newProfile()
+  const launch = () => electron.launch({ args: [...args, `--user-data-dir=${profile}`], env })
+  let app = await launch()
+  try {
+    let window = await chromeWindow(app)
+    const badge = () => window.locator('.stack-switcher .stack-badge')
+    /** The colour in the middle of the icon. */
+    const middle = () =>
+      badge()
+        .locator('img')
+        .evaluate((image: HTMLImageElement) => {
+          const canvas = document.createElement('canvas')
+          const context = canvas.getContext('2d')!
+          context.drawImage(image, 0, 0)
+          return [...context.getImageData(16, 16, 1, 1).data].join()
+        })
+    const go = async (url: string) => {
+      await window.locator('.prompt-input').fill(url)
+      await window.locator('.prompt-input').press('Enter')
+      await expect.poll(() => shownUrl(app)).toBe(url)
+    }
+    await go(`${base}/plain`)
+    await expect(badge()).toHaveAttribute('data-icon', 'site')
+    expect(await middle()).toBe('0,0,255,255')
+    // A site whose icon is a web page has none.
+    await go(`${origin}/a`)
+    await expect(badge()).toHaveAttribute('data-icon', 'letter')
+    await expect(badge()).toHaveAttribute('data-letter', '1')
+    await go(`${base}/svg`)
+    await expect.poll(middle).toBe('255,0,0,255')
+    // Following a link out of the site keeps the icon of the tab's first page.
+    const page = app.windows().find((candidate) => candidate.url() === `${base}/svg`)!
+    await page.getByRole('link', { name: 'out' }).click()
+    await expect.poll(() => shownUrl(app)).toBe(`${origin}/a`)
+    await expect.poll(middle).toBe('255,0,0,255')
+    await app.close()
+
+    app = await launch()
+    window = await chromeWindow(app)
+    await expect.poll(middle).toBe('255,0,0,255')
+  } finally {
+    await app.close()
+    await new Promise<void>((resolve) => site.close(() => resolve()))
   }
 })
 
