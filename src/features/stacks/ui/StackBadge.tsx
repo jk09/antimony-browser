@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import type { StackColor, StackIconName } from '../ipc'
+import type { StackIconName, StackLook } from '../ipc'
 
 /** Drawn in a 16-unit box with a 1.5 stroke in the current colour. */
 const shapes: Record<StackIconName, ReactNode> = {
@@ -53,40 +53,50 @@ const gear = (
   <path d="M5.5 8a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M3.75 8a4.25 4.25 0 1 0 8.5 0 4.25 4.25 0 1 0-8.5 0M8 1.75v2M8 12.25v2M1.75 8h2M12.25 8h2M3.6 3.6L5 5M11 11l1.4 1.4M3.6 12.4L5 11M11 5l1.4-1.4" />
 )
 
-/** A stack's icon on a tile of its colour. Decoration: name the stack next to it. */
+/**
+ * A stack's icon on a tile of its colour: the one the user chose, else its site's own (in a frame of
+ * the colour), else the site's first letter. Decoration: name the stack next to it.
+ */
 export function StackBadge({
   color,
   icon,
+  siteIcon,
+  letter,
   system = false,
-}: {
-  color: StackColor
-  icon: StackIconName
+}: StackLook & {
   /** The stack of the browser's own pages: a grey gear, which no other stack can have. */
   system?: boolean | undefined
 }) {
+  // The globe until a new tab has a page.
+  const shape = system ? gear : icon ? shapes[icon] : siteIcon || letter ? null : shapes.globe
   return (
     <span
       className="stack-badge"
       data-color={system ? 'system' : color}
-      data-icon={system ? 'gear' : icon}
+      data-icon={system ? 'gear' : (icon ?? (siteIcon ? 'site' : letter ? 'letter' : 'globe'))}
+      // Drawn by the style sheet: as text it would be part of the tab's name.
+      data-letter={shape || siteIcon ? undefined : letter}
       style={
         { '--stack-color': system ? 'var(--muted)' : `var(--stack-${color})` } as CSSProperties
       }
       aria-hidden="true"
     >
-      <svg
-        viewBox="0 0 16 16"
-        width="14"
-        height="14"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        focusable="false"
-      >
-        {system ? gear : shapes[icon]}
-      </svg>
+      {!shape && siteIcon && <img src={siteIcon} alt="" draggable={false} />}
+      {shape && (
+        <svg
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          focusable="false"
+        >
+          {shape}
+        </svg>
+      )}
     </span>
   )
 }

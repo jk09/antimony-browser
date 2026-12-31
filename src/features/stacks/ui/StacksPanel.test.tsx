@@ -24,7 +24,7 @@ async function renderPanel() {
           pages: 1,
           audio: null,
           color: 'blue',
-          icon: 'star',
+          letter: 'S',
         },
       ],
       recent: ['s1'],

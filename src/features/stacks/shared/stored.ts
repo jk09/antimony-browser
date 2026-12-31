@@ -1,7 +1,7 @@
 // Validation of stacks.json. Pure: no electron, Node or React imports.
 import { DEFAULT_HOME, type Stack, type StackFolder, type StackNode } from '../ipc'
 import { parseFolders } from './folders'
-import { isStackColor, isStackIcon } from './look'
+import { isSiteIcon, isStackColor, isStackIcon } from './look'
 
 /**
  * The stacks.json format. Version 2 files store the home page the user chose, null included;
@@ -62,7 +62,8 @@ export function parseStack(raw: unknown): Stack {
     startRoot,
     imported,
     color,
-    icon,
+    ownIcon,
+    siteIcon,
     folderId,
   } = raw
   if (typeof id !== 'string' || !id) fail('a stack has no id')
@@ -105,7 +106,10 @@ export function parseStack(raw: unknown): Stack {
     ...(typeof imported === 'number' && { imported }),
     // An unknown look (from another version) isn't worth losing the stack for: it gets a new one.
     ...(isStackColor(color) && { color }),
-    ...(isStackIcon(icon) && { icon }),
+    ...(isStackIcon(ownIcon) && { ownIcon }),
+    ...(isSiteIcon(siteIcon) && {
+      siteIcon: { host: siteIcon.host, image: siteIcon.image },
+    }),
     ...(typeof folderId === 'string' && { folderId }),
   }
 }

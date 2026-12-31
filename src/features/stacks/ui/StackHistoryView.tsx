@@ -19,8 +19,8 @@ const counted = (count: number, what: string) => `${count} ${what}${count === 1 
 const report = (reason: unknown) => console.error(reason)
 const nameOf = (stack: RecordedStack) => stack.name || stack.title
 
-const badgeOf = ({ color, icon }: RecordedStack) =>
-  color && icon ? <StackBadge color={color} icon={icon} /> : null
+const badgeOf = ({ color, ...look }: RecordedStack) =>
+  color ? <StackBadge {...look} color={color} /> : null
 
 const stateOf = ({ closedAt }: RecordedStack) =>
   closedAt === null ? 'open' : `closed ${new Date(closedAt).toLocaleDateString()}`

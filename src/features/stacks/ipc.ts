@@ -164,6 +164,22 @@ export interface StackNode {
   lastVisitedAt: number
 }
 
+/** A site's icon and the host it belongs to, so that it isn't shown for another one. */
+export interface SiteIcon {
+  host: string
+  /** A small PNG as a `data:` URL. */
+  image: string
+}
+
+/** What a stack's badge shows: the chosen icon, else the site's, else the site's letter. */
+export interface StackLook {
+  color: StackColor
+  icon?: StackIconName
+  siteIcon?: string
+  /** '' before the first page. */
+  letter: string
+}
+
 /** A tab's navigation as a tree; stored in `stacks.json`. */
 export interface Stack {
   id: string
@@ -180,7 +196,10 @@ export interface Stack {
   imported?: number
   /** Set by `giveLook` for every open stack; missing only in what is read from older files. */
   color?: StackColor
-  icon?: StackIconName
+  /** The icon the user chose instead of the site's. (Files have an `icon` that nobody chose.) */
+  ownIcon?: StackIconName
+  /** The icon of the page the stack is named after. */
+  siteIcon?: SiteIcon
   /** The folder it is in; missing at the top level. */
   folderId?: string
 }
@@ -226,15 +245,13 @@ export interface StackRow {
 /** A stack's tab muted, playing sound (not muted), or neither (also without a live tab). */
 export type StackAudio = 'playing' | 'muted' | null
 
-export interface StackSummary {
+export interface StackSummary extends StackLook {
   id: string
   /** '' for a stack without a name yet. */
   name: string
   rootTitle: string
   pages: number
   audio: StackAudio
-  color: StackColor
-  icon: StackIconName
   /** The stack of the browser's own pages: it can't be renamed, recoloured or moved. */
   system?: true
   /** The stack is in a window of its own. */
@@ -282,7 +299,7 @@ export const MAX_STACK_QUERY = 500
 export const MAX_SUMMARIZED_STACKS = 60
 
 /** A stack in the stack history: open, or closed and restorable. */
-export interface RecordedStack {
+export interface RecordedStack extends Omit<StackLook, 'color'> {
   id: string
   /** '' for a stack closed before it got a name. */
   name: string
@@ -291,7 +308,6 @@ export interface RecordedStack {
   /** All pages ever open in it. */
   pages: number
   color?: StackColor
-  icon?: StackIconName
   lastUsedAt: number
   /** Epoch milliseconds; null while the stack is open. */
   closedAt: number | null
@@ -482,8 +498,8 @@ export interface StacksApi {
   /** Closes one; after the last one the web page shows again. */
   closeSystemPage(page: SystemPageId): Promise<void>
   onSystemChanged(listener: (state: SystemState) => void): () => void
-  /** Sets a stack's colour and icon. */
-  setLook(stackId: string, look: { color: StackColor; icon: StackIconName }): Promise<void>
+  /** Sets a stack's colour and icon; null for the icon of its site. */
+  setLook(stackId: string, look: { color: StackColor; icon: StackIconName | null }): Promise<void>
   /** Called whenever stacks or the current tree change. Returns an unsubscribe function. */
   onChanged(listener: (state: StacksState) => void): () => void
   /** Called when a stack shortcut is pressed. Returns an unsubscribe function. */

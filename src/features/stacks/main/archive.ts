@@ -3,7 +3,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { translationIn } from '../../../shared/translated-url'
 import type { RecordedPage, RecordedStack, Stack, StackNode } from '../ipc'
-import { isStackColor, isStackIcon } from '../shared/look'
+import { badgeLook, isSiteIcon, isStackColor, isStackIcon } from '../shared/look'
 import { propsOf, type RecordedNode } from '../shared/recorded'
 import { queryWords, searchPages } from '../shared/search'
 import { titlesSummary } from '../shared/summary'
@@ -434,7 +434,14 @@ export class StackArchive {
           title: own[0]!.title || own[0]!.url,
           pages: own.length,
           ...(isStackColor(props.color) && { color: props.color }),
-          ...(isStackIcon(props.icon) && { icon: props.icon }),
+          ...badgeLook(
+            {
+              ...(isStackIcon(props.ownIcon) && { ownIcon: props.ownIcon }),
+              ...(isSiteIcon(props.siteIcon) && { siteIcon: props.siteIcon }),
+            },
+            // Named after the page opened from the home page.
+            (own[props.startRoot ? 1 : 0] ?? own[0]!).url,
+          ),
           lastUsedAt: Number(row['last_used_at']),
           closedAt: row['closed_at'] === null ? null : Number(row['closed_at']),
           named,

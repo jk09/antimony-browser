@@ -48,10 +48,10 @@ describe('StackArchive', () => {
   it('keeps fields it does not know, for a restore', () => {
     const archive = archiveAt()
     archive.closeStack(
-      { ...chain('one', 'a'), color: 'teal', icon: 'cup', later: 'x' } as Stack,
+      { ...chain('one', 'a'), color: 'teal', ownIcon: 'cup', later: 'x' } as Stack,
       30,
     )
-    expect(archive.closedProps('one')).toMatchObject({ color: 'teal', icon: 'cup', later: 'x' })
+    expect(archive.closedProps('one')).toMatchObject({ color: 'teal', ownIcon: 'cup', later: 'x' })
     expect(archive.list('')).toMatchObject([{ color: 'teal', icon: 'cup' }])
   })
 

@@ -22,7 +22,7 @@ const summary = (id: string, name: string, more: Partial<StackSummary> = {}): St
   pages: 1,
   audio: null,
   color: 'blue',
-  icon: 'star',
+  letter: 'S',
   ...more,
 })
 
@@ -339,6 +339,8 @@ describe('StackOverview', () => {
     const picker = screen.getByRole('dialog', { name: 'Colour and icon of home' })
     fireEvent.click(within(picker).getByRole('radio', { name: 'red' }))
     expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'red', icon: 'cup' })
+    fireEvent.click(within(picker).getByRole('radio', { name: 'letter of the site' }))
+    expect(api.stacks.setLook).toHaveBeenLastCalledWith('s1', { color: 'teal', icon: null })
     await key('Escape')
     expect(screen.queryByRole('dialog', { name: 'Colour and icon of home' })).toBeNull()
     expect(dialog()).toBeTruthy()
@@ -402,7 +404,9 @@ describe('StackOverview', () => {
     const picker = screen.getByRole('dialog', { name: 'Colour and icon of home' })
     expect(document.activeElement).toBe(within(picker).getByRole('radio', { name: 'blue' }))
     await key('Tab')
-    expect(document.activeElement).toBe(within(picker).getByRole('radio', { name: 'star' }))
+    expect(document.activeElement).toBe(
+      within(picker).getByRole('radio', { name: 'letter of the site' }),
+    )
     await key('Tab')
     expect(document.activeElement).toBe(within(picker).getByRole('radio', { name: 'blue' }))
     expect(selected()).toEqual(['home'])

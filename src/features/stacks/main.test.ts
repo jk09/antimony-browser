@@ -1873,7 +1873,25 @@ describe('stacks main', () => {
     expect(again.rowsOf()).toEqual(['One', '.Two'])
   })
 
-  it('gives stacks a colour and icon, changes them and keeps them after a restart', () => {
+  it('shows the icon of the root page, or its letter, and keeps it after a restart', () => {
+    const image = 'data:image/png;base64,abc'
+    const first = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    first.visit(1, 'One')
+    expect(first.state().stacks[0]).toMatchObject({ letter: 'S' })
+    expect(first.state().stacks[0]).not.toHaveProperty('siteIcon')
+    fire({ tabId: 1, type: 'icon', image })
+    expect(first.state().stacks[0]).toMatchObject({ siteIcon: image })
+    first.nav(1, 'https://other.example/')
+    fire({ tabId: 1, type: 'icon', image: 'data:image/png;base64,other' })
+    expect(first.state().stacks[0]).toMatchObject({ siteIcon: image })
+    fire({ tabId: 99, type: 'icon', image })
+    quitListeners.forEach((listener) => listener())
+    expect(setup(first.dir).state().stacks[0]).toMatchObject({ siteIcon: image })
+  })
+
+  it('gives stacks a colour, changes it and the icon and keeps them after a restart', () => {
     const first = setup()
     tabs.open.add(1)
     tabs.activeId = 1
@@ -1896,11 +1914,14 @@ describe('stacks main', () => {
       expect(() => first.call(channels.setLook, bad)).toThrow(TypeError)
     }
     const two = look(first, 'two')
+    expect(two.icon).toBeUndefined()
     quitListeners.forEach((listener) => listener())
 
     const again = setup(first.dir)
     expect(look(again, 'one')).toEqual({ color: 'pink', icon: 'cart' })
     expect(look(again, 'two')).toEqual(two)
+    again.call(channels.setLook, { stackId: id, color: 'pink', icon: null })
+    expect(look(again, 'one')).toEqual({ color: 'pink', icon: undefined })
   })
 
   it('moves a corrupt stacks.json aside', () => {
