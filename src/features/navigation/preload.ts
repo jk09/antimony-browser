@@ -8,6 +8,7 @@ export const navigationBridge: NavigationApi = {
   forward: () => ipcRenderer.invoke(channels.forward),
   reload: () => ipcRenderer.invoke(channels.reload),
   stop: () => ipcRenderer.invoke(channels.stop),
+  zoom: (step) => ipcRenderer.invoke(channels.zoom, step),
   retry: () => ipcRenderer.invoke(channels.retry),
   wait: () => ipcRenderer.invoke(channels.wait),
   setInsets: (insets) => ipcRenderer.invoke(channels.setInsets, insets),

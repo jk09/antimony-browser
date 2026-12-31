@@ -9,13 +9,15 @@ export const channels = {
   barLeave: 'menu:bar-leave',
 } as const
 
-/** The name of the window the chrome UI opens for a menu of the menu bar, over the page. */
+/** The name of the window the chrome UI opens for an open folder of the ribbon, over the page. */
 export const MENU_POPUP = 'menu-bar'
 
 /** An application menu item as the chrome UI sees it. Separators and hidden items are left out. */
 export interface MenuEntry {
   /** What `/menu` takes for this item: its label in lower case, unique among its siblings. */
   name: string
+  /** The item's id, or its Electron role in lower case: how the ribbon places it. */
+  id?: string
   label: string
   /** Shortcut for this platform, e.g. `Ctrl+L`. */
   accelerator?: string
@@ -37,12 +39,12 @@ export interface MenuApi {
   items(): Promise<MenuEntry[]>
   /** Runs the item at `path` (names, top-level menu first) as if clicked with the page focused. */
   run(path: string[]): Promise<RunResult>
-  /** To be called when a menu of the menu bar is about to open: remembers what has the keyboard. */
+  /** To be called when the ribbon is pressed or a folder is about to open: remembers what has the keyboard. */
   barOpening(): Promise<void>
-  /** Shows the open menu's view (the window opened as `MENU_POPUP`) there, over the page. */
+  /** Shows the open folder's view (the window opened as `MENU_POPUP`) there, over the page. */
   barPlace(box: OverlayBox): Promise<void>
-  /** Runs the item as `run`, on what had the keyboard when the menu opened: the page or the chrome UI. */
+  /** Runs the item as `run`, on what had the keyboard at `barOpening`: the page or the chrome UI. */
   barPick(path: string[]): Promise<RunResult>
-  /** Gives the keyboard back to what had it when the menu opened. */
+  /** Gives the keyboard back to what had it at `barOpening`. */
   barLeave(): Promise<void>
 }

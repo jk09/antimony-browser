@@ -535,6 +535,8 @@ describe('untrusted', () => {
         loading: false,
         canGoBack: false,
         canGoForward: false,
+        zoom: 1,
+        covered: false,
       }),
     ).toContain('<untrusted_page_content>\nT\n</untrusted_page_content>')
   })

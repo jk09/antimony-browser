@@ -13,6 +13,7 @@ Antimony is a desktop web browser organised around an AI assistant instead of a 
 **What it offers**
 
 - **One prompt for everything.** The location bar and the assistant are the same input, docked in a side panel so the page keeps its full size. Every application menu item is reachable from it too (`/menu`).
+- **A ribbon for the instant things.** Back, reload, page zoom and viewer mode are icons on top of the window; the other commands are in its folder buttons.
 - **An assistant that acts in the browser.** It can navigate, open tabs, read the page, click and type. Every page action needs your approval first.
 - **Claude through your own Claude Code login.** The assistant runs on the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) installed on your computer; pick Haiku, Sonnet or Opus for speed or strength. A welcome page on first launch checks the CLI is installed and answering, and shows how to use the prompt and skills.
 - **A look that suits your eyes.** Describe what you need ("a light theme suitable for astigmatism") and pick from screenshots of themes that meet WCAG 2.2 AA contrast; change it any time with `/settings theme`.

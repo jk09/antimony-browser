@@ -24,6 +24,8 @@ async function show(problem?: Problem, more: Partial<NavigationState> = {}) {
         loading: false,
         canGoBack: false,
         canGoForward: false,
+        zoom: 1,
+        covered: false,
         ...changes,
         ...(next && { problem: next }),
       }),

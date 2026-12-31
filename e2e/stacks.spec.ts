@@ -10,7 +10,7 @@ import {
   type Page,
 } from '@playwright/test'
 import type { AntimonyApi } from '../src/shared/api'
-import { MENU_BAR, newProfile } from './profile'
+import { RIBBON, newProfile } from './profile'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 
@@ -229,8 +229,8 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await window.getByRole('button', { name: 'Show pages as breadcrumbs' }).click()
     await expect.poll(async () => (await pageBox()).x).toBe(0)
     const under = await pageBox()
-    expect(under.y).toBeGreaterThan(MENU_BAR + 20)
-    expect(under.y).toBeLessThan(MENU_BAR + 60)
+    expect(under.y).toBeGreaterThan(RIBBON + 20)
+    expect(under.y).toBeLessThan(RIBBON + 60)
     expect(under.width).toBeGreaterThan(beside.width)
 
     // Back to B, whose other link starts a branch; the first one is in the list under the row.
@@ -327,7 +327,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect(overlay.getByRole('option')).toHaveCount(4)
     await expect.poll(async () => (await topView()).box.height).toBeGreaterThan(small.height + 60)
     expect(await topView()).toMatchObject({ url: 'about:blank', focused: true })
-    expect(small.y).toBeGreaterThan(MENU_BAR + 20)
+    expect(small.y).toBeGreaterThan(RIBBON + 20)
     expect(small.y).toBeLessThan(under.y + 6)
     await expect.poll(pageBox).toEqual(under)
     expect((await overlay.getByRole('dialog').boundingBox())!.width).toBe(listed.width)
@@ -378,9 +378,9 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
 
     // Ctrl+B hides the row and shows it again.
     await pressCtrl(app, 'B', 'page')
-    await expect.poll(async () => (await pageBox()).y).toBe(MENU_BAR)
+    await expect.poll(async () => (await pageBox()).y).toBe(RIBBON)
     await pressCtrl(app, 'B', 'page')
-    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(MENU_BAR + 20)
+    await expect.poll(async () => (await pageBox()).y).toBeGreaterThan(RIBBON + 20)
     await app.close()
 
     app = await launch()
@@ -390,7 +390,7 @@ test('the breadcrumbs over the page do what the tab list does, and stay after a 
     await expect.poll(() => chrome() !== undefined).toBe(true)
     await chrome()!.getByRole('button', { name: 'Show pages as a list' }).click()
     await expect.poll(async () => (await pageBox()).x).toBeGreaterThan(200)
-    expect((await pageBox()).y).toBe(MENU_BAR)
+    expect((await pageBox()).y).toBe(RIBBON)
   } finally {
     await app.close()
   }
@@ -528,10 +528,9 @@ test('closes pages with × and Ctrl+W and opens new stacks at the home page with
     const b = await pageWindow(app, '/b')
     await b.getByRole('link', { name: 'to C', exact: true }).click()
     await expect.poll(titles).toEqual(['Page A', 'Page B', 'Page C'])
-    await expect(window.getByRole('button', { name: 'Reload page' })).toHaveAttribute(
-      'title',
-      /Reload page \((Ctrl|Cmd)\+R\)/,
-    )
+    await expect(
+      window.locator('.stacks-panel').getByRole('button', { name: 'Reload page' }),
+    ).toHaveAttribute('title', /Reload page \((Ctrl|Cmd)\+R\)/)
 
     // Ctrl+W in the page closes the active page; its parent is shown.
     await pageWindow(app, '/c')
@@ -740,7 +739,10 @@ test('a closed stack is found in the stack history with pictures and a summary, 
     // From the pages view of /history to its stacks view.
     await prompt.fill('/history')
     await prompt.press('Enter')
-    await window.getByRole('button', { name: 'Tabs', exact: true }).click()
+    await window
+      .getByRole('group', { name: 'History view' })
+      .getByRole('button', { name: 'Tabs' })
+      .click()
     const view = window.getByRole('region', { name: 'Tab history' })
     const square = view.getByRole('button', { name: /^page-a.*2 pages · closed/ })
     await expect(square.locator('img')).toHaveCount(2)
@@ -896,7 +898,7 @@ test('a stack opens in a window of its own with its page, and comes back when it
           return [box.x > 200, box.y, width - box.x - box.width, box.y + box.height === height]
         }),
       )
-      .toEqual([true, MENU_BAR, 400, true])
+      .toEqual([true, RIBBON, 400, true])
 
     // Going back in its tree and typing an address act there, not in the browser window; the
     // address gets a stack of its own.

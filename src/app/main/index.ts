@@ -9,7 +9,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { windowTitle } from '../../shared/build-info'
-import { chromeUiZoomed, getTabs } from '../../features/navigation/main'
+import { chromeUiZoomed, focusedPageArea } from '../../features/navigation/main'
 import { applyAppIcon } from './app-icon'
 import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
@@ -29,7 +29,7 @@ function chromeUiUrl(): string {
 }
 
 /**
- * The chrome UI draws the menu bar (features/menu, ADR 0045). The native one stays hidden, its
+ * The chrome UI draws a ribbon (features/menu, ADR 0047). The native menu bar stays hidden, its
  * accelerators working; not `autoHideMenuBar`, with which Alt would show it. No effect on a window
  * that has no menu yet.
  */
@@ -111,7 +111,7 @@ async function createWindow(): Promise<void> {
     const chromeUi = (focused && extraWindows.has(focused) ? focused : window).webContents
     chromeUi.setZoomFactor(nextZoomFactor(chromeUi.getZoomFactor(), direction))
     chromeUiZoomed()
-    if (direction === 0) getTabs()?.attended().contents?.setZoomFactor(1)
+    if (direction === 0) focusedPageArea()?.page.zoom(0)
   }
   window.once('show', () => void tellDamaged(window))
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(fileMenu, process.platform, zoom)))

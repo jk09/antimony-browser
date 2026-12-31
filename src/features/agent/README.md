@@ -45,7 +45,7 @@ Lets Claude, through the user's own Claude Code CLI and its login, carry out req
 - A run ends after 25 model steps (`--max-turns`) – `main/agent.test.ts › ends with an error after the step limit`
 
 ## Dependencies
-- Features: navigation (`onPageArea`, `pageAreaOf`, `focusedPageArea` from `main.ts`, `NavigationState` from `ipc.ts`), passwords (`filledPassword`, `provideAssistantRunning`), viewer (`leaveSimplified`: acting needs the page itself); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, translate `provideTranslator`, skills also `provideHelpTopics` (the agent imports none of them); stacks listens to `onRunStart`
+- Features: navigation (`onPageArea`, `pageAreaOf`, `focusedPageArea` from `main.ts`, `NavigationState` from `ipc.ts`; `main/fake-browser.ts` fakes one for the tests), passwords (`filledPassword`, `provideAssistantRunning`), viewer (`leaveSimplified`: acting needs the page itself); history calls `provideHistorySearch`, skills `provideMacros`, stacks `provideStacks`, import `provideImporter`, link-summaries `provideLinkSummaries`, translate `provideTranslator`, skills also `provideHelpTopics` (the agent imports none of them); stacks listens to `onRunStart`
 - UI: stacks' bridge (`pages`, `switch`, `openPage`, `onChanged`) and `navigation.go`, for the links of answers
 - npm: `marked` (its lexer only, ADR 0043)
 - App: `createJsonStore` (`src/app/main/json-store.ts`)

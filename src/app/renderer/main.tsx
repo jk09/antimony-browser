@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { windowTitle } from '../../shared/build-info'
-import { MenuBar } from '../../features/menu/ui/MenuBar'
+import { Ribbon } from '../../features/menu/ui/Ribbon'
 import { App } from './App'
 import { Guard } from './Guard'
 import { StackWindow } from './StackWindow'
@@ -15,8 +15,8 @@ const ownWindow = new URLSearchParams(location.search).get('view') === 'stack'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Guard part="The menu bar">
-      <MenuBar />
+    <Guard part="The ribbon">
+      <Ribbon />
     </Guard>
     <Guard part="Antimony’s interface">{ownWindow ? <StackWindow /> : <App />}</Guard>
   </StrictMode>,

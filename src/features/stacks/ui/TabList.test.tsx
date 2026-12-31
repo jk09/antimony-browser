@@ -159,6 +159,8 @@ describe('TabList', () => {
         loading: true,
         canGoBack: false,
         canGoForward: false,
+        zoom: 1,
+        covered: false,
       }),
     )
     expect(within(active()[0] as HTMLElement).getByLabelText('Loading')).toBeTruthy()

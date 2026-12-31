@@ -94,7 +94,7 @@ textarea {
   opacity: 1;
 }
 
-/* The menu bar, then the shell in the rest of the window. */
+/* The ribbon, then the shell in the rest of the window. */
 #root {
   display: flex;
   flex-direction: column;
@@ -106,43 +106,130 @@ textarea {
   min-height: 0;
 }
 
-/* Menu bar (menu): the application menu on the top edge of every window, except on macOS. */
+/* Ribbon (menu): icons, then folder buttons with the rest of the menu, on the top edge of every window. */
 
-:root:has(.menu-bar) {
-  --menu-bar-height: 28px;
+:root:has(.ribbon) {
+  --ribbon-height: 40px;
 }
 
-.menu-bar {
+.ribbon {
   display: flex;
   flex: none;
   align-items: center;
   box-sizing: border-box;
-  height: var(--menu-bar-height);
+  height: var(--ribbon-height);
   padding: 0 6px;
   border-bottom: 1px solid var(--card-border);
   background: var(--toolbar-bg);
+  container-type: inline-size;
   user-select: none;
 }
 
-.menu-bar button {
-  height: 22px;
-  padding: 0 8px;
+.ribbon-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.ribbon-group + .ribbon-group {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--card-border);
+}
+
+.ribbon button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
 }
 
-.menu-bar button:hover,
-.menu-bar button[aria-expanded='true'] {
+.ribbon button svg {
+  flex: none;
+}
+
+.ribbon .ribbon-icon {
+  padding: 0 5px;
+}
+
+/* The page zoom in percent keeps its width. */
+.ribbon [name='zoom-reset'] {
+  width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ribbon button:not([aria-disabled='true']):hover,
+.ribbon button[aria-expanded='true'] {
   background: var(--hover);
 }
 
-.menu-bar button:focus-visible {
+.ribbon button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+.ribbon button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ribbon button:focus-visible {
   outline-offset: -2px;
 }
 
-/* An open menu, over the page in a view of its own (`PageOverlay.tsx`). */
+.ribbon-chevron {
+  color: var(--muted);
+}
+
+/* A narrow window keeps every button: the folders are icons too, then everything moves closer. */
+@container (max-width: 860px) {
+  .ribbon-label {
+    display: none;
+  }
+
+  .ribbon .ribbon-folder {
+    gap: 2px;
+    padding: 0 4px;
+  }
+}
+
+@container (max-width: 600px) {
+  .ribbon-group {
+    gap: 0;
+  }
+
+  .ribbon-group + .ribbon-group {
+    margin-left: 2px;
+    padding-left: 2px;
+  }
+
+  .ribbon button {
+    min-width: 28px;
+  }
+
+  .ribbon .ribbon-icon {
+    padding: 0 3px;
+  }
+
+  .ribbon .ribbon-folder {
+    padding: 0 3px;
+  }
+
+  .ribbon-chevron {
+    display: none;
+  }
+}
+
+/* An open folder of the ribbon, over the page in a view of its own (`PageOverlay.tsx`). */
 .menu-popup {
   display: flex;
   flex-direction: column;
@@ -1124,7 +1211,7 @@ textarea {
 }
 
 /*
- * The overview of all stacks (stacks): cards over the window under the menu bar, which shows through like behind
+ * The overview of all stacks (stacks): cards over the window under the ribbon, which shows through like behind
  * Alt+Tab on Windows. The page view is hidden; .overview-behind shows its picture in its place.
  */
 .overview-behind {
@@ -1141,7 +1228,7 @@ textarea {
 
 .stack-overview {
   position: fixed;
-  inset: var(--menu-bar-height, 0) 0 0;
+  inset: var(--ribbon-height, 0) 0 0;
   z-index: 30;
   display: flex;
   flex-direction: column;

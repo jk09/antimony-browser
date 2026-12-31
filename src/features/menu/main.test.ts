@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
 
 interface FakeItem {
+  id?: string
   label: string
   role?: string
   type?: string
@@ -27,7 +28,11 @@ const menu = {
   items: [
     item('&File', {
       submenu: {
-        items: [item('Open Location…'), item('', { type: 'separator' }), item('Quit')],
+        items: [
+          item('Open Location…', { id: 'open' }),
+          item('', { type: 'separator' }),
+          item('Quit'),
+        ],
       },
     }),
     item('Edit', { submenu: { items: [copy, item('Locked', { enabled: false })] } }),
@@ -98,7 +103,7 @@ describe('menu main', () => {
         label: 'File',
         enabled: true,
         children: [
-          { name: 'open-location', label: 'Open Location…', enabled: true },
+          { name: 'open-location', id: 'open', label: 'Open Location…', enabled: true },
           { name: 'quit', label: 'Quit', enabled: true, separated: true },
         ],
       },
@@ -107,7 +112,7 @@ describe('menu main', () => {
         label: 'Edit',
         enabled: true,
         children: [
-          { name: 'copy', label: 'copy', enabled: true },
+          { name: 'copy', id: 'copy', label: 'copy', enabled: true },
           { name: 'locked', label: 'Locked', enabled: false },
         ],
       },
@@ -163,7 +168,7 @@ describe('menu main', () => {
     })
   })
 
-  it('runs a menu bar item on what had the keyboard before the bar was pressed', () => {
+  it('runs a ribbon item on what had the keyboard before the ribbon was pressed', () => {
     vi.useFakeTimers()
     try {
       const { ctx, call } = setup()
@@ -171,7 +176,7 @@ describe('menu main', () => {
       pageContents = page
       page.focus()
       vi.advanceTimersByTime(5000)
-      // The press takes the keyboard from the page just before the bar is heard of.
+      // The press takes the keyboard from the page just before the ribbon is heard of.
       ui.focus()
       call(channels.barOpening)
       vi.advanceTimersByTime(5000)
@@ -202,7 +207,7 @@ describe('menu main', () => {
     }
   })
 
-  it('takes a return to the chrome UI for what it is, not for a press on the bar', () => {
+  it('takes a return to the chrome UI for what it is, not for a press on the ribbon', () => {
     let now = 0
     const keyboard = followKeyboard(() => now)
     keyboard.focused('ui')
@@ -217,7 +222,7 @@ describe('menu main', () => {
     expect(keyboard.origin()).toBe('ui')
   })
 
-  it('draws the open menu over the page, where shortcuts wait', () => {
+  it('draws the open folder over the page, where shortcuts wait', () => {
     providePageOverlay.mockClear()
     const { ctx } = setup()
     expect(providePageOverlay).toHaveBeenCalledWith(

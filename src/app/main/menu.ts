@@ -11,25 +11,26 @@ function viewMenu(zoom: (direction: ZoomDirection) => void): MenuItemConstructor
     label: string,
     direction: ZoomDirection,
     accelerator: string,
-    visible = true,
+    /** Only the visible items have one: the ribbon places them by it (features/menu). */
+    id?: string,
   ): MenuItemConstructorOptions => ({
     label,
     accelerator,
     click: () => zoom(direction),
-    ...(!visible && { visible: false, acceleratorWorksWhenHidden: true }),
+    ...(id ? { id } : { visible: false, acceleratorWorksWhenHidden: true }),
   })
   // No `reload` role: Ctrl/Cmd+R reloads the page (stacks); Ctrl/Cmd+Shift+R reloads the chrome UI.
   return [
     { role: 'forceReload' },
     { role: 'toggleDevTools' },
     { type: 'separator' },
-    item('Actual Size', 0, 'CommandOrControl+0'),
-    item('Actual Size', 0, 'CommandOrControl+num0', false),
-    item('Zoom In', 1, 'CommandOrControl+Plus'),
-    item('Zoom In', 1, 'CommandOrControl+=', false),
-    item('Zoom In', 1, 'CommandOrControl+numadd', false),
-    item('Zoom Out', -1, 'CommandOrControl+-'),
-    item('Zoom Out', -1, 'CommandOrControl+numsub', false),
+    item('Actual Size', 0, 'CommandOrControl+0', 'interface-actual-size'),
+    item('Actual Size', 0, 'CommandOrControl+num0'),
+    item('Zoom In', 1, 'CommandOrControl+Plus', 'interface-zoom-in'),
+    item('Zoom In', 1, 'CommandOrControl+='),
+    item('Zoom In', 1, 'CommandOrControl+numadd'),
+    item('Zoom Out', -1, 'CommandOrControl+-', 'interface-zoom-out'),
+    item('Zoom Out', -1, 'CommandOrControl+numsub'),
     { type: 'separator' },
     { role: 'togglefullscreen' },
   ]
