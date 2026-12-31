@@ -4,32 +4,27 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fakeApi } from '../../../app/renderer/fake-api'
 import { defaultSettings, type ViewerMode } from '../ipc'
 import { ViewerBar } from './ViewerBar'
-import { ViewerButton } from './ViewerButton'
 
 afterEach(cleanup)
 
 async function show(mode: ViewerMode, settings = defaultSettings) {
   const fake = fakeApi()
-  render(
-    <>
-      <ViewerButton />
-      <ViewerBar />
-    </>,
-  )
+  render(<ViewerBar />)
   await act(async () => fake.emit.viewer({ mode, settings }))
   return fake.api.viewer
 }
 const bar = () => screen.queryByRole('region', { name: 'Viewer settings' })
 
 describe('the viewer’s controls', () => {
-  it('has a button for any page, and the bar only while the viewer is on', async () => {
-    const api = await show('off')
+  it('show only while the viewer is on', async () => {
+    await show('off')
     expect(bar()).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Viewer mode', pressed: false }))
-    expect(api.toggle).toHaveBeenCalledOnce()
     cleanup()
     await show('none')
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(bar()).toBeNull()
+    cleanup()
+    await show('on')
+    expect(bar()).not.toBeNull()
   })
 
   it('changes font, size, background and column width', async () => {

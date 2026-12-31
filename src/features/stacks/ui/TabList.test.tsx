@@ -246,21 +246,14 @@ describe('TabList', () => {
     ])
   })
 
-  it('reloads and opens a new stack from the buttons and the shortcuts, with hints', async () => {
+  it('reloads and opens a new stack from the shortcuts; the ribbon has the buttons', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
-    const reload = screen.getByRole('button', { name: 'Reload page' })
-    const create = screen.getByRole('button', { name: 'New tab' })
-    expect(reload.title).toBe('Reload page (Ctrl+R)')
-    expect(reload.getAttribute('aria-keyshortcuts')).toBe('Control+R')
-    expect(create.title).toBe('New tab (Ctrl+T)')
-    fireEvent.click(reload)
-    expect(api.navigation.reload).toHaveBeenCalledTimes(1)
-    fireEvent.click(create)
-    expect(api.stacks.create).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New tab' })).toBeNull()
     act(() => emit.stackCommand('reload'))
     act(() => emit.stackCommand('new'))
-    expect(api.navigation.reload).toHaveBeenCalledTimes(2)
-    expect(api.stacks.create).toHaveBeenCalledTimes(2)
+    expect(api.navigation.reload).toHaveBeenCalledTimes(1)
+    expect(api.stacks.create).toHaveBeenCalledTimes(1)
   })
 
   it('goes back and forward with Alt+← and Alt+→', async () => {
@@ -371,9 +364,6 @@ describe('TabList', () => {
   it('neither closes pages nor opens stacks while the assistant runs; reload still works', async () => {
     const { api, emit } = await renderHeader(state([row(1, 0), row(2, 1)], 2))
     act(() => emit.state({ ...idleState, status: 'running' }))
-    expect((screen.getByRole('button', { name: 'New tab' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
     expect(
       (screen.getByRole('button', { name: 'Close Page 2' }) as HTMLButtonElement).disabled,
     ).toBe(true)

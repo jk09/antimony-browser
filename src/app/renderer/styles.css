@@ -2534,29 +2534,6 @@ textarea {
   margin-left: auto;
 }
 
-.viewer-button {
-  display: grid;
-  flex: 0 0 28px;
-  place-items: center;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.viewer-button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.viewer-button[aria-pressed='true'] {
-  background: var(--hover);
-  color: var(--accent);
-}
-
 .page-area {
   flex: 1;
   display: grid;
