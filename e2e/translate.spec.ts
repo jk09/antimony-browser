@@ -50,7 +50,9 @@ async function prompt(app: ElectronApplication) {
   const window = find()!
   const location = window.getByRole('textbox', { name: 'Prompt' })
   await expect(async () => {
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-sidebar')!.click(),
+    )
     await expect(location).toBeFocused({ timeout: 1000 })
   }).toPass()
   const enter = async (text: string) => {

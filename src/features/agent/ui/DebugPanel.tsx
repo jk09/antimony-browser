@@ -117,7 +117,7 @@ export function DebugPanel() {
         </button>
       </header>
       {runs.length === 0 ? (
-        <p className="debug-empty">No runs yet. Ask something in the prompt (Ctrl+L).</p>
+        <p className="debug-empty">No runs yet. Ask something in the prompt (Ctrl+Alt+I).</p>
       ) : (
         <ol className="debug-runs">
           {runs.map((run, index) => (

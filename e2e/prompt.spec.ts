@@ -121,7 +121,9 @@ const pageBounds = (app: ElectronApplication) =>
 async function openPrompt(app: ElectronApplication, window: Page) {
   const prompt = window.getByRole('textbox', { name: 'Prompt' })
   await expect(async () => {
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-sidebar')!.click(),
+    )
     await expect(prompt).toBeFocused({ timeout: 1000 })
   }).toPass()
   return prompt
@@ -311,7 +313,7 @@ test('the native menu bar is hidden, on Alt too; its shortcuts work and /menu ru
     await prompt.press('Enter')
     await expect.poll(() => pageUrls(app)).toContain(`${origin}/hello`)
 
-    // Ctrl+L pressed in the page still reaches the hidden menu's accelerator.
+    // Ctrl+Alt+I pressed in the page focuses the prompt.
     const pressInPage = (keys: { keyCode: string; modifiers?: ('control' | 'alt')[] }[]) =>
       app.evaluate(({ BrowserWindow }, keys) => {
         const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
@@ -322,7 +324,7 @@ test('the native menu bar is hidden, on Alt too; its shortcuts work and /menu ru
           page.sendInputEvent({ type: 'keyUp', ...key })
         }
       }, keys)
-    await pressInPage([{ keyCode: 'L', modifiers: ['control'] }])
+    await pressInPage([{ keyCode: 'I', modifiers: ['control', 'alt'] }])
     await expect(prompt).toBeFocused()
 
     // Ctrl+Alt+B in the page hides the assistant and keeps the page focused; again shows it.
@@ -472,10 +474,12 @@ test('Ctrl+Alt+B hides and shows the assistant, Ctrl+B the stacks, and the page 
     await hidden()
     await pressB('page', true)
     await shown()
-    // Ctrl+L shows a hidden panel too.
+    // File → Assistant Prompt shows a hidden panel too.
     await pressB('page')
     await hidden()
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-sidebar')!.click(),
+    )
     await shown()
     // A resized panel comes back at its new width.
     await assistant.getByRole('separator', { name: 'Resize assistant' }).focus()

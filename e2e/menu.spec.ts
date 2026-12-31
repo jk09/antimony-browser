@@ -131,7 +131,7 @@ test('the ribbon stays visible, its folders open over the page and act where the
 
     // A menu item that asks for the prompt gets it.
     const assistant = await openMenu(app, window, 'Assistant')
-    await pick(assistant.getByRole('menuitem', { name: /^Prompt…/ }))
+    await pick(assistant.getByRole('menuitem', { name: /^Assistant Prompt/ }))
     await expect(prompt).toBeFocused()
 
     // Under the overview of all stacks it stays visible too.

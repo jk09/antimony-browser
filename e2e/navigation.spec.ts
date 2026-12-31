@@ -70,17 +70,19 @@ const launch = () =>
     env,
   })
 
-/** Clicks File → Prompt… until the prompt shows (the UI subscribes after it loads). */
+/** Clicks File → Assistant Prompt until the prompt shows (the UI subscribes after it loads). */
 async function openLocation(app: ElectronApplication, window: Page) {
   const location = window.getByRole('textbox', { name: 'Prompt' })
   await expect(async () => {
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('prompt')!.click())
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()!.getMenuItemById('prompt-sidebar')!.click(),
+    )
     await expect(location).toBeFocused({ timeout: 1000 })
   }).toPass()
   return location
 }
 
-test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () => {
+test('File → Assistant Prompt (Ctrl+Alt+I) loads a typed URL in the page view', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -103,7 +105,7 @@ test('File → Prompt… (Ctrl+L) loads a typed URL in the page view', async () 
       )
       .toBe(true)
 
-    // Ctrl+Alt+B hides the panel (it has no close button); Ctrl+L brings it back.
+    // Ctrl+Alt+B hides the panel (it has no close button); Ctrl+Alt+I brings it back.
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()!.getMenuItemById('prompt-toggle')!.click(),
     )

@@ -28,7 +28,7 @@ export function clampWidth(requested: number): number {
  * The assistant panel, docked on the right edge of the window: the page's title and URL, the
  * conversation filling the height, and the prompt at the bottom. Its width only
  * changes when the user drags its edge, so the page view keeps its size while the conversation
- * grows. Ctrl/Cmd+L shows it and focuses the prompt, Ctrl/Cmd+Alt+B shows or hides it (it
+ * grows. Ctrl/Cmd+Alt+I shows it and focuses the prompt, Ctrl/Cmd+Alt+B shows or hides it (it
  * has no close button: it is only ever hidden, never removed); it also shows itself for an approval.
  */
 export function AssistantPanel({
@@ -94,7 +94,7 @@ export function AssistantPanel({
       }),
     [api, closeFov],
   )
-  // Showing the sidebar prompt (Ctrl/Cmd+L, Ctrl/Cmd+Alt+I) closes the field of view.
+  // Showing the sidebar prompt (Ctrl/Cmd+Alt+I) closes the field of view.
   useEffect(() => api.prompt.onOpen(closeFov), [api, closeFov])
   // So does the overview of all stacks, which covers the window.
   useEffect(
