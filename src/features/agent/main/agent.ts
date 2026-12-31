@@ -1,5 +1,6 @@
 import {
   type AgentState,
+  type Attachment,
   type ConversationItem,
   type DebugEvent,
   type DebugEventType,
@@ -18,6 +19,7 @@ import {
   inspect,
   toolNamed,
   toolsFor,
+  untrusted,
   ToolError,
   validateInput,
   formatMacroList,
@@ -56,6 +58,7 @@ Browser
 - zoom_page makes the page larger or smaller, viewer_mode shows it simplified.
 - For pages the user visited before ("that article I read last week", "search my history for …"), use search_history (for "show my bookmarks", with bookmarked and no query); it works without page access but not while history access is off (/history-access on). To find a page by a picture the user attached ("a page with an image like this"), or to show the user what they read about a topic as a cloud, use recall_history.
 - With page access on, read_page shows the page text and its interactive elements with CSS selectors for click and type_text; find_in_page, scroll and screenshot help too. Without page access you only know the URL and title; if the request needs the page content, tell the user to turn it on.
+- The user can add pages to a request: each comes as an <attached_page> with its address and the text it had when they last visited it. Answer from that text; open the page only when the text is missing or the request needs the page as it is now.
 - To translate the page, call translate_page: it opens the translation as a page, so don't also write it in your answer.
 - A web address inside a question is what the question is about: answer it, and don't take it for a request to open the page. If you need the page's content for that, open and read it when page access is on.
 - Addresses like chrome://settings, edge://history or about:blank are other browsers' internal pages. They don't exist here and navigate refuses them, so never try one. Asked for them or for an equivalent, name what the user can type here: /settings (theme, model, access), /history (visited pages), /note followed by a few words (bookmark this page, which you can do too; the bookmarks are in /history, under Bookmarks), /passwords (saved logins), /home (the page new tabs open at), /menu (the application menu), /skills (every command). There are no pages for extensions, flags or downloads.
@@ -74,7 +77,7 @@ Explaining the browser
 - Put a command you suggest typing on a line of its own, alone and without quotes or formatting: the user can click such a line to put it in the prompt. Say so, for example "Click this line, then press Enter:".
 - Your tools' names (new_tab, read_page and so on) mean nothing to the user and can't be typed: never mention them. Give the /command or the words to type instead.
 - When the user asks in general what they can do here, call help without a name. When they ask about one word or command, answer in a sentence or two, or call help with that name; don't show the whole overview for it.
-- When a request needs page access and it is off, say so and give the way: click "Page access off" below the prompt to turn it on, then press the ↑ key and Enter to ask again.
+- When a request needs page access and it is off, say so and give the way: click the + in the prompt and pick "This page", then press the ↑ key and Enter to ask again.
 - When the user asks to import the file Edge's "Export browsing data" created, call import_browsing_data with the path they gave, or without a path to let them choose the file in a dialog; they approve it. Never import a file they didn't name.
 
 Acting
@@ -108,6 +111,8 @@ export interface AgentDeps {
   browser(): BrowserPort | null
   /** History's search, once the history feature provided it. */
   history(): HistoryPort | null
+  /** The text history keeps of a page; null if it has none (never visited, or private). */
+  pageText(url: string): string | null
   /** Bookmarks pages, once the history feature provided it. */
   bookmarks(): BookmarkPort | null
   /** The macro store, once the skills feature provided it. */
@@ -262,7 +267,9 @@ export class Agent {
     this.emit()
 
     const signal = this.controller!.signal
-    const flags: RunFlags = { allowAll: false, readPage: false }
+    // The text of an added page is page content like any the model reads itself.
+    const readPage = input.attachments.some((attachment) => attachment.kind === 'page')
+    const flags: RunFlags = { allowAll: false, readPage }
     try {
       await this.runCliTurn(run, input, signal, flags)
       this.debug(run, 'done', 'Done', null)
@@ -378,7 +385,7 @@ export class Agent {
       if (tools.some((tool) => !tool)) throw new ToolError('The skill uses an unknown tool.')
       if (tools.some((tool) => needsPageAccess(tool!)) && !this.deps.settings().pageAccess) {
         throw new ToolError(
-          'This needs page access. Click “Page access off” below the prompt to turn it on, then try again.',
+          'This needs page access. Click + in the prompt and pick “This page”, then try again.',
         )
       }
       const actions = tools.filter((tool) => tool!.kind === 'action')
@@ -473,20 +480,38 @@ export class Agent {
       },
     ]
     for (const attachment of input.attachments) {
-      blocks.push(
-        attachment.kind === 'image'
-          ? {
-              type: 'image',
-              source: { type: 'base64', media_type: attachment.mediaType, data: attachment.data },
-            }
-          : {
-              type: 'text',
-              text: `<pasted_text name="${attachment.name}">\n${attachment.text}\n</pasted_text>`,
-            },
-      )
+      blocks.push(this.attachmentBlock(attachment))
     }
     if (input.text.trim()) blocks.push({ type: 'text', text: input.text })
     return blocks
+  }
+
+  private attachmentBlock(attachment: Attachment): ContentBlock {
+    switch (attachment.kind) {
+      case 'image':
+        return {
+          type: 'image',
+          source: { type: 'base64', media_type: attachment.mediaType, data: attachment.data },
+        }
+      case 'pdf':
+        return {
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: attachment.data },
+          title: attachment.name,
+        }
+      case 'text':
+        return {
+          type: 'text',
+          text: `<pasted_text name="${attachment.name}">\n${attachment.text}\n</pasted_text>`,
+        }
+      case 'page': {
+        const text = this.deps.pageText(attachment.url)
+        return {
+          type: 'text',
+          text: `<attached_page>\nURL: ${attachment.url}\nTitle: ${untrusted(attachment.name)}\nText: ${text ? untrusted(text) : 'not available (not visited yet, or a private page)'}\n</attached_page>`,
+        }
+      }
+    }
   }
 
   private requireBrowser(): BrowserPort {

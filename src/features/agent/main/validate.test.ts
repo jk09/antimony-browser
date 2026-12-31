@@ -23,7 +23,7 @@ describe('parseRunInput', () => {
       { text: 1, attachments: [] },
       { text: '', attachments: [] },
       { text: 'x', attachments: 'no' },
-      { text: 'x', attachments: Array(6).fill({ kind: 'text', name: 't', text: 'x' }) },
+      { text: 'x', attachments: Array(11).fill({ kind: 'text', name: 't', text: 'x' }) },
       image({ mediaType: 'image/svg+xml' }),
       image({ data: 'not base64!' }),
       image({ data: 'A'.repeat(8 * 1024 * 1024) }),

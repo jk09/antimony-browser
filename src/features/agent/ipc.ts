@@ -36,6 +36,14 @@ export const claudeModels = [
   { id: 'claude-opus-5-5', label: 'Opus 5.5', short: 'opus', description: 'Strongest, slower' },
 ] as const
 
+/**
+ * Who makes the models and how they run, for the prompt's model menu. Only Claude, through the
+ * user's Claude Code CLI (ADR 0015).
+ */
+export const modelProviders = [
+  { name: 'Claude', detail: 'Claude Code CLI', models: claudeModels },
+] as const
+
 /** A Claude model, run through the user's Claude Code CLI (its own login). */
 export type ModelId = (typeof claudeModels)[number]['id']
 
@@ -74,7 +82,8 @@ export type ImageType = (typeof imageTypes)[number]
 
 export const limits = {
   imageBytes: 5 * 1024 * 1024,
-  attachments: 5,
+  pdfBytes: 10 * 1024 * 1024,
+  attachments: 10,
   textAttachmentChars: 200_000,
   promptChars: 100_000,
 } as const
@@ -88,6 +97,10 @@ export type Attachment =
       data: string
     }
   | { kind: 'text'; name: string; text: string }
+  /** `data`: base64, no data: prefix */
+  | { kind: 'pdf'; name: string; data: string }
+  /** A page the user added: main sends the text history has of it. `name`: its title. */
+  | { kind: 'page'; name: string; url: string }
 
 export interface RunInput {
   text: string
@@ -136,7 +149,10 @@ export interface AgentState {
 
 export interface AgentSettings {
   model: ModelId
-  /** Edge-style opt-in: the model may read the page and act on it (with approval). */
+  /**
+   * Opt-in: the model may read the page on screen and act on it (with approval). The prompt shows
+   * it as the page's own item in the context.
+   */
   pageAccess: boolean
   /** The model may search browsing history (search_history); on by default. */
   historyAccess: boolean

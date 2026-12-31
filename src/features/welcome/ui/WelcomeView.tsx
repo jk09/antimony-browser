@@ -417,9 +417,10 @@ export function WelcomeView({
                 refers to a tab (or a page in it) in a request or as an argument.
               </li>
               <li>
-                The assistant sees only the page address and title until you turn on{' '}
-                <code>/page-access on</code> (or the button under the prompt). Every click and every
-                bit of typing waits for your approval.
+                The assistant sees only the page address and title until you add the page: click{' '}
+                <code>+</code> in the prompt and pick <em>This page</em>, or type{' '}
+                <code>/page-access on</code>. Every click and every bit of typing waits for your
+                approval.
               </li>
               <li>
                 Claude notes what the pages you visit are about, so you can find them by topic;{' '}

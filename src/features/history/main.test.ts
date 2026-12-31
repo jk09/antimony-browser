@@ -34,11 +34,15 @@ vi.mock('electron', () => ({
 const complete = vi.fn()
 let historySearch: HistoryPort | null = null
 let bookmarks: BookmarkPort | null = null
+let pageText: ((url: string) => string | null) | null = null
 vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'Slovak' }))
 vi.mock('../agent/main', () => ({
   complete: (...args: unknown[]) => complete(...args),
   provideBookmarks: (port: BookmarkPort) => {
     bookmarks = port
+  },
+  providePageText: (read: (url: string) => string | null) => {
+    pageText = read
   },
   provideHistorySearch: (port: HistoryPort) => {
     historySearch = port
@@ -382,6 +386,21 @@ describe('history main', () => {
       call(channels.clear, false)
       expect(pageTopics([url])).toEqual([''])
     })
+  })
+
+  it('gives the text of a visited page for a request, none of a private or unknown one', async () => {
+    const { page } = setup()
+    pageMeta = meta({ text: 'Bread needs time.' })
+    page({ type: 'navigated', url: 'https://bread.example/', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://bread.example/' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(pageText!('https://bread.example/#top')).toBe('Bread needs time.')
+    pageMeta = meta({ sensitive: true, text: '' })
+    page({ type: 'navigated', url: 'https://bank.example/', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://bank.example/' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(pageText!('https://bank.example/')).toBeNull()
+    expect(pageText!('https://never.example/')).toBeNull()
   })
 
   it('keeps no screenshot and asks no model for pages with sensitive fields', async () => {

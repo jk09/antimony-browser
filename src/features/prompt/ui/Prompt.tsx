@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
 } from 'react'
@@ -21,9 +22,11 @@ import {
 import { themeNeeds } from '../../appearance/ipc'
 import type { VisitedSuggestion } from '../../history/ipc'
 import type { MenuEntry } from '../../menu/ipc'
+import type { NavigationState } from '../../navigation/ipc'
 import type { Skill } from '../../skills/ipc'
 import { argumentHint } from '../../../shared/macro-args'
 import type { StackPages, StacksState } from '../../stacks/ipc'
+import { droppedPage, holdsContext, type DraggedPage } from '../../../shared/page-drag'
 import { promptCommands, type HistoryEntry } from '../ipc'
 import { classify } from '../shared/classify'
 import { historyText } from '../shared/history'
@@ -42,8 +45,13 @@ import {
   type SuggestCommand,
   type Suggestion,
 } from '../shared/suggest'
-import { imageUrl, isLongPaste, readImages } from './attachments'
+import { imageUrl, isLongPaste, pageName, readFiles, TOO_MANY } from './attachments'
 import { runCommand, type CommandResult } from './commands'
+import { ContextItems } from './ContextItems'
+import { ContextMenu } from './ContextMenu'
+import { chevronDown } from './icons'
+import { modelName, ModelMenu } from './ModelMenu'
+import { placePopup, PromptPopup } from './PromptPopup'
 import { suggestionId, SuggestionList } from './SuggestionList'
 import { useSubscription } from './useSubscription'
 
@@ -164,16 +172,29 @@ export function Prompt({
     text: '',
     pages: [],
   })
+  /** The open popup of the row under the input. */
+  const [popup, setPopup] = useState<{ name: 'context' | 'model'; place: CSSProperties } | null>(
+    null,
+  )
+  const [dropping, setDropping] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const files = useRef<HTMLInputElement>(null)
 
   const agent = useSubscription<AgentState>(api.agent.state, api.agent.onStateChanged)
   const settings = useSubscription<AgentSettings>(api.agent.settings, api.agent.onSettingsChanged)
+  const navigation = useSubscription<NavigationState>(
+    api.navigation.state,
+    api.navigation.onStateChanged,
+  )
+  const url = navigation?.url ?? ''
+  const title = navigation?.title ?? ''
+  const currentPage = useMemo<DraggedPage | null>(() => (url ? { url, title } : null), [url, title])
+  const pageAccess = settings?.pageAccess ?? false
   const skillList = useSubscription<Skill[]>(api.skills.list, api.skills.onListChanged)
   const skills = useMemo(() => skillList ?? [], [skillList])
   const stackState = useSubscription<StacksState>(api.stacks.state, api.stacks.onChanged)
   const stacks = useMemo(() => stackState?.stacks ?? [], [stackState])
-  // Every stack's pages for `@`, fetched while an `@word` is typed, until stacks change.
+  // Every stack's pages for `@` and the + menu, fetched while either is open, until stacks change.
   const [pageCache, setPageCache] = useState<{ for: StacksState | null; pages: StackPages[] }>({
     for: null,
     pages: [],
@@ -290,9 +311,9 @@ export function Prompt({
     [skills],
   )
   const inMacro = useCallback((name: string) => macroNames.has(name), [macroNames])
-  const mentioning = mentionTyped(text, inMacro) !== null
+  const listsPages = mentionTyped(text, inMacro) !== null || popup?.name === 'context'
   useEffect(() => {
-    if (!mentioning || stackPages !== null || stackState === null) return
+    if (!listsPages || stackPages !== null || stackState === null) return
     let stale = false
     api.stacks
       .pages()
@@ -303,7 +324,7 @@ export function Prompt({
     return () => {
       stale = true
     }
-  }, [api, mentioning, stackPages, stackState])
+  }, [api, listsPages, stackPages, stackState])
 
   // Until the pages arrive, `@` lists the stacks alone.
   const mentionTargets = useMemo<StackPages[]>(
@@ -368,6 +389,50 @@ export function Prompt({
   const addAttachments = (added: Attachment[], error: string | null) => {
     setAttachments((current) => [...current, ...added])
     if (error) setMessage({ kind: 'error', text: error })
+  }
+
+  const addFiles = (chosen: File[]) =>
+    void readFiles(chosen, attachments.length).then(({ attachments: added, error }) =>
+      addAttachments(added, error),
+    )
+
+  /** The page on screen is in the context while the assistant may read it. */
+  const setPageAccess = (on: boolean) => {
+    void api.agent.updateSettings({ pageAccess: on })
+    // Back to the input, so ↑ and Enter ask again.
+    input.current?.focus()
+  }
+
+  const addPage = (page: DraggedPage) => {
+    input.current?.focus()
+    if (page.url === url) {
+      setPageAccess(true)
+      return
+    }
+    if (attachments.some((item) => item.kind === 'page' && item.url === page.url)) return
+    if (attachments.length >= limits.attachments) {
+      setMessage({ kind: 'error', text: TOO_MANY })
+      return
+    }
+    addAttachments([{ kind: 'page', name: pageName(page), url: page.url }], null)
+  }
+
+  /** Opens a popup of the row, or closes it when it is open. */
+  const toggle = (name: 'context' | 'model', button: HTMLElement) =>
+    setPopup(
+      popup?.name === name
+        ? null
+        : {
+            name,
+            place:
+              name === 'context'
+                ? placePopup(button, 420, 'left')
+                : placePopup(button, 320, 'right'),
+          },
+    )
+  const closePopup = (back: boolean) => {
+    setPopup(null)
+    if (back) input.current?.focus()
   }
 
   /** Text attachments with the outline of each stack the text names with `@name`. */
@@ -459,7 +524,7 @@ export function Prompt({
           }
           const referenced = await stackAttachments(parsed.text)
           if (entered.length + referenced.length > limits.attachments) {
-            setMessage({ kind: 'error', text: `At most ${limits.attachments} attachments.` })
+            setMessage({ kind: 'error', text: TOO_MANY })
             return
           }
           if (parsed.text) record('query', parsed.text)
@@ -586,12 +651,10 @@ export function Prompt({
   }
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const images = Array.from(event.clipboardData.files)
-    if (images.length > 0) {
+    const pastedFiles = Array.from(event.clipboardData.files)
+    if (pastedFiles.length > 0) {
       event.preventDefault()
-      void readImages(images, attachments.length).then(({ attachments: added, error }) =>
-        addAttachments(added, error),
-      )
+      addFiles(pastedFiles)
       return
     }
     const pasted = event.clipboardData.getData('text/plain')
@@ -602,12 +665,16 @@ export function Prompt({
   }
 
   const onDrop = (event: DragEvent) => {
+    setDropping(false)
     const dropped = Array.from(event.dataTransfer.files)
-    if (dropped.length === 0) return
+    const page = droppedPage(event.dataTransfer)
+    // Text goes into the input, as anywhere.
+    if (dropped.length === 0 && !page) return
     event.preventDefault()
-    void readImages(dropped, attachments.length).then(({ attachments: added, error }) =>
-      addAttachments(added, error),
-    )
+    // A picture dragged out of a page comes with its address; the picture is what was meant.
+    if (dropped.length > 0) addFiles(dropped)
+    else if (page) addPage(page)
+    input.current?.focus()
   }
 
   const status = running ? (
@@ -621,15 +688,35 @@ export function Prompt({
     </span>
   ) : null
 
+  const model = settings?.model ?? DEFAULT_MODEL
   const hasInput = text.trim() !== '' || attachments.length > 0
   return (
     <div
-      className="prompt-card"
+      className={`prompt-card${dropping ? ' dropping' : ''}`}
       role="group"
       aria-label="Prompt"
-      onDragOver={(event) => event.preventDefault()}
+      onDragOver={(event) => {
+        if (!holdsContext(event.dataTransfer)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+      }}
       onDrop={onDrop}
     >
+      <ContextItems
+        current={pageAccess ? (currentPage ? pageName(currentPage) : 'none open yet') : null}
+        attachments={attachments}
+        onRemoveCurrent={() => setPageAccess(false)}
+        onRemove={(index) => {
+          setAttachments((current) => current.filter((_, i) => i !== index))
+          setPreview(null)
+          input.current?.focus()
+        }}
+        onPreview={(index) => setPreview(preview === index ? null : index)}
+      />
       {status}
       {message && (
         <p
@@ -656,47 +743,9 @@ export function Prompt({
           {message.fixes && '?'}
         </p>
       )}
-      {attachments.length > 0 && (
-        <ul className="prompt-attachments" aria-label="Attachments">
-          {attachments.map((attachment, index) => (
-            <li key={index} className="prompt-chip">
-              <button
-                type="button"
-                className="prompt-chip-open"
-                onClick={() => setPreview(preview === index ? null : index)}
-                aria-label={`Preview ${attachment.name}`}
-              >
-                {attachment.kind === 'image' ? (
-                  <img src={imageUrl(attachment)} alt="" />
-                ) : (
-                  <span className="prompt-chip-text">
-                    {attachment.name} · {attachment.text.split('\n').length} lines
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                className="prompt-chip-remove"
-                aria-label={`Remove ${attachment.name}`}
-                title="Remove attachment"
-                onClick={() => {
-                  setAttachments((current) => current.filter((_, i) => i !== index))
-                  setPreview(null)
-                }}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       {preview !== null && attachments[preview] && (
         <div className="prompt-preview">
-          {attachments[preview].kind === 'image' ? (
-            <img src={imageUrl(attachments[preview])} alt={attachments[preview].name} />
-          ) : (
-            <pre>{attachments[preview].text}</pre>
-          )}
+          <Preview attachment={attachments[preview]} />
         </div>
       )}
       {suggestions.length > 0 && (
@@ -735,24 +784,24 @@ export function Prompt({
         <button
           type="button"
           className="prompt-icon"
-          title="Attach images"
-          aria-label="Attach images"
-          onClick={() => files.current?.click()}
+          title="Add context: this page, files, other pages"
+          aria-label="Add context"
+          aria-haspopup="dialog"
+          aria-expanded={popup?.name === 'context'}
+          onClick={(event) => toggle('context', event.currentTarget)}
         >
           +
         </button>
         <input
           ref={files}
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
           multiple
           hidden
           onChange={(event) => {
             const chosen = Array.from(event.target.files ?? [])
             event.target.value = ''
-            void readImages(chosen, attachments.length).then(({ attachments: added, error }) =>
-              addAttachments(added, error),
-            )
+            addFiles(chosen)
+            input.current?.focus()
           }}
         />
         <button
@@ -767,44 +816,19 @@ export function Prompt({
         >
           /
         </button>
-        <button
-          type="button"
-          className="prompt-icon"
-          title="Send feedback"
-          aria-label="Send feedback"
-          onClick={() => {
-            edit('/feedback ')
-            input.current?.focus()
-          }}
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path
-              d="M2.5 3h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="prompt-toggle"
-          aria-pressed={settings?.pageAccess ?? false}
-          title="Let the assistant read this page and, with your approval, act on it"
-          onClick={() => {
-            void api.agent.updateSettings({ pageAccess: !(settings?.pageAccess ?? false) })
-            // Back to the input, so ↑ and Enter ask again instead of pressing this button.
-            input.current?.focus()
-          }}
-        >
-          {settings?.pageAccess ? 'Page access on' : 'Page access off'}
-        </button>
         <span className="prompt-run">
-          <ModelPicker
-            value={settings?.model ?? DEFAULT_MODEL}
-            onChange={(model) => void api.agent.updateSettings({ model })}
-          />
+          <button
+            type="button"
+            className="prompt-model"
+            title="Choose the model"
+            aria-label={`Model: ${modelName(model)}`}
+            aria-haspopup="menu"
+            aria-expanded={popup?.name === 'model'}
+            onClick={(event) => toggle('model', event.currentTarget)}
+          >
+            <span className="prompt-model-name">{modelName(model)}</span>
+            {chevronDown}
+          </button>
           {running ? (
             <button
               type="button"
@@ -829,31 +853,65 @@ export function Prompt({
           )}
         </span>
       </div>
+      {popup?.name === 'context' && (
+        <PromptPopup
+          key="context"
+          label="Add context"
+          role="dialog"
+          place={popup.place}
+          onClose={closePopup}
+        >
+          <ContextMenu
+            current={currentPage}
+            currentAdded={pageAccess}
+            pages={stackPages}
+            added={attachments.flatMap((item) => (item.kind === 'page' ? [item.url] : []))}
+            onCurrent={() => {
+              closePopup(true)
+              setPageAccess(!pageAccess)
+            }}
+            onFiles={() => {
+              closePopup(true)
+              files.current?.click()
+            }}
+            onPage={(page) => {
+              closePopup(true)
+              addPage(page)
+            }}
+          />
+        </PromptPopup>
+      )}
+      {popup?.name === 'model' && (
+        <PromptPopup key="model" label="Model" role="menu" place={popup.place} onClose={closePopup}>
+          <ModelMenu
+            value={model}
+            onPick={(picked) => {
+              closePopup(true)
+              void api.agent.updateSettings({ model: picked })
+            }}
+          />
+        </PromptPopup>
+      )}
     </div>
   )
 }
 
-/** The Claude model strengths, all run through the user's Claude Code CLI. */
-function ModelPicker({
-  value,
-  onChange,
-}: {
-  value: AgentSettings['model']
-  onChange: (model: AgentSettings['model']) => void
-}) {
-  return (
-    <select
-      className="prompt-model"
-      aria-label="Model"
-      title="Model strength (runs through your Claude Code CLI)"
-      value={value}
-      onChange={(event) => onChange(event.target.value as AgentSettings['model'])}
-    >
-      {claudeModels.map((model) => (
-        <option key={model.id} value={model.id} title={model.description}>
-          {model.label}
-        </option>
-      ))}
-    </select>
-  )
+/** What a click on an item of the context shows of it. */
+function Preview({ attachment }: { attachment: Attachment }) {
+  switch (attachment.kind) {
+    case 'image':
+      return <img src={imageUrl(attachment)} alt={attachment.name} />
+    case 'text':
+      return <pre>{attachment.text}</pre>
+    case 'pdf':
+      return <p>{attachment.name}: the assistant gets the whole PDF.</p>
+    case 'page':
+      return (
+        <p>
+          {attachment.url}
+          <br />
+          The assistant gets this page’s text as it was at your last visit.
+        </p>
+      )
+  }
 }

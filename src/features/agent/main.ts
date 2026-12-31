@@ -51,6 +51,7 @@ export type {
 /** An assistant per window, each with its own conversation, on the page its window shows. */
 const agents = new Map<BrowserWindow, Agent>()
 let historySearch: HistoryPort | null = null
+let readVisited: ((url: string) => string | null) | null = null
 let bookmarkStore: BookmarkPort | null = null
 let macroStore: MacroPort | null = null
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
@@ -113,6 +114,14 @@ export function onRunStart(listener: (window: BrowserWindow) => void): () => voi
 /** Lets the assistant search browsing history (search_history); called by the history feature. */
 export function provideHistorySearch(port: HistoryPort): void {
   historySearch = port
+}
+
+/**
+ * Gives the text of a visited page (null: none kept) for pages the user adds to a request; called by
+ * the history feature.
+ */
+export function providePageText(read: (url: string) => string | null): void {
+  readVisited = read
 }
 
 /** Lets the assistant and /bookmark bookmark pages (add_bookmark); called by the history feature. */
@@ -219,6 +228,7 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
       runCli: (turn) => runCliTurn(cli(), turn),
       browser: () => pageBrowser(page),
       history: () => historySearch,
+      pageText: (url) => readVisited?.(url) ?? null,
       bookmarks: () => bookmarkStore,
       macros: () => macroStore,
       stacks: () => stackPorts?.(window) ?? null,

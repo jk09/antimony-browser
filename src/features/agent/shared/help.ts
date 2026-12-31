@@ -101,7 +101,7 @@ const words: { names: string[]; text: string }[] = [
   },
   {
     names: ['page access', 'page-access'],
-    text: 'Page access: whether the AI may read the page you see. Click “Page access” below the prompt to turn it on or off. It still asks before it clicks or types.',
+    text: 'Page access: whether the AI may read the page you see. Click + in the prompt and pick “This page” to turn it on; its × at the top of the prompt turns it off. It still asks before it clicks or types.',
   },
 ]
 const wordNamed = (name: string) =>

@@ -1,8 +1,15 @@
 import { useEffect, useRef } from 'react'
-import type { ConversationItem, Decision } from '../ipc'
+import type { Attachment, ConversationItem, Decision } from '../ipc'
 import { Answer } from './Answer'
 import { useAgentState } from './useAgentState'
 import { useAnswerLinks, type AnswerLinks } from './useAnswerLinks'
+
+const attachmentMarks: Record<Attachment['kind'], string> = {
+  image: '🖼',
+  text: '📄',
+  pdf: '📄',
+  page: '🌐',
+}
 
 const statusIcon = { running: '…', ok: '✓', error: '✕', denied: '⊘' } as const
 const decisionText: Record<Decision | 'stopped', string> = {
@@ -33,9 +40,7 @@ function Item({
           <span className="turn-text">{item.text || '(attachments only)'}</span>
           {item.attachments.length > 0 && (
             <span className="turn-attachments">
-              {item.attachments
-                .map((a) => (a.kind === 'image' ? `🖼 ${a.name}` : `📄 ${a.name}`))
-                .join(' · ')}
+              {item.attachments.map((a) => `${attachmentMarks[a.kind]} ${a.name}`).join(' · ')}
             </span>
           )}
         </li>
