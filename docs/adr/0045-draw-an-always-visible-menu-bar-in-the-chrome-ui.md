@@ -1,6 +1,6 @@
 # 0045. Draw an always visible menu bar in the chrome UI
 
-- Status: Accepted
+- Status: Superseded by 0047 (the bar; the hidden native menu bar, the popups and Alt doing nothing stay)
 - Date: 2026-12-30
 - Features: menu, stacks, – (app shell)
 - Spec: standing-lintel-r5v8qk

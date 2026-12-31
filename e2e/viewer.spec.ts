@@ -123,7 +123,7 @@ test('F9 shows the page simplified, with the chosen looks, and as it was again',
   try {
     const { window, page } = await visit('/one')
     await expect(page.getByText('Imprint')).toBeAttached()
-    const button = window.getByRole('button', { name: 'Viewer mode' })
+    const button = window.locator('.viewer-button')
     const bar = window.getByRole('region', { name: 'Viewer settings' })
     await expect(button).toHaveAttribute('aria-pressed', 'false')
     await expect(bar).toBeHidden()

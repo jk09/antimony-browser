@@ -10,16 +10,21 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test'
-import { MENU_BAR, newProfile } from './profile'
+import { RIBBON, newProfile } from './profile'
 
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
 let server: Server
 let origin: string
+let served = 0
 
 test.beforeAll(async () => {
-  server = createServer((_request, response) => {
+  server = createServer((request, response) => {
+    if (request.url === '/two') served++
     response.setHeader('content-type', 'text/html')
-    response.end('<!doctype html><title>Form</title><input id="field" value="page text" autofocus>')
+    response.end(
+      '<!doctype html><title>Form</title><input id="field" value="page text" autofocus>' +
+        '<p><a id="next" href="/two">Next</a></p>',
+    )
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -33,9 +38,12 @@ const chromeUi = async (app: ElectronApplication): Promise<Page> => {
 }
 const popups = (app: ElectronApplication) =>
   app.windows().filter((each) => each.url() === 'about:blank')
-/** A press of the bar's button as the system sends it: it takes the keyboard from the page first. */
-const pressBar = async (app: ElectronApplication, window: Page, name: string) => {
-  const box = (await window.getByRole('menubar').getByRole('menuitem', { name }).boundingBox())!
+/** A press of a ribbon button as the system sends it: it takes the keyboard from the page first. */
+const press = async (app: ElectronApplication, window: Page, name: string) => {
+  const box = (await window
+    .getByRole('toolbar')
+    .getByRole('button', { name, exact: true })
+    .boundingBox())!
   await app.evaluate(
     ({ BrowserWindow }, at) => {
       const { webContents } = BrowserWindow.getAllWindows()[0]!
@@ -48,7 +56,7 @@ const pressBar = async (app: ElectronApplication, window: Page, name: string) =>
   )
 }
 const openMenu = async (app: ElectronApplication, window: Page, name: string) => {
-  await pressBar(app, window, name)
+  await press(app, window, name)
   await expect.poll(() => popups(app).length).toBe(1)
   const menu = popups(app)[0]!.getByRole('menu', { name })
   await expect(menu).toBeVisible()
@@ -67,7 +75,7 @@ const pageView = (app: ElectronApplication) =>
     }
   })
 
-test('the menu bar stays visible, opens over the page and acts where the user was', async () => {
+test('the ribbon stays visible, its folders open over the page and act where the user was', async () => {
   test.skip(process.platform === 'darwin', 'macOS has its own menu bar')
   const app = await electron.launch({
     args: [...args, `--user-data-dir=${newProfile()}`],
@@ -75,16 +83,23 @@ test('the menu bar stays visible, opens over the page and acts where the user wa
   })
   try {
     const window = await chromeUi(app)
-    const bar = window.getByRole('menubar')
-    await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Edit', 'View', 'Window'])
-    expect(await bar.boundingBox()).toMatchObject({ x: 0, y: 0, height: MENU_BAR })
+    const bar = window.getByRole('toolbar', { name: 'Ribbon' })
+    await expect(bar.locator('.ribbon-folder')).toHaveText([
+      'Tabs',
+      'Page',
+      'Edit',
+      'Assistant',
+      'View',
+      'More',
+    ])
+    expect(await bar.boundingBox()).toMatchObject({ x: 0, y: 0, height: RIBBON })
 
     const prompt = window.getByRole('textbox', { name: 'Prompt' })
     await prompt.fill(`${origin}/`)
     await prompt.press('Enter')
     await expect.poll(() => app.windows().some((each) => each.url() === `${origin}/`)).toBe(true)
     const page = app.windows().find((each) => each.url() === `${origin}/`)!
-    await expect.poll(async () => (await pageView(app)).box.y).toBe(MENU_BAR)
+    await expect.poll(async () => (await pageView(app)).box.y).toBe(RIBBON)
     const { box } = await pageView(app)
 
     // Edit acts on the page when the user was there, which gets the keyboard back.
@@ -107,16 +122,16 @@ test('the menu bar stays visible, opens over the page and acts where the user wa
     await expect.poll(() => popups(app).length).toBe(0)
     await expect.poll(async () => (await pageView(app)).focused).toBe(true)
 
-    // Escape closes a menu and gives the page the keyboard back; the bar is still there.
-    await openMenu(app, window, 'File')
+    // Escape closes a folder and gives the page the keyboard back; the ribbon is still there.
+    await openMenu(app, window, 'Page')
     await popups(app)[0]!.keyboard.down('Escape')
     await expect.poll(() => popups(app).length).toBe(0)
     await expect.poll(async () => (await pageView(app)).focused).toBe(true)
     await expect(bar).toBeVisible()
 
     // A menu item that asks for the prompt gets it.
-    const file = await openMenu(app, window, 'File')
-    await pick(file.getByRole('menuitem', { name: /^Prompt…/ }))
+    const assistant = await openMenu(app, window, 'Assistant')
+    await pick(assistant.getByRole('menuitem', { name: /^Prompt…/ }))
     await expect(prompt).toBeFocused()
 
     // Under the overview of all stacks it stays visible too.
@@ -126,7 +141,102 @@ test('the menu bar stays visible, opens over the page and acts where the user wa
     })
     const overview = window.locator('.stack-overview')
     await expect(overview).toBeVisible()
-    expect((await overview.boundingBox())!.y).toBe(MENU_BAR)
+    expect((await overview.boundingBox())!.y).toBe(RIBBON)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the ribbon’s icons move, reload, zoom and simplify the page, which keeps the keyboard', async () => {
+  const app = await electron.launch({
+    args: [...args, `--user-data-dir=${newProfile({ home: `${origin}/one` })}`],
+    env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') },
+  })
+  try {
+    const window = await chromeUi(app)
+    const icon = (name: string | RegExp) =>
+      window.getByRole('toolbar', { name: 'Ribbon' }).getByRole('button', { name })
+    const page = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+        const { webContents } = view as Electron.WebContentsView
+        return {
+          path: new URL(webContents.getURL()).pathname,
+          zoom: webContents.getZoomFactor(),
+          focused: webContents.isFocused(),
+        }
+      })
+    await expect(icon('Reload page')).toHaveAttribute('aria-disabled', 'false')
+    await expect(icon('Back')).toHaveAttribute('aria-disabled', 'true')
+
+    // Back and forward, once there is somewhere to go.
+    const web = app.windows().find((each) => each.url().startsWith(origin))!
+    await web.locator('#next').click()
+    await expect.poll(async () => (await page()).path).toBe('/two')
+    await expect(icon('Back')).toHaveAttribute('aria-disabled', 'false')
+    await app.evaluate(({ BrowserWindow }) => {
+      const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+      ;(view as Electron.WebContentsView).webContents.focus()
+    })
+    await expect.poll(async () => (await page()).focused).toBe(true)
+    await press(app, window, 'Back')
+    await expect.poll(page).toMatchObject({ path: '/one', focused: true })
+    await expect(icon('Forward')).toHaveAttribute('aria-disabled', 'false')
+    await press(app, window, 'Forward')
+    await expect.poll(page).toMatchObject({ path: '/two', focused: true })
+
+    const before = served
+    await expect(icon('Reload page')).toBeVisible()
+    await press(app, window, 'Reload page')
+    await expect.poll(() => served).toBe(before + 1)
+
+    // The page alone is zoomed, not the browser around it.
+    await press(app, window, 'Zoom page in')
+    await expect(icon(/^Page zoom/)).toHaveText('110%')
+    expect((await page()).zoom).toBeCloseTo(1.1)
+    expect(
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor(),
+      ),
+    ).toBe(1)
+    await press(app, window, 'Page zoom 110%, reset to 100%')
+    await expect(icon(/^Page zoom/)).toHaveText('100%')
+
+    await expect(icon('Viewer mode')).toHaveAttribute('aria-pressed', 'false')
+    await press(app, window, 'Viewer mode')
+    await expect(icon('Viewer mode')).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('region', { name: 'Viewer settings' })).toBeVisible()
+
+    // Over the overview there is no page to act on.
+    await press(app, window, 'All tabs')
+    await expect(window.locator('.stack-overview')).toBeVisible()
+    await expect(icon('Reload page')).toHaveAttribute('aria-disabled', 'true')
+    await press(app, window, 'New tab')
+    await expect(window.locator('.stack-overview')).toBeHidden()
+  } finally {
+    await app.close()
+  }
+})
+
+test('every button of the ribbon fits the narrowest window', async () => {
+  const app = await electron.launch({
+    args: [...args, `--user-data-dir=${newProfile()}`],
+    env: { ...process.env, CLAUDE_CLI_PATH: join(tmpdir(), 'no-such-claude-cli') },
+  })
+  try {
+    const window = await chromeUi(app)
+    for (const width of [1000, 620, 480]) {
+      await app.evaluate(
+        ({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 500),
+        width,
+      )
+      await expect.poll(() => window.evaluate(() => innerWidth)).toBe(width)
+      const right = await window
+        .locator('.ribbon button')
+        .last()
+        .evaluate((button) => button.getBoundingClientRect().right)
+      expect(right).toBeLessThanOrEqual(width)
+    }
   } finally {
     await app.close()
   }

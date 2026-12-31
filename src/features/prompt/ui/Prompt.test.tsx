@@ -53,6 +53,8 @@ describe('Prompt', () => {
         loading: false,
         canGoBack: false,
         canGoForward: false,
+        zoom: 1,
+        covered: false,
       }),
     )
     const header = screen.getByTestId('page-info')

@@ -9,7 +9,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test'
-import { MENU_BAR, newProfile } from './profile'
+import { RIBBON, newProfile } from './profile'
 
 // Chromium refuses to run as root with its sandbox on (e.g. in containers); CI runs as a normal user.
 const args = ['.', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])]
@@ -114,7 +114,7 @@ test('the page fills its area from the top, and the assistant panel shows its ad
         const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
         return view!.getBounds()
       })
-    await expect.poll(async () => (await bounds()).y).toBe(MENU_BAR)
+    await expect.poll(async () => (await bounds()).y).toBe(RIBBON)
     await expect(window.getByRole('button', { name: /^Page address/ })).toHaveCount(0)
     const before = await bounds()
 

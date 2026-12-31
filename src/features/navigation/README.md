@@ -1,11 +1,11 @@
 # navigation
 
-Owns the tabs: one page view per tab, only the active one laid out in the page area the chrome UI reports. Loads web pages (from the prompt or the assistant), opens links that ask for a new window in a new tab, and tells the UI the active tab's URL, title and loading state. When a page can't load, crashes or gets stuck, it says why in plain words and offers a way on. The page fills its area from under the menu bar: its address shows in the assistant panel (prompt).
+Owns the tabs: one page view per tab, only the active one laid out in the page area the chrome UI reports. Loads web pages (from the prompt or the assistant), opens links that ask for a new window in a new tab, and tells the UI the active tab's URL, title and loading state. When a page can't load, crashes or gets stuck, it says why in plain words and offers a way on. The page fills its area from under the ribbon: its address shows in the assistant panel (prompt).
 
 ## Entry points
 - UI: `ui/PageArea.tsx` – mounted in `App.tsx` and `StackWindow.tsx`; reports its box to main as page insets (CSS pixels), again on every zoom of the chrome UI and every change of its viewport or of the panels around it, in `.shell` and `.shell-main` (in a window too narrow for all of them they move the page area without resizing it)
 - UI: `ui/PageProblem.tsx` – `PageProblem` (in `PageArea`, in the place of a page that couldn't load or crashed: *Try again* / *Reload page*, *Go back*) and `UnresponsiveBar` (under a page that doesn't react to input: *Wait*, *Reload page*)
-- IPC: `navigation:go|back|forward|reload|stop|retry|wait|state|set-insets` (UI → main; `state`: the active tab's state, for UI that starts after a restored page), `navigation:state-changed` (main → UI) – `ipc.ts`; the bridge's `toUrl` runs in the preload, without IPC
+- IPC: `navigation:go|back|forward|reload|stop|zoom|retry|wait|state|set-insets` (UI → main; `state`: the active tab's state, for UI that starts after a restored page; it includes the page's zoom and whether the browser's own pages, the overview or the field of view cover it), `navigation:state-changed` (main → UI) – `ipc.ts`; the bridge's `toUrl` runs in the preload, without IPC
 - Main: `register` in `main.ts` – owns one `WebContentsView` per tab (the first is created on the first load), keeps only the active tab's view in the window once it has a page, under any popup over the page (stacks' search, ADR 0038), lays it out on `resize`, zoom (`chromeUiZoomed`, called by `app/main`) and inset changes (none until the UI reports them), scaling the insets by the chrome UI's zoom factor, focuses it after `navigation:go`, and opens window-open requests in a new tab (`background-tab` stays in the background). Exports `getPage()` (the controls of the browser window's active tab, incl. `setHidden` to hide the page view without resizing it, for as long as any caller wants it hidden (prompt's field of view, stacks' overview); stacks), `getTabs()` (create, activate, close, load, session history, focus, `audio`/`setMuted` for a tab's sound, and `prepare`: a tab loaded in the background whose page events are held until it is first shown; stacks), `setHistoryResolver()` (who decides what back/forward mean; stacks) and `onPageEvent()` (per tab: committed navigations with how they started – typed, link, back/forward, assistant, reload – and how they changed the session history – new, replaced, back, forward –, in-page navigations with the time since the last click or key press, failed loads, title changes, load stops, tabs opened by a page, tab activation, `requested` when the user or the assistant asks something of the active tab – an address, back, forward, reload –, a tab starting or stopping sound or being muted, `attended` when the user turns to the page of another window). `getTabs().addWindow` gives a stack's own window (ADR 0033) a page area with the same IPC, acting on the tab it shows; showing a tab takes its view from the window it was in. `onPageArea()` tells of every window's page area, those opened later too: its IPC, the same controls for the page shown there (`page`), its tab and when the page changes (agent, find, history, menu, passwords, prompt, skills); `pageAreaOf(contents)` finds the area of a page or a chrome UI, `focusedPageArea()` the one of the window in use. `attended()` is the page of the window that has or last had the focus (history); everything else that says active means the browser window
 - Main: `endedOnPurpose(contents)` – whether a page's process was ended here because it was stuck (feedback)
 - Shared: `shared/problem-text.ts` – a `PageProblem` in plain words
@@ -30,13 +30,16 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 - A navigation that does nothing for 1.5 s makes main ask the page for a sign of life; without one in 2.5 s its process is ended and the navigation starts again. A slow server never ends a page (ADR 0041) – `main.test.ts › ends a stuck page…`, `› never ends a page that answers…`, `e2e/failures.spec.ts`
 - A chrome UI that crashes no longer hides the page – `main.test.ts › shows the page again…`
 
-- The page view starts under the menu bar and keeps its size however long the address is – `e2e/navigation.spec.ts › the page fills its area…`
+- The page view starts under the ribbon and keeps its size however long the address is – `e2e/navigation.spec.ts › the page fills its area…`
 
 - Ctrl+mouse wheel over the page zooms the page alone, one step per notch (`zoomWithWheel`), unless the page handles the wheel itself; without Ctrl the wheel scrolls – `src/app/main/zoom.test.ts`, `e2e/prompt.spec.ts › Ctrl+mouse wheel…`
 
+- `navigation:zoom` and `PageControls.zoom` zoom the page alone, a step or back to 100 %; every window is told, as pages of a site share their zoom – `main.test.ts › zooms the page a step at a time…`
+- Covering or uncovering the page is told once – `main.test.ts › tells when the chrome UI has the page’s place`
+
 ## Dependencies
 - Features: – (stacks registers a history resolver)
-- App: `secureWebPreferences` (`src/app/main/security.ts`), `zoomWithWheel` (`src/app/main/zoom.ts`)
+- App: `secureWebPreferences` (`src/app/main/security.ts`), `zoomWithWheel`, `nextZoomFactor` (`src/app/main/zoom.ts`)
 - Electron: `WebContentsView`, `navigationHistory`, `audio-state-changed` / `setAudioMuted`, `input-event` (only clicks, taps and key presses are timed), the `persist:browsing` session
 - Stored data: – (the browsing session keeps cookies, cache and each site’s zoom as Chromium does)
 
@@ -50,4 +53,4 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 |---|---|---|---|
 | – | | | |
 
-Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk, slender-ribbon-u5k9wc, lofty-gallery-m7r2xd, second-lantern-p5t9wd, turning-dial-c7m4xs, hidden-needle-r3v7kp, paired-beacon-w8n3qk, sturdy-lifeline-k3v8qd · ADRs: 0003, 0004, 0006, 0008, 0011, 0033, 0036, 0041
+Specs: amber-lantern-8qp2hb, silver-thistle-qk30tb, violet-harbinger-p7w3kd, still-meridian-r4v8nc, brass-lens-z4k9qe, ember-ledger-h3x8vq, slate-compass-m5t2rw, branching-trail-k4w9zp, glass-meridian-f5y2nq, warm-harbor-p3v9sk, quiet-speaker-m8v3tz, twin-harbor-c4n8vy, paired-column-j6w3rk, slender-ribbon-u5k9wc, lofty-gallery-m7r2xd, second-lantern-p5t9wd, turning-dial-c7m4xs, hidden-needle-r3v7kp, paired-beacon-w8n3qk, sturdy-lifeline-k3v8qd, bright-gantry-w3n7kt · ADRs: 0003, 0004, 0006, 0008, 0011, 0033, 0036, 0041

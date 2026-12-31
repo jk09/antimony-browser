@@ -21,6 +21,7 @@ export function menuTree(menu: Menu | null, platform: string): Node[] {
   return items.map((item, index) => ({
     item,
     name: names[index]!,
+    ...((item.id || item.role) && { id: item.id || item.role!.toLowerCase() }),
     label: labels[index]!,
     ...(typeof item.accelerator === 'string' && {
       accelerator: formatAccelerator(item.accelerator, platform),
@@ -51,11 +52,11 @@ export function parsePath(value: unknown, channel: string = channels.run): strin
   return value as string[]
 }
 
-/** A press on the menu bar gives the chrome UI the keyboard at most this long before it is heard of. */
+/** A press on the ribbon gives the chrome UI the keyboard at most this long before it is heard of. */
 const PRESS_MS = 300
 
 /**
- * Follows whether the page or the chrome UI of a window has the keyboard. Pressing the menu bar takes
+ * Follows whether the page or the chrome UI of a window has the keyboard. Pressing the ribbon takes
  * it from the page, so `origin` answers with what had it just before.
  */
 export function followKeyboard(now: () => number = Date.now) {
@@ -80,7 +81,7 @@ export function register({ browsingSession, everyWindow }: MainContext): void {
   const run = (path: string[], window: BrowserWindow, page: WebContents | null): RunResult => {
     const found = resolve(tree(), path)
     if ('error' in found) return { ok: false, error: found.error }
-    // As if clicked in the menu bar with the page focused: Edit items act on the page, not on the
+    // As if clicked in a native menu with the page focused: Edit items act on the page, not on the
     // prompt that was just used to run them. Items with their own click ignore the target.
     const target = page ?? window.webContents
     try {
@@ -104,7 +105,7 @@ export function register({ browsingSession, everyWindow }: MainContext): void {
     const { ipc, window } = area
     ipc.handle(channels.run, (value) => run(parsePath(value), window, area.contents()))
 
-    // The menu bar the chrome UI draws. Its items act where the user was, like a native one's.
+    // The ribbon the chrome UI draws (ADR 0047). Its items act where the user was, like a native one's.
     const keyboard = followKeyboard()
     keyboards.set(window, keyboard)
     window.webContents.on('focus', () => keyboard.focused('ui'))

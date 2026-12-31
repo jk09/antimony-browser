@@ -57,6 +57,8 @@ function setup() {
     loading: false,
     canGoBack: false,
     canGoForward: false,
+    zoom: 1,
+    covered: false,
   })
   register(ctx as unknown as MainContext)
   /** Opens a window; the first one's handlers are what `call` calls. */
