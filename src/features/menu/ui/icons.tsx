@@ -40,6 +40,12 @@ export const icons = {
       <path d="M10.2 10.2L14 14M4.8 6.8h4" />
     </>,
   ),
+  /** A speaker with waves (playing), bare (silent) or crossed out (muted). */
+  sound: icon(
+    <path d="M2 6h2.6L8 3v10l-3.4-3H2zM10.4 5.8a3.2 3.2 0 0 1 0 4.4M12.2 4a5.8 5.8 0 0 1 0 8" />,
+  ),
+  silent: icon(<path d="M2 6h2.6L8 3v10l-3.4-3H2z" />),
+  muted: icon(<path d="M2 6h2.6L8 3v10l-3.4-3H2zM10.5 6l4 4m0-4l-4 4" />),
   viewer: icon(<path d="M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h6" />),
 }
 

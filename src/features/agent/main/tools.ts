@@ -128,6 +128,8 @@ export interface StackInfo {
   rootTitle: string
   current: boolean
   imported: boolean
+  /** Its page plays sound or is muted; missing: neither. */
+  audio?: 'playing' | 'muted'
   /** The folder it is in, as `Outer/Inner`; missing at the top level. */
   folder?: string
   /** Its pages in tree order (depth first). */
@@ -173,6 +175,11 @@ export interface StackPort {
   rename(name: string, wanted: string): { name: string; asked: string } | null
   /** Moves the named stack to `position` (1 = top; past the end = last); false if none. */
   move(name: string, position: number): boolean
+  /**
+   * Mutes or unmutes the page of the named stack, or of every stack (null). Returns how many have a
+   * page loaded, or null if no stack has that name.
+   */
+  mute(name: string | null, muted: boolean): number | null
   /** Makes the named stack current and focuses its page; false if no open stack has that name. */
   switch(name: string): boolean
   /** Closes the named stack (the current one: the most recent becomes current); false if none. */
@@ -328,6 +335,10 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return `Rename @${String(input['tab']).replace(/^@/, '')} to "${String(input['name'])}"`
     case 'move_tab':
       return `Move @${String(input['tab']).replace(/^@/, '')} to position ${String(input['position'])}`
+    case 'mute_pages': {
+      const tab = String(input['tab'] ?? '').replace(/^@/, '')
+      return `${input['muted'] ? 'Mute' : 'Unmute'} ${tab ? `@${tab}` : 'all pages'}`
+    }
     case 'group_tabs':
       return /[^\s/]/.test(String(input['folder']))
         ? `Put ${stackNames(input['tabs']).map(atName).join(', ')} into the folder ${String(input['folder'])}`
@@ -729,6 +740,7 @@ export function formatStackList(stacks: StackInfo[], folders: FolderInfo[] = [])
       `${stack.pages.length} ${stack.pages.length === 1 ? 'page' : 'pages'}`,
       ...(stack.current ? ['current'] : []),
       ...(stack.imported ? ['imported'] : []),
+      ...(stack.audio ? [stack.audio === 'muted' ? 'muted' : 'playing sound'] : []),
       ...(stack.folder ? [`in the folder ${stack.folder}`] : []),
     ].join(' – '),
   )
@@ -840,6 +852,24 @@ function moveStack(stacks: StackPort | null, input: Input): ToolOutput {
   return { text: `Moved @${name} to position ${to} of ${all.length}.` }
 }
 
+/** Mutes or unmutes the page of one stack or of all (mute_pages). */
+function mutePages(stacks: StackPort | null, input: Input): ToolOutput {
+  if (!stacks) throw new ToolError('Tabs are not available.')
+  const name = String(input['tab'] ?? '')
+    .trim()
+    .replace(/^@/, '')
+  const muted = input['muted'] === true
+  const count = stacks.mute(name || null, muted)
+  if (count === null) throw new ToolError(`No tab is named @${name}. Call list_tabs to see them.`)
+  const done = muted ? 'Muted' : 'Unmuted'
+  if (name) {
+    if (count === 0) throw new ToolError(`@${name} has no page loaded, so it plays nothing.`)
+    return { text: `${done} @${name}.` }
+  }
+  if (count === 0) throw new ToolError('No page is loaded, so nothing plays.')
+  return { text: `${done} ${count === 1 ? 'the only page' : `all ${count} pages`} loaded.` }
+}
+
 /** Groups stacks in folders, changes the folders and opens one in windows. */
 function manageFolders(folders: FolderPort | undefined, name: string, input: Input): ToolOutput {
   if (!folders) throw new ToolError('Folders are not available.')
@@ -949,6 +979,7 @@ export async function executeTool(
   if (name === 'list_tabs') return listStacks(ports.stacks ?? null, input)
   if (name === 'close_page') return closePage(ports.stacks ?? null, input)
   if (name === 'move_tab') return moveStack(ports.stacks ?? null, input)
+  if (name === 'mute_pages') return mutePages(ports.stacks ?? null, input)
   if (name === 'rename_tab') return renameStack(ports.stacks ?? null, input)
   if (folderTools.includes(name)) return manageFolders(ports.stacks?.folders, name, input)
   if (name === 'switch_tab' || name === 'close_tab') {

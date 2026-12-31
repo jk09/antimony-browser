@@ -670,6 +670,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent, browser } = setup(
@@ -708,6 +709,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent, requests } = setup(
@@ -738,6 +740,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent, requests } = setup([async () => response([{ type: 'text', text: 'ok' }])], {
@@ -768,6 +771,7 @@ describe('macros', () => {
       }),
       closePage: vi.fn(() => true),
       move: vi.fn(() => true),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent } = setup(
@@ -827,6 +831,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(() => true),
       move: vi.fn(() => true),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent, requests } = setup(
@@ -860,6 +865,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(),
+      mute: () => 0,
       rename: vi.fn(() => ({ name: 'work', asked: 'work' })),
     }
     const { agent, requests } = setup(
@@ -887,6 +893,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(() => true),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent } = setup(
@@ -913,6 +920,7 @@ describe('macros', () => {
       close: vi.fn(() => true),
       closePage: vi.fn(() => true),
       move: vi.fn(() => true),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent } = setup([], { stacks })
@@ -930,6 +938,7 @@ describe('macros', () => {
       close: vi.fn(),
       closePage: vi.fn(),
       move: vi.fn(),
+      mute: () => 0,
       rename: vi.fn(() => null),
     }
     const { agent } = setup([], { stacks })

@@ -75,7 +75,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "new_tab",
   },
   {
-    "description": "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages and folder, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
+    "description": "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages, folder and whether they play sound or are muted, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
@@ -166,6 +166,27 @@ exports[`toolSpecs > give the model these definitions 1`] = `
       "type": "object",
     },
     "name": "move_tab",
+  },
+  {
+    "description": "Mute or unmute the sound of every page that is loaded, or with tab only of the page that tab shows. The pages keep playing. Pages loaded in other tabs later are not muted. To leave one page audible, mute all, then unmute its tab. list_tabs tells which tabs play sound or are muted.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "muted": {
+          "description": "true = mute.",
+          "type": "boolean",
+        },
+        "tab": {
+          "description": "The tab name, with or without the @ (e.g. @news). All tabs if left out.",
+          "type": "string",
+        },
+      },
+      "required": [
+        "muted",
+      ],
+      "type": "object",
+    },
+    "name": "mute_pages",
   },
   {
     "description": "Put open tabs into a folder of tabs. A tab is in one folder or in none, so it leaves the one it was in. The folder is made if it is missing, with the folders above it. Use the folder names list_tabs shows when one fits, else a short name in the words of the user.",
@@ -381,7 +402,7 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "add_bookmark",
   },
   {
-    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {

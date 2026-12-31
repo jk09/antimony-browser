@@ -122,7 +122,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'List the open tabs, or the pages of one tab.',
     ask: 'which tabs are open?',
     description:
-      "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages and folder, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
+      "List the user's open tabs, in the user's order (move_tab changes it), with their root page, number of pages, folder and whether they play sound or are muted, and all folders of tabs; with tab, list that tab's pages as an outline with their URLs. Use it to count tabs or find which tab holds a page.",
     params: [{ name: 'tab', type: 'string', description: 'A tab name, with or without the @.' }],
     returns: 'The tabs with their first page and number of pages, or the pages as an outline.',
     examples: [
@@ -193,6 +193,25 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
     returns: 'The new position.',
     examples: [{ input: { tab: '@news', position: 1 }, explanation: 'Moves @news to the top.' }],
+  },
+  {
+    name: 'mute_pages',
+    group: 'stacks',
+    kind: 'stack',
+    replayable: true,
+    summary: 'Mute or unmute the pages of all tabs, or of one.',
+    ask: 'mute all pages',
+    description:
+      'Mute or unmute the sound of every page that is loaded, or with tab only of the page that tab shows. The pages keep playing. Pages loaded in other tabs later are not muted. To leave one page audible, mute all, then unmute its tab. list_tabs tells which tabs play sound or are muted.',
+    params: [
+      { name: 'muted', type: 'boolean', description: 'true = mute.', required: true },
+      { name: 'tab', type: 'string', description: `${TAB} All tabs if left out.` },
+    ],
+    returns: 'What was muted or unmuted.',
+    examples: [
+      { input: { muted: true }, explanation: 'Mutes everything, like the speaker at the top.' },
+      { input: { muted: false, tab: '@music' }, explanation: 'Unmutes @music.' },
+    ],
   },
   {
     name: 'group_tabs',
@@ -463,7 +482,7 @@ export const toolSpecs: readonly ToolSpec[] = [
     summary: 'Store a macro that you run by typing /name.',
     ask: 'go to wikipedia.org and save it as /wiki',
     description:
-      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+      "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, mute_pages, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     params: [
       { name: 'name', type: 'string', description: MACRO, required: true },
       {
