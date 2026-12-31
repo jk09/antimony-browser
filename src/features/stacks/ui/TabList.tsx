@@ -126,7 +126,7 @@ export function TabList({
     if (activeId !== null && !onSystem) api.navigation.reload().catch(report)
   }
   const newStack = () => {
-    if (running || ownWindow) return
+    if (running) return
     api.stacks.create().catch(report)
   }
   const canOpenWindow = !running && !ownWindow && !onSystem && activeId !== null && !summary?.script

@@ -125,9 +125,9 @@ function CardPicture({ stack }: { stack: StackSummary }) {
  * stack used before the current one and, pressed again, goes on to older ones; it stays open when
  * the keys go up, until a stack is chosen or Escape is pressed. The window shows through it. Typing searches the stacks' names and
  * their pages' titles, addresses and topics. The page view would cover it, so main hides that
- * while it is open (`overviewShown`).
+ * while it is open (`overviewShown`). Every window has one; `ownWindow`: a stack's own window.
  */
-export function StackOverview() {
+export function StackOverview({ ownWindow = false }: { ownWindow?: boolean }) {
   const api = window.antimony
   const stacks = useLive<StacksState>(api.stacks.state, api.stacks.onChanged)
   const agent = useLive<AgentState>(api.agent.state, api.agent.onStateChanged)
@@ -271,13 +271,16 @@ export function StackOverview() {
     } catch (reason) {
       report(reason)
     }
-    // A stack in a window of its own: that window has the keyboard now, not the page behind.
-    if (all.find((stack) => stack.id === stackId)?.ownWindow) close().catch(report)
+    // A stack in another window: that window has the keyboard now, not the page behind.
+    if (all.find((stack) => stack.id === stackId)?.otherWindow) close().catch(report)
     else leave()
   }
+  /** Moving it to a window of its own would change nothing. */
+  const hasWindow = (stack: StackSummary) =>
+    stack.otherWindow || (ownWindow && stack.id === currentId)
   const openWindow = (stack: StackSummary) => {
     if (running || stack.system) return
-    if (stack.ownWindow) return void choose(stack.id)
+    if (hasWindow(stack)) return void choose(stack.id)
     // The page shows again first; the new window then takes the keyboard.
     close()
       .then(() => api.stacks.openWindow(stack.id))
@@ -880,7 +883,7 @@ export function StackOverview() {
                         <Highlight text={labelOf(stack)} query={query} />
                       </span>
                       <span className="overview-detail">
-                        {stack.ownWindow && 'Own window · '}
+                        {stack.otherWindow && 'In another window · '}
                         {stack.folderId && (searching || !byFolder) && (
                           <>
                             <Highlight text={folderLabel(stack.folderId)} query={query} /> ·{' '}
@@ -903,7 +906,7 @@ export function StackOverview() {
                       ✎
                     </button>
                   )}
-                  {!stack.system && !stack.ownWindow && stack.pages > 0 && (
+                  {!stack.system && !hasWindow(stack) && stack.pages > 0 && (
                     <button
                       type="button"
                       className="stack-action overview-more"

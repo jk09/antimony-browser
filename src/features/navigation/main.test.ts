@@ -249,6 +249,19 @@ describe('another window', () => {
     expect(page.webContents.close).not.toHaveBeenCalled()
   })
 
+  it('shows a new tab its page opens there, not in the browser window', () => {
+    const app = setup()
+    app.go('https://example.com/')
+    const { area, window } = open(app)
+    const second = getTabs()!.create({ url: 'https://b.example/', activate: false })
+    const { webContents } = FakeView.last
+    area.show(second)
+    openFrom(webContents, { url: 'https://c.example/', disposition: 'foreground-tab' })
+    expect(window.contentView.addChildView).toHaveBeenLastCalledWith(FakeView.last, 0)
+    expect(area.page.contents()).toBe(FakeView.last.webContents)
+    expect(getPage()!.contents()).toBe(app.page.webContents)
+  })
+
   it('leaves the browser window’s tab alone: addresses and reload don’t count as asked there', () => {
     const app = setup()
     app.go('https://example.com/')

@@ -159,7 +159,7 @@
 - A click on an address the run was given needs no declaration.
 - **Show script** opens under the line and pushes the result down instead of covering it, so nothing of the chrome UI lies over a script's page.
 - The line says "Made by AI" and "From 612 visits in your history", and its button **Refresh**, after a test with a first-time user; `/help graph` explains how to ask.
-- A result's tab stays in the browser window: it can't move to a window of its own.
+- A result's tab stays in the browser window: it can't move to a window of its own. Every window's overview lists it (ADR 0052); chosen in another window, it brings the browser window to the front.
 - Refresh of a script that read a page uses the text read at the first run, as another page may be shown by then.
 - `preconnect` isn't compared with an ordinary page: Electron never acts on that hint. The seal's test still checks that no lookup comes from it.
 - The end-to-end test ends an endless loop and a script that fills the memory.

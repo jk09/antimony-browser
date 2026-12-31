@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, MenuItemConstructorOptions } from 'electron'
 import type { MainContext } from '../../app/main/features'
-import type { HistoryResolver, PageEvent, TabControls } from '../navigation/main'
+import type { HistoryResolver, PageControls, PageEvent, TabControls } from '../navigation/main'
 import type { StackPort } from '../agent/main'
 import type {
   IndexedStack,
@@ -42,6 +42,7 @@ class FakeTabs implements TabControls {
   attended = () => ({ tabId: this.activeId, contents: null, window: {} as BrowserWindow })
   idOf = () => null
   addWindow = () => ({
+    page: { setHidden: setHiddenIn, contents: () => pageContents } as unknown as PageControls,
     show: (id: number) => {
       this.calls.push(`window ${id}`)
       if (this.activeId === id) this.activeId = null
@@ -104,6 +105,8 @@ class FakeTabs implements TabControls {
   }
 }
 
+/** The page view of a stack's own window. */
+const setHiddenIn = vi.fn()
 let tabs = new FakeTabs()
 let pageListener: ((event: PageEvent) => void) | null = null
 let resolver: HistoryResolver | null = null
@@ -431,7 +434,7 @@ describe('stacks main', () => {
       const folder = create('Climbing')
       put(['c', 'a'], folder)
       call(channels.openFolder, folder)
-      expect(state().stacks.map((s) => [s.name, s.ownWindow])).toEqual([
+      expect(state().stacks.map((s) => [s.name, s.otherWindow])).toEqual([
         ['c', true],
         ['b', undefined],
         ['a', true],
@@ -515,7 +518,7 @@ describe('stacks main', () => {
       const { call, state, id, own, extra } = two()
       call(channels.openWindow, id('b'))
       expect(state().current!.name).toBe('a')
-      expect(state().stacks.map((s) => [s.name, s.ownWindow])).toEqual([
+      expect(state().stacks.map((s) => [s.name, s.otherWindow])).toEqual([
         ['b', true],
         ['a', undefined],
       ])
@@ -535,12 +538,17 @@ describe('stacks main', () => {
       expect(tabs.calls.slice(-2)).toEqual(['create 2 https://site.example/a2', 'window 2'])
     })
 
-    it('names the other stacks to the window, but changes only its own there', () => {
-      const { call, id, extra, own } = two()
+    it('names all stacks to the window, whose overview changes any of them', () => {
+      const { call, id, extra, own, state } = two()
       call(channels.openWindow, id('b'))
       expect(own().stacks.map((s) => s.name)).toEqual(['b', 'a'])
       expect(own().current!.name).toBe('b')
-      for (const refused of [channels.close, channels.create, channels.move]) {
+      // Each window marks what the others show.
+      const marked = (state: StacksState) =>
+        state.stacks.filter((s) => s.otherWindow).map((s) => s.name)
+      expect([marked(own()), marked(state())]).toEqual([['a'], ['b']])
+      expect(own().recent).toEqual([id('b'), id('a')])
+      for (const refused of [channels.history, channels.openSystemPage]) {
         expect(extra.channels()).not.toContain(refused)
       }
       expect(() => extra.call(channels.goToNode, 99)).toThrow(TypeError)
@@ -548,8 +556,8 @@ describe('stacks main', () => {
       expect(extra.call(channels.rename, { stackId: id('b'), name: 'My B' })).toBe('my-b')
       extra.call(channels.setLook, { stackId: id('my-b'), ...look })
       expect(own().stacks[0]).toMatchObject({ name: 'my-b', ...look })
-      expect(() => extra.call(channels.rename, { stackId: id('a'), name: 'x' })).toThrow(TypeError)
-      expect(() => extra.call(channels.setLook, { stackId: id('a'), ...look })).toThrow(TypeError)
+      extra.call(channels.setLook, { stackId: id('a'), ...look })
+      expect(own().stacks[1]).toMatchObject({ name: 'a', ...look })
       extra.call(channels.goToNode, own().current!.rows[0]!.id)
       expect(tabs.calls.at(-1)).toBe('load 2 https://site.example/b')
       expect(() => call(channels.openWindow, 'nope')).toThrow(TypeError)
@@ -562,7 +570,7 @@ describe('stacks main', () => {
       expect(tabs.calls.at(-1)).toBe('release')
       expect(tabs.open.has(2)).toBe(true)
       expect(state().current!.name).toBe('a')
-      expect(state().stacks.some((s) => s.ownWindow)).toBe(false)
+      expect(state().stacks.some((s) => s.otherWindow)).toBe(false)
     })
 
     it('opens with a new tab for Ctrl/Cmd+N, which goes with it unless it was used', () => {
@@ -640,7 +648,7 @@ describe('stacks main', () => {
       expect([current(stackPort!), current(port)]).toEqual(['a', 'c'])
       expect(
         state()
-          .stacks.filter((s) => s.ownWindow)
+          .stacks.filter((s) => s.otherWindow)
           .map((s) => s.name),
       ).toEqual(['c'])
 
@@ -684,7 +692,7 @@ describe('stacks main', () => {
       expect(own().current!.rows).toHaveLength(1)
       expect(own().current!.rows[0]!.url).toBe('https://typed.example/')
       // The stack shown there before is among the others again; the browser window stays as it was.
-      expect(state().stacks.find((s) => s.name === 'b')!.ownWindow).toBeUndefined()
+      expect(state().stacks.find((s) => s.name === 'b')!.otherWindow).toBeUndefined()
       expect(state().current!.name).toBe(before)
       expect(() => extra.call(channels.openAddress, 'file:///etc/passwd')).toThrow(TypeError)
     })
@@ -760,8 +768,8 @@ describe('stacks main', () => {
       expect(state().stacks.map((s) => s.name)).toEqual(['b'])
     })
 
-    it('runs the shortcuts of a focused window there, but a new stack in the browser window', () => {
-      const { call, id, extra, fileMenu, send } = two()
+    it('runs the shortcuts of a focused window there, a new stack and the overview too', () => {
+      const { call, id, extra, fileMenu, send, main } = two()
       call(channels.openWindow, id('b'))
       extra.window.isFocused.mockReturnValue(true)
       const click = (item: string) =>
@@ -771,7 +779,69 @@ describe('stacks main', () => {
       expect(extra.ipc.send).toHaveBeenCalledWith(channels.command, 'reload')
       expect(send).not.toHaveBeenCalledWith(channels.command, 'reload')
       click('stacks-new')
-      expect(send).toHaveBeenCalledWith(channels.command, 'new')
+      click('stacks-overview')
+      expect(extra.ipc.send).toHaveBeenCalledWith(channels.command, 'new')
+      expect(extra.ipc.send).toHaveBeenCalledWith(channels.command, 'overview')
+      expect(send).not.toHaveBeenCalledWith(channels.command, expect.anything())
+      expect(main.focus).not.toHaveBeenCalled()
+    })
+
+    it('covers only its own page with its overview', async () => {
+      const { call, id, extra } = two()
+      call(channels.openWindow, id('b'))
+      setHiddenIn.mockClear()
+      await extra.call(channels.coverForOverview)
+      extra.call(channels.overviewShown, true)
+      expect(setHiddenIn).toHaveBeenLastCalledWith(true, 'stacks')
+      expect(setHidden).not.toHaveBeenCalled()
+      extra.call(channels.overviewShown, false)
+      expect(setHiddenIn).toHaveBeenLastCalledWith(false, 'stacks')
+    })
+
+    it('opens a new tab there, in a folder if asked', () => {
+      const { call, id, extra, own, state } = two()
+      call(channels.openWindow, id('b'))
+      const folder = extra.call(channels.createFolder, { name: 'F', parentId: null })
+      extra.call(channels.create, folder)
+      expect(own().current).toMatchObject({ name: '', rows: [] })
+      expect(own().stacks[0]).toMatchObject({ folderId: folder })
+      expect(state().current!.name).toBe('a')
+      expect(extra.ipc.send).toHaveBeenCalledWith('prompt:open', null)
+      // An empty one already is a new one.
+      extra.call(channels.create)
+      expect(own().stacks).toHaveLength(3)
+    })
+
+    it('shows a link’s new tab there, and goes back to the tab before when that closes', () => {
+      const { call, id, extra, own, state, main, visit } = two()
+      call(channels.openWindow, id('b'))
+      tabs.open.add(9)
+      fire({ tabId: 9, type: 'opened', openerId: 2, active: true })
+      visit(9, 'linked')
+      expect(own().current!.name).toBe('linked')
+      expect(state().current!.name).toBe('a')
+      expect(main.focus).not.toHaveBeenCalled()
+
+      const root = own().current!.rows[0]!.id
+      visit(9, 'child')
+      extra.call(channels.closeBranch, root)
+      expect(own().current!.name).toBe('b')
+      expect(extra.window.close).not.toHaveBeenCalled()
+      expect(state().closed).toBeUndefined()
+      extra.call(channels.undoClose, own().closed!.id)
+      expect(own().current!.name).toBe('linked')
+      expect(state().current!.name).toBe('a')
+
+      // A pop-up that closed itself gives way to its page.
+      const tab = Number(
+        tabs.calls
+          .filter((c) => c.startsWith('window'))
+          .at(-1)!
+          .slice(7),
+      )
+      fire({ tabId: tab, type: 'closed', openerId: 2 })
+      expect(own().current!.name).toBe('b')
+      expect(extra.window.close).not.toHaveBeenCalled()
     })
 
     function setupOne() {

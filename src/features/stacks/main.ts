@@ -275,14 +275,22 @@ export function register({
   // is what the browser window shows.
   type OwnWindow = ExtraWindow & {
     area: WindowArea
-    /** What it shows: its assistant and its prompt can change that. Null once it is closing. */
+    /** What it shows: links, its overview, assistant and prompt change that. Null once it is closing. */
     stack: LookedStack | null
+    /** The ids of the stacks it showed before, the last one at the end: it goes back when one closes. */
+    before: string[]
+    /** Its overview of all stacks is open. */
+    overview: boolean
   }
   const windows = new Map<string, OwnWindow>()
   /** The own window of a stack that this is, if it isn't the browser window. */
   const windowIn = (shown: BrowserWindow) =>
     [...windows.values()].find((own) => own.window === shown)
   const inOwnWindow = (stack: Stack) => windows.has(stack.id)
+  /** The own window that shows the stack; null: the browser window, or none. */
+  const shownIn = (stack: Stack) => windows.get(stack.id) ?? null
+  /** Whether a window shows the stack; the browser window's may be behind one of its own pages. */
+  const isShown = (stack: Stack) => inOwnWindow(stack) || stack.id === currentId
   /** Where the browser window goes when its stack leaves it. */
   const nextStack = () =>
     byRecentUse().find((s) => s.id !== currentId && !inOwnWindow(s) && !isAsleep(s))
@@ -310,6 +318,8 @@ export function register({
         index: number
         /** The stack that opened because the last one was closed. */
         opened: string | null
+        /** The stack's own window it was closed in; null: the browser window. */
+        from: OwnWindow | null
       })
     | null = null
   let closes = 0
@@ -361,18 +371,19 @@ export function register({
     activeId: system.active === null ? null : systemNodeId(system.active),
   })
   /** For the overview: what is shown comes first, also after a web page behind it was used by itself. */
-  const recentIds = () => {
-    // The current one leads, also while a stack in another window is used.
+  const recentIds = (shownId = currentId, systemShown = system.shown) => {
+    // The one the window shows leads, also while a stack in another window is used.
     const ids = byRecentUse()
-      .sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId))
+      .sort((a, b) => Number(b.id === shownId) - Number(a.id === shownId))
       .map((s) => s.id)
     if (system.size === 0) return ids
     const newer = [...stacks.values()].filter((s) => s.lastUsedAt >= system.lastUsedAt).length
-    ids.splice(system.shown ? 0 : Math.max(newer, currentId === null ? 0 : 1), 0, SYSTEM_STACK)
+    ids.splice(systemShown ? 0 : Math.max(newer, shownId === null ? 0 : 1), 0, SYSTEM_STACK)
     return ids
   }
 
-  const summaryOf = (stack: LookedStack): StackSummary => ({
+  /** `from`: the stack's own window that is told; null: the browser window. */
+  const summaryOf = (stack: LookedStack, from: OwnWindow | null): StackSummary => ({
     id: stack.id,
     name: stack.name ?? '',
     rootTitle: rootTitle(stack),
@@ -381,7 +392,10 @@ export function register({
     color: stack.color,
     ...badgeLook(stack, iconNode(stack)?.url ?? ''),
     ...(stack.script && { script: true as const }),
-    ...(inOwnWindow(stack) && { ownWindow: true as const }),
+    // A script's result shows only in the browser window.
+    ...(((from && stack.script) || (isShown(stack) && shownIn(stack) !== from)) && {
+      otherWindow: true as const,
+    }),
     ...(stack.folderId !== undefined && { folderId: stack.folderId }),
   })
   const currentOf = (stack: Stack) => ({
@@ -390,47 +404,53 @@ export function register({
     rows: rows(stack),
     activeId: activeOf(stack),
   })
-  /** The last close, for the window it is offered in: a stack's own, else the browser window. */
-  const closedIn = (stack: Stack | null) => {
+  /** The last close, for the window it is offered in: a stack's own, else the browser window (null). */
+  const closedIn = (own: OwnWindow | null) => {
     const closed = undoable()
-    const own = closed?.branch && inOwnWindow(closed.stack) ? closed.stack : null
-    if (!closed || own !== stack) return null
+    if (!closed) return null
+    // A closed stack's window may have closed with it.
+    const from = closed.branch ? shownIn(closed.stack) : closed.from?.stack ? closed.from : null
+    if (from !== own) return null
     return { closed: { id: closed.id, title: closed.title, children: closed.children } }
   }
-  /** What a stack's own window shows; its prompt names the other stacks. */
-  const windowState = (stack: LookedStack): StacksState => ({
-    current: currentOf(stack),
-    stacks: inOrder().map(summaryOf),
-    recent: [stack.id],
-    ...closedIn(stack),
+  /** The card of the browser's own pages, for the overview; they show in the browser window. */
+  const systemSummary = (from: OwnWindow | null): StackSummary[] =>
+    system.size === 0
+      ? []
+      : [
+          {
+            id: SYSTEM_STACK,
+            name: SYSTEM_STACK,
+            rootTitle: SYSTEM_TITLE,
+            pages: system.size,
+            audio: null,
+            color: 'blue',
+            letter: '',
+            system: true,
+            ...(from && { otherWindow: true as const }),
+          },
+        ]
+  /** What every window is told the same way; `from` as for `summaryOf`. */
+  const sharedState = (from: OwnWindow | null) => ({
+    // On top, so it isn't lost below the user's stacks.
+    stacks: [...systemSummary(from), ...inOrder().map((stack) => summaryOf(stack, from))],
+    ...closedIn(from),
     ...(breadcrumbs && { breadcrumbs }),
+    ...storedFolders(),
+  })
+  /** What a stack's own window shows; its prompt and its overview name the other stacks. */
+  const windowState = (own: OwnWindow, stack: LookedStack): StacksState => ({
+    current: currentOf(stack),
+    recent: recentIds(stack.id, false),
+    ...sharedState(own),
   })
 
   const state = (): StacksState => {
     const stack = current()
-    const own: StackSummary[] =
-      system.size === 0
-        ? []
-        : [
-            {
-              id: SYSTEM_STACK,
-              name: SYSTEM_STACK,
-              rootTitle: SYSTEM_TITLE,
-              pages: system.size,
-              audio: null,
-              color: 'blue',
-              letter: '',
-              system: true,
-            },
-          ]
     return {
       current: system.shown ? systemPages() : stack && currentOf(stack),
-      // On top, so it isn't lost below the user's stacks.
-      stacks: [...own, ...inOrder().map(summaryOf)],
       recent: recentIds(),
-      ...closedIn(null),
-      ...(breadcrumbs && { breadcrumbs }),
-      ...storedFolders(),
+      ...sharedState(null),
     }
   }
 
@@ -449,9 +469,8 @@ export function register({
     if (JSON.stringify(own) !== systemSent) ipc.send(channels.systemChanged, own)
     systemSent = JSON.stringify(own)
     ipc.send(channels.stateChanged, state())
-    for (const [id, own] of windows) {
-      const stack = stacks.get(id)
-      if (stack) own.ipc.send(channels.stateChanged, windowState(stack))
+    for (const own of windows.values()) {
+      if (own.stack) own.ipc.send(channels.stateChanged, windowState(own, own.stack))
     }
     const sounds = pageSounds()
     if (JSON.stringify(sounds) === soundSent) return
@@ -506,6 +525,7 @@ export function register({
   /** The same when another window's prompt or assistant may have asked for it. */
   const raiseSystemPage = (page: SystemPageId | null) => {
     if (focusedWindow()) raise(window)
+    showOverview(browserWindow, false)
     showSystemPage(page)
   }
   const closeSystemPage = (page: SystemPageId) => {
@@ -534,6 +554,7 @@ export function register({
     if (!own) return null
     windows.delete(stack.id)
     own.stack = null
+    own.overview = false
     own.area.release()
     publish()
     return own.window
@@ -684,11 +705,10 @@ export function register({
       case 'opened': {
         const stack = addStack()
         bind(stack, event.tabId)
-        if (event.active) {
-          makeCurrent(stack)
-          // A link in a stack's own window: its new stack shows in the browser window.
-          if (windows.has(stackOfTab.get(event.openerId) ?? '')) raise(window)
-        }
+        // Navigation shows it in the window whose page asked for it.
+        const own = windows.get(stackOfTab.get(event.openerId) ?? '')
+        if (event.active && own) takePlace(own, stack)
+        else if (event.active) makeCurrent(stack)
         changed()
         return
       }
@@ -824,10 +844,9 @@ export function register({
     return { created, skipped }
   }
 
-  const parseStackId = (channel: string, value: unknown, own?: Stack | null): LookedStack => {
+  const parseStackId = (channel: string, value: unknown): LookedStack => {
     const stack = typeof value === 'string' ? stacks.get(value) : undefined
-    if (!stack || (own !== undefined && stack !== own))
-      throw new TypeError(`${channel} expects the id of an open tab`)
+    if (!stack) throw new TypeError(`${channel} expects the id of an open tab`)
     return stack
   }
 
@@ -840,7 +859,7 @@ export function register({
   ipc.handle(channels.openSystemPage, (value) => {
     const page = parseSystemPage(channels.openSystemPage, value)
     // Asked for from the menu, say: it must be seen.
-    showOverview(false)
+    showOverview(browserWindow, false)
     raiseSystemPage(page)
   })
   ipc.handle(channels.closeSystemPage, (value) =>
@@ -869,8 +888,8 @@ export function register({
     if (value === SYSTEM_STACK && system.size > 0) return showSystemPage(system.active)
     switchTo(parseStackId(channels.switch, value))
   })
-  /** `own`: the only stack a window of its own may change. */
-  const renameOf = (value: unknown, own?: Stack | null) => {
+  // Every window has the overview, which changes any stack.
+  everyWindow.handle(channels.rename, (value) => {
     const { stackId, name } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       name?: unknown
@@ -878,10 +897,9 @@ export function register({
     if (typeof name !== 'string' || name.length > 200) {
       throw new TypeError(`${channels.rename} expects { stackId, name: string }`)
     }
-    return rename(parseStackId(channels.rename, stackId, own), name).name
-  }
-  ipc.handle(channels.rename, (value) => renameOf(value))
-  const setLookOf = (value: unknown, own?: Stack | null) => {
+    return rename(parseStackId(channels.rename, stackId), name).name
+  })
+  everyWindow.handle(channels.setLook, (value) => {
     const { stackId, color, icon } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       color?: unknown
@@ -890,15 +908,14 @@ export function register({
     if (!isStackColor(color) || (icon !== null && !isStackIcon(icon))) {
       throw new TypeError(`${channels.setLook} expects { stackId, color, icon } of the known ones`)
     }
-    const stack = parseStackId(channels.setLook, stackId, own)
+    const stack = parseStackId(channels.setLook, stackId)
     stack.color = color
     if (icon === null) delete stack.ownIcon
     else stack.ownIcon = icon
     changed()
-  }
-  ipc.handle(channels.setLook, (value) => setLookOf(value))
+  })
   // Drag-and-drop and Alt+↑/↓ in the overview; the same order move_tab changes.
-  ipc.handle(channels.move, (value) => {
+  everyWindow.handle(channels.move, (value) => {
     const { stackId, index } = (typeof value === 'object' && value !== null ? value : {}) as {
       stackId?: unknown
       index?: unknown
@@ -1171,9 +1188,20 @@ export function register({
     // It is in a window of its own: that one comes to the front.
     if (wanted && inOwnWindow(wanted)) switchTo(wanted)
   }
+  /**
+   * Closes a stack. The window that showed it goes on to `next`, or to one used before; a stack's
+   * own window that showed no other one, or none that is still free, closes.
+   */
   const closeAndSwitch = (stack: Stack, next?: Stack) => {
+    const own = shownIn(stack)
     if (stack.id === currentId) moveOn(() => closeStack(stack), next)
-    else closeStack(stack)
+    else {
+      const back = own && [next, ...own.before.map((id) => stacks.get(id)).reverse()]
+      const free = back?.find((other) => other && other !== stack && !isShown(other))
+      if (own && free) showIn(own, stacks.get(free.id)!)
+      closeStack(stack)
+      if (own && next && isShown(next) && shownIn(next) !== own) goToWindow(next)
+    }
     changed()
   }
 
@@ -1199,6 +1227,16 @@ export function register({
     }
     return tabOfStack.get(stack.id)!
   }
+  /** Notes that a window of its own now shows this stack, not the one before. */
+  const takePlace = (own: OwnWindow, stack: LookedStack) => {
+    if (own.stack) {
+      windows.delete(own.stack.id)
+      own.before = [...own.before.filter((id) => id !== own.stack!.id), own.stack.id]
+    }
+    own.stack = stack
+    windows.set(stack.id, own)
+    stack.lastUsedAt = Date.now()
+  }
   /** Shows a stack in a stack's own window, wherever it was; the one shown there goes back to the others. */
   const showIn = (own: OwnWindow, stack: LookedStack) => {
     if (own.stack === stack) return
@@ -1206,16 +1244,13 @@ export function register({
     if (stack.script) return goToWindow(stack)
     closeWindow(stack)
     const leave = () => {
-      if (own.stack) windows.delete(own.stack.id)
-      own.stack = stack
-      windows.set(stack.id, own)
+      takePlace(own, stack)
       if (stack.id === currentId) currentId = null
     }
     if (stack.id === currentId) moveOn(leave)
     else leave()
     const tabId = tabFor(stack)
     own.area.show(tabId)
-    stack.lastUsedAt = Date.now()
     tabs.focus(tabId)
     changed()
   }
@@ -1231,8 +1266,17 @@ export function register({
     if (home !== null) scheduleSpare()
     return stack
   }
+  /** Without a home page a new stack starts at the prompt. */
+  const startAtPrompt = (own: OwnWindow) => {
+    own.window.webContents.focus()
+    own.ipc.send(promptChannels.open, null)
+  }
   /** `openNewStack` for a stack's own window. */
-  const openNewStackIn = (own: OwnWindow) => showIn(own, newStackAside())
+  const openNewStackIn = (own: OwnWindow) => {
+    // An empty one already is a new one.
+    if (home !== null || own.stack?.rootId !== null) showIn(own, newStackAside())
+    if (home === null) startAtPrompt(own)
+  }
 
   /** Moves a stack to a window of its own: its pages, its page and an assistant (ADR 0036). */
   const showInWindow = (stack: LookedStack) => {
@@ -1242,10 +1286,20 @@ export function register({
       ...opened,
       area: tabs.addWindow(opened.window, opened.ipc),
       stack: null,
+      before: [],
+      overview: false,
     }
     showIn(own, stack)
 
-    own.ipc.handle(channels.state, () => windowState(own.stack!))
+    own.ipc.handle(channels.state, () => windowState(own, own.stack!))
+    serveOverview(own)
+    own.ipc.handle(channels.close, (value) => closeFrom(own, value))
+    own.ipc.handle(channels.create, (folderId) => {
+      const folder = folderId === undefined ? null : parseFolder(channels.create, folderId)
+      openNewStackIn(own)
+      if (folder) putInto(own.stack!, folder.id)
+      changed()
+    })
     own.ipc.handle(channels.openAddress, (value) => {
       const url = parseAddress(value)
       if (openInUnused(own.stack, url)) return
@@ -1274,8 +1328,6 @@ export function register({
       }
       openPage(target.stack, target.nodeId)
     })
-    own.ipc.handle(channels.rename, (value) => renameOf(value, own.stack))
-    own.ipc.handle(channels.setLook, (value) => setLookOf(value, own.stack))
     own.ipc.handle(channels.toMainWindow, () => {
       const shown = own.stack!
       closeWindow(shown)
@@ -1298,11 +1350,7 @@ export function register({
     })
     own.window.once('show', () => {
       // Without a home page a new stack starts at the prompt.
-      if (home === null && own.stack?.rootId === null) {
-        own.window.webContents.focus()
-        own.ipc.send(promptChannels.open, null)
-        return
-      }
+      if (home === null && own.stack?.rootId === null) return startAtPrompt(own)
       const tabId = own.stack && tabOfStack.get(own.stack.id)
       if (typeof tabId === 'number') tabs.focus(tabId)
     })
@@ -1310,10 +1358,9 @@ export function register({
   }
   /** Ctrl/Cmd+N: a new stack at the home page in a window of its own. */
   const openNewWindow = () => showInWindow(newStackAside())
-  /** Whether a window shows the stack; the browser window's may be behind one of its own pages. */
-  const isShown = (stack: Stack) => inOwnWindow(stack) || stack.id === currentId
   /** Brings the window that shows the stack to the front. */
   const goToWindow = (stack: Stack) => {
+    showOverview(shownIn(stack) ?? browserWindow, false)
     if (!inOwnWindow(stack)) raise(window)
     switchTo(stack)
   }
@@ -1345,7 +1392,7 @@ export function register({
     }
     changed()
   }
-  ipc.handle(channels.createFolder, (value) => {
+  everyWindow.handle(channels.createFolder, (value) => {
     const { name, parentId } = fieldsOf(value)
     const { id } = folders.create(
       parseFolderName(channels.createFolder, name),
@@ -1354,7 +1401,7 @@ export function register({
     changed()
     return id
   })
-  ipc.handle(channels.renameFolder, (value) => {
+  everyWindow.handle(channels.renameFolder, (value) => {
     const { folderId, name } = fieldsOf(value)
     folders.rename(
       parseFolder(channels.renameFolder, folderId),
@@ -1362,10 +1409,10 @@ export function register({
     )
     changed()
   })
-  ipc.handle(channels.removeFolder, (value) =>
+  everyWindow.handle(channels.removeFolder, (value) =>
     removeFolder(parseFolder(channels.removeFolder, value)),
   )
-  ipc.handle(channels.moveToFolder, (value) => {
+  everyWindow.handle(channels.moveToFolder, (value) => {
     const { stackIds, folderIds, folderId } = fieldsOf(value)
     if (!Array.isArray(stackIds) || !Array.isArray(folderIds)) {
       throw new TypeError(`${channels.moveToFolder} expects { stackIds, folderIds, folderId }`)
@@ -1381,7 +1428,7 @@ export function register({
     movedStacks.forEach((stack) => putInto(stack, place))
     changed()
   })
-  ipc.handle(channels.setFolderView, (value) => {
+  everyWindow.handle(channels.setFolderView, (value) => {
     if (typeof value !== 'boolean') {
       throw new TypeError(`${channels.setFolderView} expects a boolean`)
     }
@@ -1440,22 +1487,23 @@ export function register({
     useFirst()
     return { opened: shown.length, stacks: inside.length }
   }
-  ipc.handle(channels.openFolder, (value) => {
+  everyWindow.handle(channels.openFolder, (value) => {
     openFolder(parseFolder(channels.openFolder, value))
   })
 
-  ipc.handle(channels.openWindow, (value) => {
+  everyWindow.handle(channels.openWindow, (value) => {
     const stack = parseStackId(channels.openWindow, value)
     if (stack.activeId === null) throw new TypeError(`${channels.openWindow}: no page to show yet`)
     showInWindow(stack)
   })
-  ipc.handle(channels.close, (value) => {
+  const closeFrom = (from: Surface, value: unknown) => {
     if (value === SYSTEM_STACK && system.size > 0) {
       for (const page of system.state().open) closeSystemPage(page)
     } else closeAndSwitch(parseStackId(channels.close, value))
     // The next stack's page took the keyboard; while the overview covers it, it goes back there.
-    if (overview) window.webContents.focus()
-  })
+    if (from.overview) from.window.webContents.focus()
+  }
+  ipc.handle(channels.close, (value) => closeFrom(browserWindow, value))
   /** Closes the tab of a script's result when its only row is closed; whether it was one. */
   const closedScript = (value: unknown) => {
     const stack = current()
@@ -1480,6 +1528,7 @@ export function register({
     const { title, url } = branch[0]!
     const whole = nodeId === stack.rootId
     const last = whole && stack.id === currentId && !nextStack()
+    const from = shownIn(stack)
     undo =
       branch.length < 2
         ? null
@@ -1492,6 +1541,7 @@ export function register({
             activeId: stack.activeId,
             index: inOrder().indexOf(stack),
             opened: null,
+            from,
           }
     closePages(stack, nodeId, true)
     if (undo && last) undo.opened = currentId
@@ -1512,7 +1562,7 @@ export function register({
       throw new TypeError(`${channels.undoClose} expects the id of the last close`)
     }
     undo = null
-    const { stack, branch, activeId } = closed
+    const { stack, branch, activeId, from } = closed
     if (branch) {
       restoreBranch(stack, branch)
       // Back to the page shown before, unless the user has moved on from the one shown instead.
@@ -1526,7 +1576,8 @@ export function register({
     if (stack.name !== null) stack.name = uniqueName(stack.name, takenNames(stack))
     addStack(stack)
     place(stack, closed.index)
-    switchTo(stack)
+    if (from?.stack) showIn(from, stack)
+    else switchTo(stack)
     // The new stack that only stood in for the closed one goes, unless it was used.
     const opened = closed.opened === null ? undefined : stacks.get(closed.opened)
     if (opened?.startRoot && nodeCount(opened) <= 1) {
@@ -1574,45 +1625,52 @@ export function register({
 
   // The overview of all stacks covers the window, page included. Main hides the page view while it
   // is open, and tells the UI to close it when something else asks to be seen.
-  let overview = false
-  const showOverview = (shown: boolean) => {
-    // Not open: closed already, or closed here while the UI was still opening it.
-    if (!overview) return
-    overview = shown
-    getPage()?.setHidden(shown, 'stacks')
-    if (!shown) ipc.send(channels.command, 'overview-close')
+  type Surface = Pick<ExtraWindow, 'window' | 'ipc'> & {
+    area: Pick<WindowArea, 'page'>
+    overview: boolean
   }
-  // The page shows through the overview as a picture, as its view would lie on top.
-  ipc.handle(channels.coverForOverview, async () => {
-    overview = true
-    const contents = system.shown ? null : getPage()?.contents()
-    if (!contents) return null
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const image = await Promise.race([
-        contents.capturePage(),
-        // A page that doesn't paint must not keep the overview from opening.
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), COVER_TIMEOUT_MS)
-        }),
-      ])
-      const width = image?.getSize().width ?? 0
-      if (!image || width === 0) return null
-      const scaled = width > COVER_WIDTH ? image.resize({ width: COVER_WIDTH }) : image
-      return `data:image/jpeg;base64,${scaled.toJPEG(70).toString('base64')}`
-    } catch (error) {
-      console.warn('Could not capture the page', error)
-      return null
-    } finally {
-      clearTimeout(timer)
-    }
-  })
-  ipc.handle(channels.overviewShown, (value) => {
-    if (typeof value !== 'boolean') {
-      throw new TypeError(`${channels.overviewShown} expects a boolean`)
-    }
-    showOverview(value)
-  })
+  const browserWindow: Surface = { window, ipc, area: { page: getPage()! }, overview: false }
+  const showOverview = (on: Surface, shown: boolean) => {
+    // Not open: closed already, or closed here while the UI was still opening it.
+    if (!on.overview) return
+    on.overview = shown
+    on.area.page.setHidden(shown, 'stacks')
+    if (!shown) on.ipc.send(channels.command, 'overview-close')
+  }
+  const serveOverview = (on: Surface) => {
+    // The page shows through the overview as a picture, as its view would lie on top.
+    on.ipc.handle(channels.coverForOverview, async () => {
+      on.overview = true
+      const contents = on === browserWindow && system.shown ? null : on.area.page.contents()
+      if (!contents) return null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const image = await Promise.race([
+          contents.capturePage(),
+          // A page that doesn't paint must not keep the overview from opening.
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), COVER_TIMEOUT_MS)
+          }),
+        ])
+        const width = image?.getSize().width ?? 0
+        if (!image || width === 0) return null
+        const scaled = width > COVER_WIDTH ? image.resize({ width: COVER_WIDTH }) : image
+        return `data:image/jpeg;base64,${scaled.toJPEG(70).toString('base64')}`
+      } catch (error) {
+        console.warn('Could not capture the page', error)
+        return null
+      } finally {
+        clearTimeout(timer)
+      }
+    })
+    on.ipc.handle(channels.overviewShown, (value) => {
+      if (typeof value !== 'boolean') {
+        throw new TypeError(`${channels.overviewShown} expects a boolean`)
+      }
+      showOverview(on, value)
+    })
+  }
+  serveOverview(browserWindow)
 
   /** The own window of a stack that has the focus: the menu's items act there. */
   const focusedWindow = () => [...windows.values()].find((own) => own.window.isFocused())
@@ -1626,8 +1684,7 @@ export function register({
   // assistant runs). They're caught before the page or the menu sees them:
   // a page view doesn't always pass them on to the menu, and Chromium's own Ctrl+R mustn't run.
   // Ctrl/Cmd+B (show or hide the stacks panel) goes the same way but leaves focus where it is.
-  // In a stack's own window they act on that stack; a new stack and the overview are the browser
-  // window's.
+  // They act in the window they are pressed in.
   /** Commands that leave the keyboard where it is: in the page, say, to press Alt+← again. */
   const keepsFocus = (name: StackCommand) =>
     name === 'toggle-panel' || name === 'page-back' || name === 'page-forward'
@@ -1639,25 +1696,20 @@ export function register({
     if (name === 'search' && breadcrumbs) {
       return (own?.ipc ?? ipc).send(channels.command, name)
     }
-    if (own && name !== 'new' && !name.startsWith('overview')) {
-      if (!keepsFocus(name)) own.window.webContents.focus()
-      own.ipc.send(channels.command, name)
-      return
-    }
-    if (own) raise(window)
+    const on: Surface = own ?? browserWindow
     if (!name.startsWith('overview')) {
       // A page that can't be seen is neither closed, reloaded nor left.
       if (
-        overview &&
+        on.overview &&
         ['close-page', 'close-branch', 'reload', 'page-back', 'page-forward'].includes(name)
       )
         return
-      showOverview(false)
+      showOverview(on, false)
     }
     // Right after a switch the new order must be there first: Ctrl+Tab steps through it.
     else if (timer !== null) publishNow()
-    if (!keepsFocus(name)) window.webContents.focus()
-    ipc.send(channels.command, name)
+    if (!keepsFocus(name)) on.window.webContents.focus()
+    on.ipc.send(channels.command, name)
   }
   fileMenu.push(
     {
@@ -1791,7 +1843,7 @@ export function register({
         activeId: activeOf(stack),
       })),
   ])
-  ipc.handle(channels.searchIndex, (): IndexedStack[] => [
+  everyWindow.handle(channels.searchIndex, (): IndexedStack[] => [
     ...(system.size === 0
       ? []
       : [
@@ -1885,7 +1937,7 @@ export function register({
   ipc.handle(channels.historyPicture, (value) =>
     pagePicture(parseRecordedPage(channels.historyPicture, value).key),
   )
-  ipc.handle(channels.historyCovers, (value): StackCover[] => {
+  everyWindow.handle(channels.historyCovers, (value): StackCover[] => {
     // A stack deleted meanwhile has none.
     if (typeof value !== 'string') throw new TypeError(`${channels.historyCovers} expects an id`)
     const pages = archive.pageKeys(value)
@@ -1991,7 +2043,7 @@ export function register({
       const tabId = tabs.createGuest(guest)
       bind(stack, tabId)
       catchKeys(guest.view.webContents)
-      showOverview(false)
+      showOverview(browserWindow, false)
       leaveSystem()
       makeCurrent(stack)
       tabs.activate(tabId)
