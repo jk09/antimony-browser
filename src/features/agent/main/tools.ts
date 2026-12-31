@@ -1,4 +1,6 @@
+import type { ZoomDirection } from '../../../app/main/zoom'
 import type { NavigationState } from '../../navigation/ipc'
+import type { ViewerMode } from '../../viewer/ipc'
 import type { LinkSummary } from '../ipc'
 import { specialPageHint } from '../../../shared/special-page'
 import type { HelpText } from '../shared/help'
@@ -26,6 +28,10 @@ export interface BrowserPort {
   stop(): void
   /** Why the page failed to load (e.g. `ERR_CONNECTION_REFUSED`), or null. */
   waitForLoad(timeoutMs: number): Promise<string | null>
+  /** Zooms the page one step, or back to 100 % (0); the zoom it then has, in percent. */
+  zoom(direction: ZoomDirection): number
+  /** Shows the page simplified or as it is: how it is shown then ('empty': nothing to simplify). */
+  simplify(on: boolean): Promise<ViewerMode>
   /** False before the first page is loaded. */
   hasPage(): boolean
   run<A, R>(script: (args: A) => R, args: A): Promise<R>
@@ -188,6 +194,18 @@ export interface HistoryPort {
   recall(request: HistoryRecallRequest, signal?: AbortSignal): Promise<HistoryRecall>
 }
 
+/** Bookmarks pages, provided by the history feature (provideBookmarks in main.ts). */
+export interface BookmarkPort {
+  /**
+   * Adds `note` (the page's title if empty) to the page of history at `url`, below a note it
+   * already has. `shownTitle` is given for the page on screen, which is added to history if it
+   * isn't there yet (one loaded in a window the user isn't in). Returns what changed ('kept': a
+   * bookmark already, and no note given), or null if the page can't be in or isn't in history;
+   * throws a TypeError if the note gets too long.
+   */
+  add(url: string, note: string, shownTitle?: string): 'bookmarked' | 'added' | 'kept' | null
+}
+
 /** Imports another browser's export, provided by the import feature (provideImporter in main.ts). */
 export interface ImportPort {
   /**
@@ -341,6 +359,17 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       const query = input['query'] ? `"${String(input['query'])}"` : ''
       return `Recall history for ${[query, image].filter(Boolean).join(' by ')}`
     }
+    case 'add_bookmark': {
+      const page = String(input['url'] ?? '').trim() || 'this page'
+      const note = String(input['note'] ?? '').trim()
+      return `Bookmark ${page}${note ? ` with the note "${note}"` : ''}`
+    }
+    case 'zoom_page':
+      return input['direction'] === 'reset'
+        ? 'Zoom the page to 100 %'
+        : `Zoom the page ${String(input['direction'])}`
+    case 'viewer_mode':
+      return input['on'] ? 'Show the page simplified' : 'Show the page as it is'
     case 'import_browsing_data':
       return typeof input['path'] === 'string' && input['path'].trim()
         ? `Import browsing data from ${input['path']}`
@@ -479,6 +508,42 @@ async function searchHistory(history: HistoryPort | null, input: Input): Promise
   }
   const { pages, notice } = await history.search(query, bookmarked)
   return { text: formatHistory(pages, notice) }
+}
+
+/** Bookmarks the page at `url`, or the current one (add_bookmark). */
+function addBookmark(
+  bookmarks: BookmarkPort | null,
+  browser: BrowserPort | null,
+  input: Input,
+): ToolOutput {
+  if (!bookmarks) throw new ToolError('Bookmarks are not available.')
+  const asked = String(input['url'] ?? '').trim()
+  const url = asked || (browser?.hasPage() ? browser.state().url : '')
+  if (!url) throw new ToolError('No page is loaded to bookmark.')
+  let result: ReturnType<BookmarkPort['add']>
+  try {
+    const note = String(input['note'] ?? '').trim()
+    result = asked
+      ? bookmarks.add(url, note)
+      : bookmarks.add(url, note, browser?.state().title ?? '')
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : String(error))
+  }
+  const page = asked || 'this page'
+  if (result === null) {
+    throw new ToolError(
+      asked
+        ? `Only pages in the browsing history can be bookmarked, and ${asked} is not.`
+        : 'Only web pages can be bookmarked, and this page is not one.',
+    )
+  }
+  const done = {
+    bookmarked: `Bookmarked ${page}.`,
+    added: `Added the note to the bookmark of ${page}.`,
+    kept: `${page === 'this page' ? 'This page' : page} already is a bookmark.`,
+  }[result]
+  const text = `${done} /history lists it under Bookmarks.`
+  return { text, notice: text }
 }
 
 const MAX_RECALL_KEYWORDS = 20
@@ -856,6 +921,7 @@ export interface ToolPorts {
   history?: HistoryPort | null
   macros?: MacroPort | null
   stacks?: StackPort | null
+  bookmarks?: BookmarkPort | null
   importer?: ImportPort | null
   links?: LinkSummaryPort | null
   translator?: TranslatePort | null
@@ -880,6 +946,7 @@ export async function executeTool(
   if (name === 'help') return showHelp(ports.help, input)
   if (name === 'search_history') return searchHistory(ports.history ?? null, input)
   if (name === 'recall_history') return recallHistory(ports, input)
+  if (name === 'add_bookmark') return addBookmark(ports.bookmarks ?? null, browser, input)
   if (name === 'list_tabs') return listStacks(ports.stacks ?? null, input)
   if (name === 'close_page') return closePage(ports.stacks ?? null, input)
   if (name === 'move_tab') return moveStack(ports.stacks ?? null, input)
@@ -935,6 +1002,20 @@ export async function executeTool(
       return { text: formatState(browser.state()) }
     case 'get_page_state':
       return { text: formatState(browser.state()) }
+    case 'zoom_page': {
+      const directions: Record<string, ZoomDirection> = { in: 1, out: -1, reset: 0 }
+      return { text: `The page is at ${browser.zoom(directions[String(input['direction'])]!)} %.` }
+    }
+    case 'viewer_mode': {
+      const mode = await browser.simplify(input['on'] === true)
+      if (input['on'] === true && mode !== 'on') {
+        await browser.simplify(false)
+        throw new ToolError('This page has no main text to show simplified.')
+      }
+      return {
+        text: mode === 'on' ? 'The page is shown simplified.' : 'The page is shown as it is.',
+      }
+    }
     case 'read_page':
       return {
         text: formatSnapshot(

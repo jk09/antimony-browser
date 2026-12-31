@@ -7,6 +7,7 @@ import { createJsonStore } from '../../app/main/json-store'
 import { browserLanguage } from '../../app/main/language'
 import {
   complete,
+  provideBookmarks,
   provideHistorySearch,
   type AttachedImage,
   type HistoryHit,
@@ -699,6 +700,38 @@ export function register({ window, ipc, everyWindow, fileMenu }: MainContext): v
     },
     // Defined below; only called once a run uses recall_history.
     recall: (request, signal) => assistantRecall(request, signal),
+  })
+
+  /** The page of history an address in a tab belongs to: the page on screen may have moved to its rel=canonical. */
+  const pageIdAt = (address: string): number | null => {
+    const url = canonicalUrl(address)
+    if (url === null) return null
+    const known = db.pageIdOf(url)
+    if (known !== null) return known
+    const visit = recorder.visit()
+    const path = (href: string) => href.replace(/[?#].*$/, '')
+    return visit && path(visit.url) === path(url) ? visit.pageId : null
+  }
+
+  // The assistant's add_bookmark and /bookmark only ever add to a note.
+  provideBookmarks({
+    add: (address, note, shownTitle) => {
+      let pageId = pageIdAt(address)
+      const url = canonicalUrl(address)
+      // On screen in a window the user isn't in: not recorded yet.
+      if (pageId === null && url !== null && shownTitle !== undefined) {
+        const visit = { url, title: shownTitle, transition: 'link', referrerPageId: null } as const
+        pageId = db.startVisit({ ...visit, at: Date.now() }).pageId
+      }
+      const page = pageId === null ? null : db.page(pageId)
+      if (!page) return null
+      if (page.note !== null && !note) return 'kept'
+      const added = note || page.title || page.url
+      const text = page.note === null ? added : `${page.note}\n${added}`
+      db.setNote(page.id, parseNote(text), Date.now())
+      changed()
+      return page.note === null ? 'bookmarked' : 'added'
+    },
   })
 
   /** A stored screenshot, scaled down to send to the model, base64; null if there's none. */

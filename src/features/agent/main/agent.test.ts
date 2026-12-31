@@ -11,6 +11,7 @@ import {
 import type { ApiTool, ContentBlock } from './content'
 import { fakeBrowser } from './fake-browser'
 import type {
+  BookmarkPort,
   HistoryPort,
   ImportPort,
   LinkSummaryPort,
@@ -90,6 +91,7 @@ function setup(
     cli?: (turn: CliTurn) => Promise<CliOutcome>
     history?: HistoryPort | null
     historyAccess?: boolean
+    bookmarks?: BookmarkPort | null
     macros?: MacroPort | null
     stacks?: StackPort | null
     importer?: ImportPort | null
@@ -115,6 +117,7 @@ function setup(
     }),
     browser: () => browser,
     history: () => options.history ?? null,
+    bookmarks: () => options.bookmarks ?? null,
     macros: () => options.macros ?? null,
     stacks: () => options.stacks ?? null,
     importer: () => options.importer ?? null,
@@ -546,6 +549,54 @@ function macroStore(): MacroPort & { saved: MacroInfo[] } {
     }),
   }
 }
+
+describe('bookmarks and page controls', () => {
+  const call = (name: string, args: Record<string, unknown>) => [
+    async () => response([toolUse('t1', name, args)], 'tool_use'),
+    async () => response([{ type: 'text', text: 'Done.' }]),
+  ]
+
+  it('bookmarks the current page without approval or any access', async () => {
+    const add = vi.fn(() => 'bookmarked' as const)
+    const { agent, state } = setup(call('add_bookmark', { note: 'try on Sunday' }), {
+      bookmarks: { add },
+      historyAccess: false,
+    })
+    state.url = 'https://example.com/bread'
+    await agent.run(input('bookmark this page: try on Sunday'))
+    expect(add).toHaveBeenCalledWith('https://example.com/bread', 'try on Sunday', '')
+    expect(agent.state().items).toContainEqual(
+      expect.objectContaining({ tool: 'add_bookmark', status: 'ok' }),
+    )
+  })
+
+  it('bookmarks a page by its address only with history access', async () => {
+    const add = vi.fn(() => 'bookmarked' as const)
+    const { agent, requests } = setup(call('add_bookmark', { url: 'https://example.com/a' }), {
+      bookmarks: { add },
+      historyAccess: false,
+    })
+    await agent.run(input('bookmark it'))
+    expect(add).not.toHaveBeenCalled()
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain('history access off')
+  })
+
+  it.each(['go_back', 'go_forward', 'reload', 'stop'])(
+    'neither offers %s to the model nor runs it, but replays it in a macro',
+    async (name) => {
+      const { agent, browser, state, requests } = setup(call(name, {}))
+      state.url = 'https://example.com/'
+      state.canGoBack = state.canGoForward = true
+      await agent.run(input('do it'))
+      const method = name.replace('go_', '') as 'back' | 'forward' | 'reload' | 'stop'
+      expect(requests[0]!.tools.map((tool) => tool.name)).not.toContain(name)
+      expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain(`Unknown tool ${name}`)
+      expect(browser[method]).not.toHaveBeenCalled()
+      expect(await agent.replay('/mine', [{ tool: name, input: {} }])).toEqual({ ok: true })
+      expect(browser[method]).toHaveBeenCalledOnce()
+    },
+  )
+})
 
 describe('macros', () => {
   const wiki = {

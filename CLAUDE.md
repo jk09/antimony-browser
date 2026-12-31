@@ -16,6 +16,7 @@ Antimony is a minimal Chromium-based browser: Electron + TypeScript, chrome UI i
 
 - One folder per feature under `src/features/<feature>/` with its main, preload, IPC and UI code, a short `README.md` and, if needed, a `CLAUDE.md` for feature-specific rules. Slice layout: [src/features/CLAUDE.md](./src/features/CLAUDE.md). Index: [docs/features.md](./docs/features.md).
 - Visible text says "tab" (a collection of pages) and "page", never "stack", which is only the code's name for a tab.
+- Core functions work both ways, new ones too: a deterministic command in the ribbon (or menu) and a tool of the assistant (`src/features/agent/shared/tool-specs.ts`), both calling the same function in the feature's `main.ts`. The ribbon holds only what acts at once, without a model or typed text; the rest is a skill. Left out of the assistant: back, forward, reload, stop, passwords and deleting history ([ADR 0046](./docs/adr/0046-reach-core-functions-from-the-ribbon-and-the-assistant.md)).
 - Docs are written by the [`document-feature`](.claude/skills/document-feature/) skill; the Stop hook blocks finishing while feature code or the active spec changed without its docs.
 - Removing a feature means deleting its folder, flags, registrations (`src/app/main/features.ts`, `src/app/preload/index.ts`, `src/shared/api.ts`, `src/app/renderer/`), tests and `docs/features.md` row in the same PR.
 - Decisions go in `docs/adr/`, append-only: a changed decision gets a new ADR that supersedes the old one. Adding an npm package that ships in the app (not dev tooling) needs an ADR.

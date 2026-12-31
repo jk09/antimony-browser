@@ -89,7 +89,7 @@ const section = (heading: string, entries: string[]) => [heading, ...entries].jo
 const words: { names: string[]; text: string }[] = [
   {
     names: ['skill'],
-    text: 'Skill: something the browser can do that has a name you type, such as /back or /link-summaries. Type / to see them all.',
+    text: 'Skill: something the browser can do that has a name you type, such as /bookmark or /link-summaries. Type / to see them all.',
   },
   {
     names: ['macro'],
@@ -108,8 +108,8 @@ const wordNamed = (name: string) =>
   words.find((word) => word.names.some((known) => name === known || name === `${known}s`))
 
 /** What the overview suggests typing, if these exist. */
-const starters = ['/back', '/reload', '/history bread', '/settings']
-const requests = ['go_back', 'new_tab', 'search_history', 'read_page']
+const starters = ['/bookmark', '/history bread', '/settings']
+const requests = ['new_tab', 'add_bookmark', 'search_history', 'read_page']
 
 /** /help: the three things one can type, with examples, and the words on the screen. */
 function overview(tools: readonly ToolSpec[], topics: HelpTopics, access: HelpAccess): string {

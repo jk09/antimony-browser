@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { MenuItemConstructorOptions } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../app/main/features'
-import type { HistoryPort } from '../agent/main'
+import type { BookmarkPort, HistoryPort } from '../agent/main'
 import type { PageEvent } from '../navigation/main'
 import type { MapResult, SearchResult } from './ipc'
 import type { PageMeta } from './shared/page-meta'
@@ -33,9 +33,13 @@ vi.mock('electron', () => ({
 
 const complete = vi.fn()
 let historySearch: HistoryPort | null = null
+let bookmarks: BookmarkPort | null = null
 vi.mock('../../app/main/language', () => ({ browserLanguage: () => 'Slovak' }))
 vi.mock('../agent/main', () => ({
   complete: (...args: unknown[]) => complete(...args),
+  provideBookmarks: (port: BookmarkPort) => {
+    bookmarks = port
+  },
   provideHistorySearch: (port: HistoryPort) => {
     historySearch = port
   },
@@ -522,6 +526,29 @@ describe('history main', () => {
     const fallback = await historySearch!.search('vector', false)
     expect(fallback.pages.map((p) => p.url)).toEqual(['https://example.com/a'])
     expect(fallback.notice).toMatch(/Claude is not set up/)
+  })
+
+  it("bookmarks pages for the assistant's add_bookmark and never loses a note", async () => {
+    const { call, page } = setup()
+    page({ type: 'navigated', url: 'https://example.com/a', status: 200, transition: 'link' })
+    page({ type: 'loaded', url: 'https://example.com/a' })
+    await vi.advanceTimersByTimeAsync(500)
+    const note = () => (call(channels.current) as { note: string | null }).note
+    expect(bookmarks!.add('https://example.com/never', 'x')).toBeNull()
+    expect(bookmarks!.add('not an address', 'x', 'On screen')).toBeNull()
+    // The page on screen in a window the user isn't in is added to history.
+    expect(bookmarks!.add('https://example.com/other', '', 'Other')).toBe('bookmarked')
+    expect((await historySearch!.search('', true)).pages).toMatchObject([
+      { url: 'https://example.com/other', title: 'Other', note: 'Other' },
+    ])
+    // Tracking parameters and fragments don't matter; without a note the title is the note.
+    expect(bookmarks!.add('https://example.com/a?utm_source=x#top', '')).toBe('bookmarked')
+    expect(note()).toBe('Write-ahead logging')
+    expect(bookmarks!.add('https://example.com/a', '')).toBe('kept')
+    expect(bookmarks!.add('https://example.com/a', 'for work')).toBe('added')
+    expect(note()).toBe('Write-ahead logging\nfor work')
+    expect(() => bookmarks!.add('https://example.com/a', 'x'.repeat(4000))).toThrow(TypeError)
+    expect(note()).toBe('Write-ahead logging\nfor work')
   })
 
   it('takes a thumbnail of every visited page soon after it loads', async () => {

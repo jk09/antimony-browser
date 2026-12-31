@@ -24,3 +24,13 @@ it('takes no screenshot while a filled password shows as text', async () => {
     data: Buffer.from('jpeg').toString('base64'),
   })
 })
+
+it('zooms the page a step at a time and back to 100 %', () => {
+  let factor = 1
+  const contents = { getZoomFactor: () => factor, setZoomFactor: (to: number) => (factor = to) }
+  const zoomed = pageBrowser({ contents: () => contents } as unknown as PageControls)
+  expect(zoomed.zoom(1)).toBe(110)
+  expect(zoomed.zoom(1)).toBe(125)
+  expect(zoomed.zoom(-1)).toBe(110)
+  expect(zoomed.zoom(0)).toBe(100)
+})

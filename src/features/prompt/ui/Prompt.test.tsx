@@ -315,12 +315,12 @@ describe('Prompt', () => {
   })
 
   it('answers a tool name typed as a command with the command to use', async () => {
-    const back = { name: 'back', description: '', params: [], steps: [], builtin: true }
-    const { api, box } = await openPrompt({ skills: [...builtins, back] })
-    type(box, '/go_back')
+    const translate = { name: 'translate', description: '', params: [], steps: [], builtin: true }
+    const { api, box } = await openPrompt({ skills: [...builtins, translate] })
+    type(box, '/translate_page')
     press(box, 'Enter')
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'There is no command /go_back. Did you mean /back?',
+      'There is no command /translate_page. Did you mean /translate?',
     )
     type(box, '/histroy bread')
     press(box, 'Enter')

@@ -17,6 +17,7 @@ const replay = vi.fn(async (_window: unknown, _label: string, _steps: unknown) =
 let macros: MacroPort | null = null
 let helpTopics: (() => HelpTopics) | null = null
 const replayable = [
+  'add_bookmark',
   'import_browsing_data',
   'navigate',
   'click',
@@ -79,9 +80,7 @@ describe('skills main', () => {
   it('lists the built-in skills and offers no way to save from the UI', () => {
     const { call } = setup()
     const names = (call(channels.list) as { name: string }[]).map((skill) => skill.name)
-    expect(names).toEqual(
-      expect.arrayContaining(['reload', 'stop', 'import-edge', 'link-summaries']),
-    )
+    expect(names).toEqual(expect.arrayContaining(['bookmark', 'import-edge', 'link-summaries']))
     expect(Object.values(channels)).toEqual([
       'skills:list',
       'skills:delete',
@@ -120,7 +119,7 @@ describe('skills main', () => {
     for (const bad of [
       { ...macro, name: 'Dash!' },
       { ...macro, name: 'welcome' },
-      { ...macro, name: 'reload' },
+      { ...macro, name: 'bookmark' },
       { ...macro, steps: [] },
       { ...macro, steps: [{ tool: 'read_page', input: {} }] },
       { ...macro, steps: [{ tool: 'navigate', input: {} }] },
@@ -187,7 +186,7 @@ describe('skills main', () => {
     port.save(macro)
     const { commands, skills } = helpTopics!()
     expect(commands.map((c) => c.name)).toContain('help')
-    expect(skills.map((s) => s.name)).toEqual(expect.arrayContaining(['reload', 'dash']))
+    expect(skills.map((s) => s.name)).toEqual(expect.arrayContaining(['bookmark', 'dash']))
     port.delete('dash')
     expect(helpTopics!().skills.map((s) => s.name)).not.toContain('dash')
   })
@@ -251,15 +250,17 @@ describe('skills main', () => {
 
   it('runs built-ins, deletes macros (UI or assistant) but not built-ins', async () => {
     const { call, macros: port } = setup()
-    await call(channels.run, 'reload', '')
-    expect(replay).toHaveBeenCalledWith(window, '/reload', [{ tool: 'reload', input: {} }])
+    await call(channels.run, 'bookmark', 'try it')
+    expect(replay).toHaveBeenCalledWith(window, '/bookmark try it', [
+      { tool: 'add_bookmark', input: { note: 'try it' } },
+    ])
     port.save(macro)
     call(channels.delete, 'dash')
     expect((call(channels.list) as { name: string }[]).some((s) => s.name === 'dash')).toBe(false)
     port.save({ ...macro, name: 'ns', params: [], steps: [{ tool: 'new_tab', input: {} }] })
     port.delete('ns')
     expect(port.list()).toEqual([])
-    expect(() => call(channels.delete, 'reload')).toThrow(TypeError)
+    expect(() => call(channels.delete, 'bookmark')).toThrow(TypeError)
     expect(() => port.delete('nope')).toThrow(TypeError)
   })
 })

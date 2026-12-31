@@ -273,6 +273,45 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "get_page_state",
   },
   {
+    "description": "Zoom the page one step in or out, or back to 100 % (reset). The browser keeps the zoom for the whole site. Call it again for another step. It doesn't change the browser's own text or panels.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "description": "in = larger, out = smaller, reset = 100 %.",
+          "enum": [
+            "in",
+            "out",
+            "reset",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "direction",
+      ],
+      "type": "object",
+    },
+    "name": "zoom_page",
+  },
+  {
+    "description": "Turn viewer mode on or off: the page simplified to its main text and pictures in one column, in the font the user chose there. Clicking, typing and scrolling turn it off.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "description": "true = simplified.",
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "on",
+      ],
+      "type": "object",
+    },
+    "name": "viewer_mode",
+  },
+  {
     "description": "Search the user's browsing history (pages they visited before, with their notes). Finds pages that contain the words (in title, address, text or note) and pages about the topic without them. bookmarked: only pages the user noted, which is how pages are bookmarked here; without a query it lists the bookmarks. Returns up to 20 pages, best match first. Use it for anything the user read or visited earlier; open a result with navigate.",
     "input_schema": {
       "additionalProperties": false,
@@ -323,7 +362,26 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "recall_history",
   },
   {
-    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, go_back, go_forward, reload, stop, new_tab, switch_tab, move_tab, click, type_text, press_key and scroll can be steps, with the same inputs as those tools. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
+    "description": "Bookmark the current page, or with url a page the user visited before, and add note to it. A bookmark is a page with a note, so this is also how to add a note. A note the page already has is kept and the new one goes below it; without note the page's title is the note. Use the user's own words for the note unless they ask you to write it. It can't remove a bookmark or change a note: for that the user types /note.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "description": "The note, up to 4000 characters.",
+          "type": "string",
+        },
+        "url": {
+          "description": "The exact address of a visited page, from list_tabs or the history; the current page if left out.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "add_bookmark",
+  },
+  {
+    "description": "Store a macro the user can run later by typing /name in the prompt, without you. Its steps are browser tool calls replayed in order; only navigate, new_tab, switch_tab, move_tab, open_folder, zoom_page, viewer_mode, add_bookmark, click, type_text, press_key and scroll can be steps, with the same inputs as those tools, and go_back, go_forward, reload and stop, which take no input and exist only as steps. A string input may contain {{param}} placeholders, filled from the arguments typed after /name (in order; the last parameter takes the rest of the line; an @tab or @tab/page argument becomes that page's URL). Declare every placeholder in params with a short hint of what to type. Replaces a macro with the same name.",
     "input_schema": {
       "additionalProperties": false,
       "properties": {
