@@ -183,6 +183,10 @@ textarea {
   color: var(--accent);
 }
 
+.ribbon .ribbon-icon.active {
+  color: var(--accent);
+}
+
 .ribbon button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;

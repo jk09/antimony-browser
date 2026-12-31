@@ -26,7 +26,7 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 - A history resolver, when set, decides back/forward and `canGoBack`/`canGoForward` – `main.test.ts › lets a history resolver…`
 - The page view fills the window minus the reported insets and follows resizes; invalid insets are rejected – `main.test.ts › lays the page view out…`, `› rejects invalid insets`
 - Each committed navigation reports how it started; in-page navigations of sub-frames aren't reported – `main.test.ts › tells other features how each navigation started`, `› reports in-page navigations…`
-- A tab reports Chromium's audibility and its mute as `audio` events; `setMuted` changes only a known tab and reports it – `main.test.ts › reports and mutes each tab’s sound`
+- A tab reports whether its page plays sound, and its mute, as `audio` events: Chromium's audibility, or a player of the page (not of a frame in it) that plays with its sound on, as Chromium alone seems to have missed one on Windows (`main/page-sound.ts`; players are looked at every 1.5 s, only while one plays) – `main.test.ts › notices a playing player…`; `setMuted` changes only a known tab and reports it – `main.test.ts › reports and mutes each tab’s sound`
 - At any zoom of the chrome UI the page view meets the page area's edges (insets × zoom factor) – `main.test.ts › scales the insets…`, `App.test.tsx › reports the page area again…`, `e2e/prompt.spec.ts › zooming the chrome UI…`
 
 - A failed main-frame load (not a stopped one) or a crash hides the page view and shows why until a page commits; back then returns to the page before the failed one – `main.test.ts › pages that fail`, `ui/PageProblem.test.tsx`, `e2e/failures.spec.ts`
@@ -52,6 +52,7 @@ Owns the tabs: one page view per tab, only the active one laid out in the page a
 - IPC: `navigation:go` lets the chrome UI load any http(s) URL in the page view; `set-insets` only sizes it.
 - Main: `getPage()` and `onPageArea()` give other features' main code the shown page's `WebContents` (used by the agent, ADR 0004, history, ADR 0006, and menu); `getTabs()` lets stacks create, prepare, switch, focus, load, mute and close tabs (ADR 0008, 0011); `onPageEvent()` tells them where the tabs go.
 - Network: main fetches the icon a page names, or its site's `/favicon.ico`, on the browsing session without cookies; it is decoded in the page's own sandboxed process, in an isolated world, never in main or the chrome UI (ADR 0048).
+- Page script: `shared/sound-script.ts` reads the state of the page's players in an isolated world and returns one word.
 - Web content: sandboxed page views on the browsing session, no preload. `window.open` / `target="_blank"` to an http(s) URL opens a new tab, with or without a user gesture (also from cross-origin iframes); no window is ever created. A tab opened by a script gets `window.opener` by Chromium's rules: the two pages can send each other messages and addresses, and read each other only when of one origin (ADR 0049). A page can close its own tab where Chromium lets it.
 
 ## Feature flags

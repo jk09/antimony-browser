@@ -263,7 +263,7 @@ export interface PageSound {
   name: string
   /** The page's title, else its address. */
   title: string
-  /** Chromium's view, also while muted; it lags a couple of seconds behind silence. */
+  /** It plays sound, also while muted; may lag a couple of seconds behind silence. */
   audible: boolean
   muted: boolean
 }

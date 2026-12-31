@@ -166,16 +166,25 @@ describe('Ribbon sound', () => {
       .getAllByRole('menuitemcheckbox')
       .map((row) => `${row.getAttribute('aria-label')} ${row.getAttribute('aria-checked')}`)
 
-  it('mutes all pages, and unmutes them once all are muted', async () => {
+  it('shows whether a page plays or sound is muted, and mutes or unmutes all pages', async () => {
     const { stacks, sounds } = await setup()
+    const speaker = () => {
+      const found = button(/^(Mute|Unmute) all pages$/)
+      return [found.title, found.getAttribute('aria-pressed'), found.classList.contains('active')]
+    }
     expect(disabled('Mute all pages')).toBe(true)
     await click('Mute all pages')
     expect(stacks.muteAll).not.toHaveBeenCalled()
-    sounds(sound('news', { muted: true }), sound('music'))
+
+    sounds(sound('news'), sound('music'))
+    expect(speaker()).toEqual(['Mute all pages', 'false', false])
+    sounds(sound('news', { muted: true }), sound('music', { audible: true }))
+    expect(speaker()).toEqual(['Mute all pages – a page plays sound', 'false', true])
     await click('Mute all pages')
     expect(stacks.muteAll).toHaveBeenLastCalledWith(true)
-    sounds(sound('news', { muted: true }), sound('music', { muted: true }))
-    expect(button('Unmute all pages').getAttribute('aria-pressed')).toBe('true')
+    // The only page that plays is muted.
+    sounds(sound('news'), sound('music', { audible: true, muted: true }))
+    expect(speaker()).toEqual(['Unmute all pages', 'true', false])
     await click('Unmute all pages')
     expect(stacks.muteAll).toHaveBeenLastCalledWith(false)
   })
@@ -197,14 +206,7 @@ describe('Ribbon sound', () => {
     expect(stacks.setMuted).toHaveBeenLastCalledWith('music', true)
     fireEvent.click(popup().getByRole('menuitemcheckbox', { name: /talk/ }))
     expect(stacks.setMuted).toHaveBeenLastCalledWith('talk', false)
-    // One that starts is added; one that stops keeps its row while the list is open.
     sounds(sound('news', { audible: true }), sound('music'))
-    expect(rows()).toEqual([
-      'Mute Page of news, news, playing false',
-      'Mute Page of music, music, silent false',
-    ])
-    await click('Mute single pages')
-    await click('Mute single pages')
     expect(rows()).toEqual(['Mute Page of news, news, playing false'])
     sounds()
     expect(popup().getByText('No page plays sound.')).toBeTruthy()

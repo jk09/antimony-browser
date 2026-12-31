@@ -11,6 +11,7 @@ import {
   type ZoomStep,
 } from './ipc'
 import { followIcon } from './main/page-icon'
+import { followSound } from './main/page-sound'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
@@ -146,7 +147,7 @@ export interface TabControls {
   setMuted(id: number, muted: boolean): void
 }
 
-/** A tab's sound: `audible` is Chromium's view (it lags a couple of seconds behind silence). */
+/** A tab's sound: `audible`, also while muted, may lag a couple of seconds behind silence. */
 export interface TabAudio {
   audible: boolean
   muted: boolean
@@ -329,6 +330,8 @@ interface Tab {
   id: number
   view: WebContentsView
   contents: WebContents
+  /** Whether its page plays sound, muted or not. */
+  audible: () => boolean
   /** Set when a navigation is started here, read when it commits; anything else is a link. */
   pending: Transition | null
   /** Last click, tap or key press in the page. Scrolling and mouse moves don't count. */
@@ -589,6 +592,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       id: nextId++,
       view,
       contents,
+      audible: () => false,
       pending: null,
       lastInputAt: null,
       index: -1,
@@ -609,7 +613,12 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         tab.preparedState = 'loaded'
       }
     }
+    const sound = followSound(contents, (audible) => {
+      if (!contents.isDestroyed()) send({ type: 'audio', audible, muted: contents.isAudioMuted() })
+    })
+    tab.audible = sound.audible
     contents.on('render-process-gone', (_event, { reason }) => {
+      sound.gone()
       tab.preparedState = 'failed'
       arrived(tab)
       const next = tab.afterEnd
@@ -698,6 +707,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const icon = followIcon(contents, (image) => send({ type: 'icon', image }))
     contents.on('did-navigate', (_event, url: string, status: number) => {
       icon.anotherPage()
+      sound.gone()
       arrived(tab)
       const entry = entryChange()
       const moved = entry === 'back' || entry === 'forward'
@@ -735,9 +745,6 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     contents.on('page-title-updated', (_event, title: string) => {
       send({ type: 'title', title })
       publishIfActive()
-    })
-    contents.on('audio-state-changed', ({ audible }) => {
-      send({ type: 'audio', audible, muted: contents.isAudioMuted() })
     })
     contents.on('did-start-loading', publishIfActive)
     contents.on('did-stop-loading', () => {
@@ -1011,13 +1018,13 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       const tab = tabs.get(id)
       if (!tab) return null
       if (tab.contents.isDestroyed()) return { audible: false, muted: false }
-      return { audible: tab.contents.isCurrentlyAudible(), muted: tab.contents.isAudioMuted() }
+      return { audible: tab.audible(), muted: tab.contents.isAudioMuted() }
     },
     setMuted(id, muted) {
       const tab = tabs.get(id)
       if (!tab || tab.contents.isDestroyed() || tab.contents.isAudioMuted() === muted) return
       tab.contents.setAudioMuted(muted)
-      emit({ tabId: id, type: 'audio', audible: tab.contents.isCurrentlyAudible(), muted })
+      emit({ tabId: id, type: 'audio', audible: tab.audible(), muted })
     },
   }
 }

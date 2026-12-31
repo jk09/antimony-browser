@@ -43,6 +43,8 @@ class FakeWebContents {
   muted = false
   isCurrentlyAudible = () => this.audible
   isAudioMuted = () => this.muted
+  players = 'idle'
+  executeJavaScriptInIsolatedWorld = vi.fn(async () => this.players)
   setAudioMuted = vi.fn((muted: boolean) => {
     this.muted = muted
   })
@@ -463,6 +465,40 @@ describe('navigation main', () => {
     expect(tabs.entries(1)).toEqual({ urls: page.webContents.urls, index: 1 })
     tabs.goToIndex(1, 0)
     expect(page.webContents.navigationHistory.goToIndex).toHaveBeenCalledWith(0)
+  })
+
+  it('notices a playing player that Chromium does not hear, until it stops or is left', async () => {
+    vi.useFakeTimers()
+    const { tab } = setup()
+    const { webContents: page } = tab()
+    const tabs = getTabs()!
+    const id = tabs.active()!
+    const heard: unknown[] = []
+    const unsubscribe = onPageEvent((event) => event.type === 'audio' && heard.push(event.audible))
+    // Playing with its own sound off, which is then turned on without any event.
+    page.players = 'playing'
+    page.listeners.get('media-started-playing')!()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(tabs.audio(id)!.audible).toBe(false)
+    page.players = 'sounding'
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(tabs.audio(id)!.audible).toBe(true)
+    page.players = 'idle'
+    page.listeners.get('media-paused')!()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(heard).toEqual([true, false])
+    // Nothing plays, so nothing is looked at.
+    const looked = page.executeJavaScriptInIsolatedWorld.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(page.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(looked)
+
+    page.players = 'sounding'
+    page.listeners.get('media-started-playing')!()
+    await vi.advanceTimersByTimeAsync(10)
+    page.listeners.get('did-navigate')!({}, 'https://example.com/next', 200)
+    expect(heard).toEqual([true, false, true, false])
+    unsubscribe()
+    vi.useRealTimers()
   })
 
   it('reports and mutes each tab’s sound', () => {
