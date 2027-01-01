@@ -6,7 +6,7 @@
 | --- | --- |
 | **Feature name** | A Windows installer released by GitHub from a version tag, and an updater in the browser |
 | **Spec ID** | rising-tide-m4k7wq |
-| **Status** | Draft <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
@@ -14,7 +14,7 @@
 | **Last updated** | 2027-01-01 17:20 +01:00 |
 | **Affected features** | update (new), menu, agent, skills |
 | **Target release** | 0.2.0 |
-| **Related links** | spec sealed-crate-n6v2pk; ADR 0020, ADR 0055 |
+| **Related links** | spec sealed-crate-n6v2pk; ADR 0020, ADR 0055; PR https://github.com/jk09/antimony-browser/pull/225 |
 
 **Status definitions:**
 - **Draft:** The spec is being written or reviewed. The scope may still change.
@@ -110,7 +110,7 @@
 
 ## 14. Changes during implementation
 
-- Built before the spec was approved; the status stays Draft until Jozef reviews it with the pull request. Downloading only on a click was Claude's choice.
+- Built before the spec was approved; approved by merging PR #225. Downloading only on a click was Claude's choice.
 - A tag made on GitHub's releases page creates the release before the workflow runs; the workflow then adds the installer to it.
 - The ribbon's button shows only its icon in windows narrower than 1040 px.
 - On PR #225 a Windows runner installed 0.0.1, updated it to 0.1.0 through the ribbon's button and uninstalled it. The first criterion waits for the first real tag.
