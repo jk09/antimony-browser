@@ -103,6 +103,7 @@ function setup() {
     window: {
       isDestroyed: () => false,
       getContentSize: () => size,
+      setFullScreen: vi.fn(),
       contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
       webContents: {
         focus: vi.fn(),
@@ -669,6 +670,55 @@ describe('navigation main', () => {
     expect(page.setBounds).toHaveBeenLastCalledWith({ x: 2, y: 120, width: 578, height: 578 })
     resize(1200, 800)
     expect(page.setBounds).toHaveBeenLastCalledWith({ x: 2, y: 120, width: 778, height: 678 })
+  })
+
+  describe('a page that fills the screen', () => {
+    const fullScreen = () => {
+      const ui = setup()
+      const insets = { top: 40, right: 300, bottom: 0, left: 200 }
+      ui.go('example.com')
+      ui.call(channels.setInsets, insets)
+      const { webContents, setBounds } = ui.page
+      webContents.listeners.get('enter-html-full-screen')!()
+      ui.resize(1920, 1080)
+      // The chrome UI says it again for the larger window.
+      ui.call(channels.setInsets, insets)
+      webContents.executeJavaScriptInIsolatedWorld.mockClear()
+      return { ...ui, insets, webContents, setBounds }
+    }
+    const everything = { x: 0, y: 0, width: 1920, height: 1080 }
+    const area = { x: 200, y: 40, width: 1420, height: 1040 }
+
+    it('covers the whole window until it leaves full screen', () => {
+      const { webContents, setBounds } = fullScreen()
+      expect(setBounds).toHaveBeenLastCalledWith(everything)
+      webContents.listeners.get('leave-html-full-screen')!()
+      expect(setBounds).toHaveBeenLastCalledWith(area)
+      expect(webContents.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+    })
+
+    it('leaves it when the window does, or the chrome UI makes room for something', () => {
+      for (const leave of [
+        ({ ctx }: ReturnType<typeof fullScreen>) => ctx.window.emit('leave-full-screen'),
+        ({ call, insets }: ReturnType<typeof fullScreen>) =>
+          call(channels.setInsets, { ...insets, bottom: 34 }),
+      ]) {
+        const ui = fullScreen()
+        leave(ui)
+        expect(ui.setBounds).not.toHaveBeenLastCalledWith(everything)
+        expect(ui.webContents.executeJavaScriptInIsolatedWorld).toHaveBeenCalledOnce()
+      }
+    })
+
+    it('leaves it when another tab is shown, and takes the window back when its tab closes', () => {
+      const left = fullScreen()
+      getTabs()!.create({ activate: true })
+      expect(left.webContents.executeJavaScriptInIsolatedWorld).toHaveBeenCalledOnce()
+
+      const { ctx } = fullScreen()
+      getTabs()!.close(getTabs()!.active()!)
+      expect(ctx.window.setFullScreen).toHaveBeenCalledExactlyOnceWith(false)
+    })
   })
 
   it('zooms the page a step at a time, tells every window, and rejects other steps', () => {

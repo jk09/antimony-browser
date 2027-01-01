@@ -16,7 +16,7 @@ import { features, type ExtraWindow } from './features'
 import { createIpcHub } from './ipc'
 import { appMenuTemplate } from './menu'
 import { reviveChromeUi } from './revive'
-import { denyAllPermissions, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
+import { allowOnlyFullScreen, hardenApp, hardenChromeUi, secureWebPreferences } from './security'
 import { browserUserAgent } from './user-agent'
 import { tellDamaged } from './tell-damaged'
 import { nextZoomFactor, zoomWithWheel, type ZoomDirection } from './zoom'
@@ -67,7 +67,7 @@ async function createWindow(): Promise<void> {
   const window = chromeUiWindow(url, { width: 1280, height: 800 })
 
   const browsingSession = session.fromPartition(BROWSING_PARTITION)
-  denyAllPermissions(browsingSession)
+  allowOnlyFullScreen(browsingSession)
 
   // Register features before the chrome UI loads, so their IPC handlers exist when it calls them.
   const hub = createIpcHub()

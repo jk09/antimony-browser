@@ -35,8 +35,19 @@ export function hardenChromeUi(contents: WebContents, chromeUiUrl: string): void
   denyAllPermissions(contents.session)
 }
 
-/** Web pages get no permissions until a feature (with a spec) grants them explicitly. */
+/** For pages that get no permission at all: the chrome UI and the results of scripts. */
 export function denyAllPermissions(session: Session): void {
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+  session.setPermissionCheckHandler(() => false)
+}
+
+/**
+ * Web pages may fill the screen, which Chromium lets them do only after a click or key press
+ * (ADR 0053). They get no other permission until a feature (with a spec) grants it.
+ */
+export function allowOnlyFullScreen(session: Session): void {
+  session.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(permission === 'fullscreen'),
+  )
   session.setPermissionCheckHandler(() => false)
 }
