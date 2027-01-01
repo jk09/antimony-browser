@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | The full-screen button of a video works |
 | **Spec ID** | wide-curtain-f6m2tj |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2027-01-01 12:30 +00:00 |
-| **Last updated** | 2027-01-01 12:45 +00:00 |
+| **Last updated** | 2027-01-01 12:38 +00:00 |
 | **Affected features** | navigation |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0053](../adr/0053-let-pages-fill-the-screen.md) |
