@@ -1,6 +1,6 @@
 # 0055. Release the Windows installer from a tag and update from GitHub releases
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2027-01-01
 - Features: update, menu, agent, skills
 - Spec: rising-tide-m4k7wq
