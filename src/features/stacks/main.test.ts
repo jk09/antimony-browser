@@ -83,6 +83,21 @@ class FakeTabs implements TabControls {
   goToIndex = (id: number, index: number) => {
     this.calls.push(`goToIndex ${id} ${index}`)
   }
+  /** The pages kept in each tab by name; the last one named is the one shown. */
+  kept = new Map<number, number[]>()
+  name = (id: number, name: number) => {
+    this.kept.set(id, [...(this.kept.get(id) ?? []).filter((other) => other !== name), name])
+  }
+  /** Names of pages that are still loaded, as far as a test says so. */
+  loaded = new Set<number>()
+  showKept = (id: number, name: number) => {
+    if (!this.loaded.has(name) || !this.kept.get(id)?.includes(name)) return false
+    this.calls.push(`showKept ${id} ${name}`)
+    return true
+  }
+  keepOnly = (id: number, wanted: (name: number) => boolean) => {
+    this.kept.set(id, (this.kept.get(id) ?? []).filter(wanted))
+  }
   /** Prepared tabs' load state, until activated. */
   preparedTabs = new Map<number, 'loading' | 'loaded' | 'failed'>()
   focused: number[] = []
@@ -97,7 +112,7 @@ class FakeTabs implements TabControls {
   focus = (id: number) => {
     this.focused.push(id)
   }
-  sound = new Map<number, { audible: boolean; muted: boolean }>()
+  sound = new Map<number, { audible: boolean; muted: boolean; kept?: number }>()
   audio = (id: number) =>
     this.open.has(id) ? (this.sound.get(id) ?? { audible: false, muted: false }) : null
   setMuted = (id: number, muted: boolean) => {
@@ -1019,6 +1034,33 @@ describe('stacks main', () => {
     visit(1, 'C2')
     expect(rowsOf()).toEqual(['A', '.B', '..C', '..C2'])
     expect(activeTitle()).toBe('C2')
+  })
+
+  it('shows a page that is still loaded as it was, and ends those closed in the tree', () => {
+    const { call, visit, rowsOf, idOf, activeTitle, nav } = setup()
+    tabs.open.add(1)
+    tabs.activeId = 1
+    visit(1, 'A')
+    visit(1, 'B')
+    visit(1, 'C')
+    const [a, b, c] = [idOf('A'), idOf('B'), idOf('C')] as [number, number, number]
+    expect(tabs.kept.get(1)).toEqual([a, b, c])
+    tabs.loaded.add(b)
+    call(channels.goToNode, b)
+    expect(tabs.calls.at(-1)).toBe(`showKept 1 ${b}`)
+    // One that isn't loads, also when it replaces a load that is told of as failed.
+    const { load } = tabs
+    tabs.load = (id, url) => {
+      fire({ tabId: 1, type: 'failed' })
+      return load(id, url)
+    }
+    call(channels.goToNode, a)
+    expect(tabs.calls.at(-1)).toBe('load 1 https://site.example/A')
+    nav(1, 'https://site.example/A')
+    expect(rowsOf()).toEqual(['A', '.B', '..C'])
+    expect(activeTitle()).toBe('A')
+    call(channels.closeNode, c)
+    expect(tabs.kept.get(1)).toEqual([b, a])
   })
 
   it('takes over back and forward with the tree', () => {
@@ -2078,6 +2120,13 @@ describe('stacks main', () => {
     expect(send).toHaveBeenCalledWith(channels.soundChanged, sounds)
     expect(extra.ipc.send).toHaveBeenCalledWith(channels.soundChanged, sounds)
     expect(extra.call(channels.sound)).toEqual(sounds)
+
+    // A page left behind in the tab is heard: the list names it.
+    visit(2, 'Lyrics')
+    tabs.sound.set(2, { audible: true, muted: false, kept: 1 })
+    expect(extra.call(channels.sound)).toContainEqual(
+      expect.objectContaining({ stackId: music!.id, title: 'Music', audible: true }),
+    )
 
     tabs.calls.length = 0
     extra.call(channels.muteAll, true)

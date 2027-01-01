@@ -101,6 +101,12 @@ const launch = (env: Record<string, string> = {}, profile = newProfile()) =>
     },
   })
 
+/** URL of the page the window shows. */
+const shownPage = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    const [view] = BrowserWindow.getAllWindows()[0]!.contentView.children
+    return (view as Electron.WebContentsView).webContents.getURL()
+  })
 const pageUrls = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow, webContents }) => {
     const chromeUi = BrowserWindow.getAllWindows()[0]!.webContents
@@ -585,7 +591,9 @@ test('a question runs the assistant, which drives the browser and stores the act
     await prompt.press('Escape')
     await prompt.fill('/testpage hello')
     await prompt.press('Enter')
-    await expect.poll(openPages).toEqual([`${origin}/hello`, `${origin}/hello`])
+    // The page it was on before stays loaded behind it.
+    const opened = ['/hello', '/hello', '/other'].map((path) => `${origin}${path}`)
+    await expect.poll(openPages).toEqual(opened)
     expect(requests).toHaveLength(0)
   } finally {
     await app.close()
@@ -858,7 +866,7 @@ test('with page access, the assistant reads the page and acts on it only after a
     expect(requests[0]!.body.tools.map((tool) => tool.name)).toContain('click')
 
     // The click followed the link.
-    await expect.poll(() => pageUrls(app)).toEqual([`${origin}/hello`])
+    await expect.poll(() => shownPage(app)).toBe(`${origin}/hello`)
     await expect(window.getByRole('alertdialog')).toBeHidden()
   } finally {
     await app.close()

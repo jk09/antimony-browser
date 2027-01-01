@@ -21,6 +21,7 @@ class FakeWebContents {
     goBack: vi.fn(),
     goForward: vi.fn(),
     goToIndex: vi.fn(),
+    restore: vi.fn((_options: unknown) => Promise.resolve()),
     getActiveIndex: () => this.index,
     getAllEntries: () => this.urls.map((url) => ({ url, title: '' })),
   }
@@ -64,7 +65,7 @@ class FakeWebContents {
 
 /** Does what Electron does with the handler's answer; `made`: Chromium's page for a pop-up. */
 function openFrom(page: FakeWebContents, details: object, made?: FakeWebContents) {
-  const answer = page.windowOpenHandler!(details) as {
+  const answer = page.windowOpenHandler!({ features: '', ...details }) as {
     action: string
     createWindow?: (options: object) => unknown
   }
@@ -89,8 +90,16 @@ class FakeView {
 
 vi.mock('electron', () => ({ app: {}, WebContentsView: FakeView }))
 
-const { register, endedOnPurpose, getPage, getTabs, onPageArea, onPageEvent, setHistoryResolver } =
-  await import('./main')
+const {
+  register,
+  MAX_KEPT,
+  endedOnPurpose,
+  getPage,
+  getTabs,
+  onPageArea,
+  onPageEvent,
+  setHistoryResolver,
+} = await import('./main')
 const { channels } = await import('./ipc')
 
 function setup() {
@@ -1073,16 +1082,34 @@ describe('pages that fail', () => {
       const { webContents } = app.page
       webContents.mainFrame.executeJavaScript.mockReturnValueOnce(new Promise(() => {}))
       app.go('https://next.example/')
-      await vi.advanceTimersByTimeAsync(4000)
+      const next = FakeView.last.webContents
+      expect(next.loadURL).toHaveBeenCalledWith('https://next.example/', undefined)
+      await vi.advanceTimersByTimeAsync(2500)
+      // It isn't kept: a loop would go on for nothing.
       expect(webContents.forcefullyCrashRenderer).toHaveBeenCalledOnce()
+      expect(endedOnPurpose(webContents as never)).toBe(true)
       fire(app, 'render-process-gone', { reason: 'crashed' })
       await vi.advanceTimersByTimeAsync(0)
+      expect(webContents.close).toHaveBeenCalled()
       expect(state(app).problem).toBeUndefined()
-      expect(webContents.loadURL.mock.calls.map(([url]) => url)).toEqual([
-        'https://example.com/',
-        'https://next.example/',
-        'https://next.example/',
-      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts again when the new page waits for the stuck one’s process', async () => {
+    vi.useFakeTimers()
+    try {
+      const app = opened()
+      app.go('https://next.example/')
+      const next = FakeView.last.webContents
+      next.mainFrame.executeJavaScript.mockReturnValueOnce(new Promise(() => {}))
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(next.forcefullyCrashRenderer).toHaveBeenCalledOnce()
+      next.listeners.get('render-process-gone')!({}, { reason: 'crashed' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(next.loadURL).toHaveBeenCalledTimes(2)
+      expect(state(app).problem).toBeUndefined()
     } finally {
       vi.useRealTimers()
     }
@@ -1094,14 +1121,19 @@ describe('pages that fail', () => {
       const app = opened()
       const { webContents } = app.page
       app.go('https://slow.example/')
+      const slow = FakeView.last.webContents
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(webContents.mainFrame.executeJavaScript).toHaveBeenCalledOnce()
-      webContents.mainFrame.executeJavaScript.mockReturnValue(new Promise(() => {}))
+      expect(slow.mainFrame.executeJavaScript).toHaveBeenCalledOnce()
       app.go('https://fast.example/')
+      const fast = FakeView.last.webContents
+      fast.mainFrame.executeJavaScript.mockReturnValue(new Promise(() => {}))
       await vi.advanceTimersByTimeAsync(2000)
-      fire(app, 'did-navigate', 'https://fast.example/', 200)
+      fast.index = 0
+      fast.listeners.get('did-navigate')!({}, 'https://fast.example/', 200)
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+      for (const contents of [webContents, slow, fast]) {
+        expect(contents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+      }
     } finally {
       vi.useRealTimers()
     }
@@ -1112,5 +1144,182 @@ describe('pages that fail', () => {
     getPage()!.setHidden(true, 'stacks')
     app.crashChromeUi()
     expect(app.page.setVisible).toHaveBeenLastCalledWith(true)
+  })
+})
+
+describe('pages of a tab kept loaded', () => {
+  const fire = (view: FakeView, event: string, ...args: unknown[]) =>
+    view.webContents.listeners.get(event)?.({}, ...args)
+  const arrive = (view: FakeView, url: string) => {
+    view.webContents.index = 0
+    view.webContents.getURL = () => url
+    fire(view, 'did-navigate', url, 200)
+  }
+  const at = (n: number) => `https://example.com/${n}`
+  /** The browser window's tab after `count` pages were opened in it one after the other. */
+  const opened = (count: number) => {
+    const app = setup()
+    const events: string[] = []
+    const stop = onPageEvent((event) => events.push(event.type))
+    const views = Array.from({ length: count }, (_, n) => {
+      app.go(at(n))
+      const view = FakeView.last
+      arrive(view, at(n))
+      getTabs()!.name(1, n)
+      return view
+    })
+    return { app, views, events, stop }
+  }
+  const shown = () => getPage()!.contents()
+
+  it('opens an address in a new page, and shows the one before until that arrives', () => {
+    const { app, views } = opened(1)
+    app.go(at(1))
+    const { contentView } = app.ctx.window
+    expect(FakeView.last).not.toBe(views[0])
+    expect(contentView.removeChildView).not.toHaveBeenCalled()
+    arrive(FakeView.last, at(1))
+    expect(contentView.removeChildView).toHaveBeenCalledWith(views[0])
+    expect(contentView.addChildView).toHaveBeenLastCalledWith(FakeView.last, 0)
+    expect(views[0]!.webContents.close).not.toHaveBeenCalled()
+    // The same address again, or a place in the page, stays in it.
+    const count = FakeView.all.length
+    app.go(`${at(1)}#part`)
+    expect(FakeView.all).toHaveLength(count)
+  })
+
+  it('shows a kept page without loading it, and tells it like a navigation', () => {
+    const { views, events, stop } = opened(2)
+    events.length = 0
+    expect(getTabs()!.showKept(1, 0)).toBe(true)
+    expect(shown()).toBe(views[0]!.webContents)
+    expect(events).toEqual(['navigated', 'title', 'loaded'])
+    expect(views[0]!.webContents.loadURL).toHaveBeenCalledOnce()
+    expect(views[0]!.webContents.reload).not.toHaveBeenCalled()
+    expect(getTabs()!.showKept(1, 0)).toBe(true)
+    expect(getTabs()!.showKept(1, 7)).toBe(false)
+    // What happens in the page left isn't the tab's business.
+    events.length = 0
+    fire(views[1]!, 'page-title-updated', 'Behind')
+    fire(views[1]!, 'did-navigate-in-page', at(9), true)
+    expect(events).toEqual([])
+    stop()
+  })
+
+  it('ends what fills the screen when another page of the tab is shown', () => {
+    const { views } = opened(2)
+    fire(views[1]!, 'enter-html-full-screen')
+    getTabs()!.showKept(1, 0)
+    const scripts = JSON.stringify(
+      views[1]!.webContents.executeJavaScriptInIsolatedWorld.mock.calls,
+    )
+    expect(scripts).toContain('document.exitFullscreen()')
+  })
+
+  it('closes the page left longest ago beyond the limit, one that plays sound last', () => {
+    const { views } = opened(MAX_KEPT + 1)
+    const closed = () => views.filter((view) => view.webContents.close.mock.calls.length > 0)
+    expect(closed()).toEqual([])
+    views[0]!.webContents.audible = true
+    getTabs()!.load(1, at(50), 'typed')
+    expect(closed()).toEqual([])
+    arrive(FakeView.last, at(50))
+    expect(closed()).toEqual([views[1]])
+    expect(getTabs()!.showKept(1, 1)).toBe(false)
+  })
+
+  it('closes kept pages that are no longer wanted, and all with the tab', () => {
+    const { views } = opened(4)
+    getTabs()!.keepOnly(1, (name) => name !== 1)
+    expect(views[1]!.webContents.close).toHaveBeenCalled()
+    // The page shown takes the name of a kept one: a fresh load of the same address.
+    getTabs()!.name(1, 0)
+    expect(views[0]!.webContents.close).toHaveBeenCalled()
+    expect(views[2]!.webContents.close).not.toHaveBeenCalled()
+    getTabs()!.close(1)
+    for (const view of views) expect(view.webContents.close).toHaveBeenCalled()
+  })
+
+  it('drops a kept page that crashed, without a word about it', async () => {
+    const { app, views } = opened(2)
+    fire(views[0]!, 'render-process-gone', { reason: 'oom' })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(getTabs()!.showKept(1, 0)).toBe(false)
+    expect((app.call(channels.state) as NavigationState).problem).toBeUndefined()
+  })
+
+  it('hears and mutes the kept pages too, also those that come later', () => {
+    const { app, views } = opened(2)
+    views[0]!.webContents.audible = true
+    expect(getTabs()!.audio(1)).toEqual({ audible: true, muted: false, kept: 0 })
+    getTabs()!.setMuted(1, true)
+    for (const view of views) expect(view.webContents.muted).toBe(true)
+    app.go(at(5))
+    expect(FakeView.last.webContents.muted).toBe(true)
+  })
+
+  it('goes back to the page before when nothing comes of the new one', async () => {
+    const { app, views } = opened(1)
+    app.go(at(1))
+    const download = FakeView.last
+    fire(download, 'did-stop-loading')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(shown()).toBe(views[0]!.webContents)
+    expect(download.webContents.close).toHaveBeenCalled()
+    // A failed one says so; back leads to the page before.
+    app.go(at(2))
+    fire(FakeView.last, 'did-fail-load', -105, 'ERR_NAME_NOT_RESOLVED', at(2), true)
+    expect(app.call(channels.state)).toMatchObject({ problem: { kind: 'load' }, canGoBack: true })
+    app.call(channels.back)
+    expect(shown()).toBe(views[0]!.webContents)
+  })
+
+  it('moves within a document in place, and opens another entry in a new page', () => {
+    const { views } = opened(1)
+    const { webContents } = views[0]!
+    webContents.index = 1
+    webContents.urls = [at(0), at(1), at(2)]
+    fire(views[0]!, 'did-navigate-in-page', at(1), true)
+    getTabs()!.goToIndex(1, 0)
+    expect(webContents.navigationHistory.goToIndex).toHaveBeenCalledWith(0)
+    webContents.index = 2
+    fire(views[0]!, 'did-navigate', at(2), 200)
+    getTabs()!.goToIndex(1, 0)
+    expect(webContents.navigationHistory.goToIndex).toHaveBeenCalledOnce()
+    expect(FakeView.last.webContents.navigationHistory.restore).toHaveBeenCalledWith({
+      entries: webContents.navigationHistory.getAllEntries(),
+      index: 0,
+    })
+  })
+
+  it('gives a clicked link a page in the same tab; a page’s own window request stays one', () => {
+    const { views, events, stop } = opened(1)
+    const { webContents } = views[0]!
+    fire(views[0]!, 'dom-ready')
+    const scripts = webContents.executeJavaScriptInIsolatedWorld.mock.calls as unknown[][]
+    const { code } = (scripts.at(-1)![1] as { code: string }[])[0]!
+    const word = /antimony-[\da-f-]{36}/.exec(code)![0]
+    events.length = 0
+    const made = new FakeWebContents()
+    const features = `popup=0,${word}=1`
+    const { contents } = openFrom(webContents, { url: at(1), features }, made)
+    expect(contents).toBe(made)
+    // Chromium loads it, with the link's own request.
+    expect(made.loadURL).not.toHaveBeenCalled()
+    expect(getTabs()!.ids()).toEqual([1])
+    expect(shown()).toBe(made)
+    arrive(FakeView.last, at(1))
+    expect(events).toEqual(['navigated'])
+    expect(openFrom(webContents, { url: at(2), features }).action).toBe('deny')
+    expect(openFrom(made, { url: 'file:///etc/passwd', features }).action).toBe('deny')
+    const back = vi.fn(() => true)
+    const no = () => false
+    setHistoryResolver({ back, forward: no, canGoBack: no, canGoForward: no })
+    const asked = { url: 'about:blank', features: `popup=0,${word}=back` }
+    expect(openFrom(made, asked).action).toBe('deny')
+    expect(back).toHaveBeenCalledWith(1)
+    openFrom(made, { url: at(3), features: 'popup' })
+    expect(getTabs()!.ids()).toEqual([1, 2])
+    stop()
   })
 })
