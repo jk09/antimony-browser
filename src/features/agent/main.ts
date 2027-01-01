@@ -24,6 +24,7 @@ import {
   type BookmarkPort,
   type HistoryPort,
   type ImportPort,
+  type UpdatePort,
   type MacroPort,
   type ScriptPort,
   type StackPort,
@@ -43,6 +44,7 @@ export type {
   HistoryRecall,
   HistoryRecallRequest,
   ImportPort,
+  UpdatePort,
   MacroInfo,
   MacroPort,
   ScriptOutcome,
@@ -62,6 +64,7 @@ let accessNow = () => ({ pageAccess: false, historyAccess: false })
 let stackPorts: ((window: BrowserWindow) => StackPort) | null = null
 let scriptPorts: ((window: BrowserWindow) => ScriptPort) | null = null
 let importer: ImportPort | null = null
+let updater: UpdatePort | null = null
 let summarizeLinks: SummarizeLinks | null = null
 let translatePage: TranslatePage | null = null
 let helpTopics: () => HelpTopics = () => ({ commands: [], skills: [] })
@@ -188,6 +191,11 @@ export function provideImporter(port: ImportPort): void {
   importer = port
 }
 
+/** Lets the assistant and /update update the browser (update_browser); called by the update feature. */
+export function provideUpdater(port: UpdatePort): void {
+  updater = port
+}
+
 /** Lets the /link-summaries skill summarise linked pages (summarize_links); called by link-summaries. */
 export function provideLinkSummaries(summarize: SummarizeLinks): void {
   summarizeLinks = summarize
@@ -265,6 +273,7 @@ export function register({ ipc, everyWindow, fileMenu }: MainContext): void {
       stacks: () => stacksOf(window),
       scripts: () => scriptPorts?.(window) ?? null,
       importer: () => importer,
+      updater: () => updater,
       links: () =>
         summarizeLinks && {
           summarize: (signal) => summarizeLinks!(page.contents(), signal),

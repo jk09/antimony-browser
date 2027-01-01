@@ -296,7 +296,19 @@ test('every button of the ribbon fits the narrowest window', async () => {
   })
   try {
     const window = await chromeUi(app)
-    for (const width of [1000, 670, 620, 480]) {
+    // The button for a newer version too, with the longest thing it says (only Windows has an updater).
+    const update = window.getByRole('button', { name: /^Update to Antimony/ })
+    await expect(async () => {
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.send('update:state-changed', {
+          kind: 'available',
+          version: '0.20.0',
+          failed: true,
+        }),
+      )
+      await expect(update).toBeVisible({ timeout: 500 })
+    }).toPass()
+    for (const width of [1280, 1045, 1000, 865, 670, 620, 480]) {
       await app.evaluate(
         ({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]!.setContentSize(w, 500),
         width,
@@ -307,6 +319,9 @@ test('every button of the ribbon fits the narrowest window', async () => {
         .last()
         .evaluate((button) => button.getBoundingClientRect().right)
       expect(right).toBeLessThanOrEqual(width)
+      expect(right).toBeGreaterThan(width - 12)
+      const folders = await window.locator('.ribbon-folder').last().boundingBox()
+      expect((await update.boundingBox())!.x).toBeGreaterThanOrEqual(folders!.x + folders!.width)
     }
   } finally {
     await app.close()

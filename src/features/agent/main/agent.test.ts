@@ -14,6 +14,7 @@ import type {
   BookmarkPort,
   HistoryPort,
   ImportPort,
+  UpdatePort,
   LinkSummaryPort,
   TranslatePort,
   MacroInfo,
@@ -97,6 +98,7 @@ function setup(
     macros?: MacroPort | null
     stacks?: StackPort | null
     importer?: ImportPort | null
+    updater?: UpdatePort | null
     links?: LinkSummaryPort | null
     translator?: TranslatePort | null
     scripts?: ScriptPort | null
@@ -125,6 +127,7 @@ function setup(
     macros: () => options.macros ?? null,
     stacks: () => options.stacks ?? null,
     importer: () => options.importer ?? null,
+    updater: () => options.updater ?? null,
     links: () => options.links ?? null,
     translator: () => options.translator ?? null,
     scripts: () => options.scripts ?? null,
@@ -1231,6 +1234,41 @@ describe('Agent.replay', () => {
     expect(result.ok).toBe(false)
     expect(result.error).toContain('Step 2')
     expect(browser.reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('update_browser', () => {
+  const call = async () => response([toolUse('t1', 'update_browser', {})], 'tool_use')
+  const done = async () => response([{ type: 'text', text: 'Done.' }])
+
+  it('asks every time when the model calls it, and needs no page', async () => {
+    const updater = { run: vi.fn(async () => 'Antimony 0.2.0 is downloaded.') }
+    const { agent } = setup([call, call, done], { updater })
+    const running = agent.run(input('update the browser'))
+    await waitFor(() => agent.state().status === 'awaiting-approval')
+    expect(agent.state().approval!.description).toBe('Update Antimony')
+    expect(updater.run).not.toHaveBeenCalled()
+    agent.approve('allow-run')
+    await waitFor(() => updater.run.mock.calls.length === 1)
+    await waitFor(() => agent.state().status === 'awaiting-approval')
+    agent.approve('deny')
+    await running
+    expect(updater.run).toHaveBeenCalledOnce()
+  })
+
+  it('runs for /update without asking and says what happened, also why it can’t', async () => {
+    const steps = [{ tool: 'update_browser', input: {} }]
+    const updater = { run: vi.fn(async () => 'Antimony 0.1.0 is the newest version.') }
+    const { agent } = setup([], { updater })
+    expect(await agent.replay('/update', steps)).toEqual({ ok: true })
+    expect(agent.state().items).toContainEqual(
+      expect.objectContaining({ kind: 'notice', text: 'Antimony 0.1.0 is the newest version.' }),
+    )
+    updater.run.mockRejectedValueOnce(new Error('Couldn’t check for updates.'))
+    expect(await agent.replay('/update', steps)).toEqual({
+      ok: false,
+      error: 'Couldn’t check for updates.',
+    })
   })
 })
 

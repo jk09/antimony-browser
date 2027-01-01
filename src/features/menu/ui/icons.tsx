@@ -46,6 +46,8 @@ export const icons = {
   ),
   silent: icon(<path d="M2 6h2.6L8 3v10l-3.4-3H2z" />),
   muted: icon(<path d="M2 6h2.6L8 3v10l-3.4-3H2zM10.5 6l4 4m0-4l-4 4" />),
+  /** An arrow down to a line: a newer version to download. */
+  update: icon(<path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" />),
   viewer: icon(<path d="M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h6" />),
 }
 

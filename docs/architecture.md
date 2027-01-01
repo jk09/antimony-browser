@@ -111,4 +111,4 @@ Each is one spec (`spec` skill) and one folder under `src/features/`:
 6. **permissions** – prompt for camera, microphone, notifications, geolocation; remember per site.
 7. **find-in-page** (done: `find`), **reader view** (done: `viewer`), **zoom**, **devtools** toggle, **settings** (home page, search engine).
 8. **private windows** (in-memory partition), **session restore**, **content blocking**.
-9. Packaging and auto-update (electron-builder, code signing) – a build concern rather than a feature folder.
+9. Packaging, releases and updates (done for Windows: `release.yml`, `update`, [ADR 0055](./adr/0055-release-the-windows-installer-from-a-tag-and-update-from-github.md)); still open: code signing, macOS and Linux.

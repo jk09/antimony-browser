@@ -15,6 +15,7 @@
  * (like an action).
  * script: runs a program the model wrote, in a sealed page (scripts feature); needs the access its
  * `needs` ask for, and no approval: nothing it reads can leave that page, nor come back to the model.
+ * update: updates the browser itself; needs no page, and the user approves it when the model calls it.
  * help: shows the user what the browser can do; needs nothing.
  * read: needs page access. action: needs page access and the user's approval.
  */
@@ -24,6 +25,7 @@ export type ToolKind =
   | 'bookmark'
   | 'macro'
   | 'import'
+  | 'update'
   | 'stack'
   | 'script'
   | 'help'
@@ -40,6 +42,7 @@ export const toolGroups = {
   scripts: 'Scripts',
   macros: 'Macros',
   import: 'Import',
+  update: 'Update',
   help: 'Help',
 } as const
 export type ToolGroup = keyof typeof toolGroups

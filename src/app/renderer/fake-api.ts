@@ -18,6 +18,7 @@ import type {
   RecallShown,
 } from '../../features/history/ipc'
 import type { SendResult } from '../../features/feedback/ipc'
+import type { UpdateState } from '../../features/update/ipc'
 import { defaultSettings as viewerDefaults, type ViewerState } from '../../features/viewer/ipc'
 import type { FindResult, FindStep } from '../../features/find/ipc'
 import type { MenuEntry, RunResult } from '../../features/menu/ipc'
@@ -122,6 +123,7 @@ export function fakeApi(
   const findOpen = channel<void>()
   const findClosed = channel<void>()
   const findResult = channel<FindResult>()
+  const update = channel<UpdateState>()
   const viewer = channel<ViewerState>()
   const script = channel<ScriptState | null>()
   const historyOpen = channel<OpenRequest>()
@@ -179,6 +181,11 @@ export function fakeApi(
       onOpen: findOpen.subscribe,
       onClosed: findClosed.subscribe,
       onResultChanged: findResult.subscribe,
+    },
+    update: {
+      state: vi.fn(async (): Promise<UpdateState> => ({ kind: 'none' })),
+      run: vi.fn(async () => {}),
+      onStateChanged: update.subscribe,
     },
     viewer: {
       state: vi.fn(async (): Promise<ViewerState> => ({ mode: 'off', settings: viewerDefaults })),
@@ -429,6 +436,7 @@ export function fakeApi(
       findOpen: () => findOpen.emit(),
       findClosed: () => findClosed.emit(),
       findResult: findResult.emit,
+      update: update.emit,
       viewer: viewer.emit,
       script: script.emit,
       historyOpen: historyOpen.emit,

@@ -29,6 +29,7 @@ import {
   type HistoryPort,
   type MacroPort,
   type ImportPort,
+  type UpdatePort,
   type LinkSummaryPort,
   type TranslatePort,
   describeClosePage,
@@ -81,6 +82,7 @@ Explaining the browser
 - Your tools' names (new_tab, read_page and so on) mean nothing to the user and can't be typed: never mention them. Give the /command or the words to type instead.
 - When the user asks in general what they can do here, call help without a name. When they ask about one word or command, answer in a sentence or two, or call help with that name; don't show the whole overview for it.
 - When a request needs page access and it is off, say so and give the way: click the + in the prompt and pick "This page", then press the ↑ key and Enter to ask again.
+- When the user asks to update the browser, or whether there is a newer version of it, call update_browser; they approve it.
 - When the user asks to import the file Edge's "Export browsing data" created, call import_browsing_data with the path they gave, or without a path to let them choose the file in a dialog; they approve it. Never import a file they didn't name.
 
 Acting
@@ -125,6 +127,7 @@ export interface AgentDeps {
   stacks(): StackPort | null
   /** Imports browsing-data exports, once the import feature provided it. */
   importer(): ImportPort | null
+  updater(): UpdatePort | null
   /** Summarises linked pages, once the link-summaries feature provided it. */
   links(): LinkSummaryPort | null
   /** Opens a translation of the page, once the translate feature provided it. */
@@ -412,7 +415,7 @@ export class Agent {
       }
       for (const [index, step] of steps.entries()) {
         const { kind } = toolNamed(step.tool)!
-        const browser = kind === 'import' || kind === 'script' ? null : this.requireBrowser()
+        const browser = ['import', 'update', 'script'].includes(kind) ? null : this.requireBrowser()
         const input = validateInput(step.tool, step.input)
         const refused = kind === 'script' && refuseScript(input, this.deps.settings())
         if (refused) throw new ToolError(refused)
@@ -566,6 +569,7 @@ export class Agent {
         tool.kind === 'bookmark' ||
         tool.kind === 'macro' ||
         tool.kind === 'import' ||
+        tool.kind === 'update' ||
         tool.kind === 'stack' ||
         tool.kind === 'script' ||
         tool.kind === 'help'
@@ -599,13 +603,13 @@ export class Agent {
         siteOf(String(input['url'])) !== siteOf(browser.state().url)
       // Content read earlier in the run could have steered a macro change: the user confirms it.
       const steeredMacro = tool.kind === 'macro' && call.name !== 'list_macros' && flags.readPage
-      // Reading a file the model named is never covered by "Allow for this run".
-      const readsFile = tool.kind === 'import'
+      // Reading a file the model named, or replacing the browser, is never covered by "Allow for this run".
+      const asksAlways = tool.kind === 'import' || tool.kind === 'update'
       // Closing a stack or a page loses pages: the user approves it like a page action.
       const closesStack = call.name === 'close_tab' || call.name === 'close_page'
       if (
-        (tool.kind === 'action' || leavesSite || steeredMacro || readsFile || closesStack) &&
-        (readsFile || !flags.allowAll)
+        (tool.kind === 'action' || leavesSite || steeredMacro || asksAlways || closesStack) &&
+        (asksAlways || !flags.allowAll)
       ) {
         const decision = await this.ask(run, summary, signal)
         if (decision === 'deny') {
@@ -617,7 +621,7 @@ export class Agent {
             is_error: true,
           }
         }
-        if (decision === 'allow-run' && !readsFile) flags.allowAll = true
+        if (decision === 'allow-run' && !asksAlways) flags.allowAll = true
       }
 
       const output = await this.execute(run, browser, call.name, input, signal, item)
@@ -680,6 +684,7 @@ export class Agent {
           macros: this.deps.macros(),
           stacks: this.deps.stacks(),
           importer: this.deps.importer(),
+          updater: this.deps.updater(),
           links: this.deps.links(),
           translator: this.deps.translator(),
           scripts: this.deps.scripts(),

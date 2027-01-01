@@ -145,6 +145,44 @@ describe('Ribbon icons', () => {
   })
 })
 
+describe('Ribbon update', () => {
+  it('shows a newer version and goes on with it on a click', async () => {
+    const fake = fakeApi({ menu })
+    render(<Ribbon />)
+    await settle()
+    const { update } = fake.api
+    expect(screen.queryByRole('group', { name: 'Update' })).toBeNull()
+
+    act(() => fake.emit.update({ kind: 'available', version: '0.2.0' }))
+    expect(button('Update to Antimony 0.2.0').textContent).toBe('Update to 0.2.0')
+    await click('Update to Antimony 0.2.0')
+    expect(update.run).toHaveBeenCalledOnce()
+    act(() => fake.emit.update({ kind: 'downloading', version: '0.2.0', percent: 42 }))
+    expect(disabled('Downloading Antimony 0.2.0, 42%')).toBe(true)
+    await click('Downloading Antimony 0.2.0, 42%')
+    expect(update.run).toHaveBeenCalledOnce()
+    act(() => fake.emit.update({ kind: 'ready', version: '0.2.0' }))
+    await click('Restart to update to Antimony 0.2.0')
+    expect(update.run).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers Check for Updates, and lets a failed check or download be tried again', async () => {
+    const fake = fakeApi({ menu })
+    render(<Ribbon />)
+    await settle()
+    act(() => fake.emit.update({ kind: 'checking' }))
+    expect(disabled('Checking for updates')).toBe(true)
+    act(() => fake.emit.update({ kind: 'current', version: '0.1.0' }))
+    expect(disabled('Antimony 0.1.0 is the newest version')).toBe(true)
+    act(() => fake.emit.update({ kind: 'failed' }))
+    await click(/^Couldn’t check for updates/)
+    act(() => fake.emit.update({ kind: 'available', version: '0.2.0', failed: true }))
+    expect(button(/^Update to/).textContent).toBe('Download failed, try again')
+    await click(/^Update to/)
+    expect(fake.api.update.run).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('Ribbon sound', () => {
   const sound = (stackId: string, changes: Partial<PageSound> = {}): PageSound => ({
     stackId,
