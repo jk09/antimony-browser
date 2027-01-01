@@ -1018,7 +1018,19 @@ test('a stack opens in a window of its own with its page, and comes back when it
     const own = ownWindow()!
     await expect.poll(() => titles(own)).toEqual(['Page A', 'Page B', 'Page C'])
     expect(await pageC.evaluate(() => document.body.dataset['kept'])).toBe('yes')
-    await expect.poll(() => own.title()).toBe('Page C – page-a – Antimony')
+    // Both windows are named the same way, with the version.
+    const nativeTitles = () =>
+      app.evaluate(({ app, BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .map((candidate) => candidate.getTitle().replace(app.getVersion(), '<version>'))
+          .sort(),
+      )
+    await expect
+      .poll(nativeTitles)
+      .toEqual([
+        'Other root – other-root – Antimony <version>',
+        'Page C – page-a – Antimony <version>',
+      ])
 
     // Ctrl+W pressed in its page closes that page, not the browser window's.
     await app.evaluate(({ BrowserWindow }) => {

@@ -8,7 +8,10 @@ test('opens the browser window with the chrome UI', async () => {
   const app = await electron.launch({ args: [...args, `--user-data-dir=${newProfile()}`] })
   try {
     const window = await app.firstWindow()
-    await expect(window).toHaveTitle(/^Antimony - ([0-9a-f]{7,}|unknown)$/)
+    // The page and its tab come first; the version is the app's, not the commit.
+    const title = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getTitle())
+    await expect.poll(title).toMatch(/(^| – )Antimony \d+\.\d+\.\d+$/)
     await expect(window.getByTestId('content')).toContainText('Chromium')
     // Stacks on the left, the assistant panel with its prompt ready on the right, no toolbar on top.
     await expect(window.getByRole('complementary', { name: 'Page list' })).toBeVisible()
