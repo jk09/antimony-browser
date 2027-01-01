@@ -15,6 +15,8 @@ import { followSound } from './main/page-sound'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
+/** Isolated world for the one script here: the page neither sees nor changes it. */
+const WORLD_ID = 1010
 /** A page the user leaves is asked for a sign of life when nothing happened for this long… */
 const LEAVE_MS = 1500
 /** …and ended when it gives none for this long (ADR 0041). */
@@ -332,6 +334,9 @@ function parseZoomStep(value: unknown): ZoomStep {
   return value
 }
 
+const sameInsets = (a: PageInsets, b: PageInsets) =>
+  a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left
+
 /** A window's page area: shows its active tab where its chrome UI says. */
 interface Area {
   window: BrowserWindow
@@ -346,6 +351,8 @@ interface Area {
    * times its zoom factor, they're window pixels.
    */
   insets: PageInsets
+  /** The window's size when they were reported. */
+  insetsFor: string
   /** Who wants to know of another page here (`PageAreaView`). */
   pageListeners: Set<() => void>
   view: PageAreaView | null
@@ -377,6 +384,8 @@ interface Tab {
   afterEnd: (() => void) | null
   /** The page gets the keyboard when it is back. */
   refocus: boolean
+  /** Something in the page (a video, say) fills the screen: the view covers the whole window. */
+  fullScreen: boolean
   /** Not a web page but a view another feature made; `gone`: its process has ended. */
   guest: (Guest & { gone: boolean }) | null
 }
@@ -402,6 +411,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     attached: null,
     hiddenBy: new Set(),
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    insetsFor: '',
     pageListeners: new Set(),
     view: null,
   })
@@ -411,8 +421,9 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   /** The area of the window that has, or last had, the focus. */
   let attended = main
 
-  const bounds = ({ window: areaWindow, insets }: Area) => {
+  const bounds = ({ window: areaWindow, insets, active }: Area) => {
     const [width = 0, height = 0] = areaWindow.getContentSize()
+    if (active?.fullScreen) return { x: 0, y: 0, width, height }
     const zoom = areaWindow.webContents.getZoomFactor()
     const [top, right, bottom, left] = [insets.top, insets.right, insets.bottom, insets.left].map(
       (inset) => Math.round(inset * zoom),
@@ -434,6 +445,16 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     for (const tab of prepared) tab.view.setBounds(box)
   }
   layoutPages = () => areas.forEach(layout)
+
+  /** Ends what fills the screen in the tab's page; the window goes back along with it. */
+  const leaveFullScreen = (tab: Tab | null) => {
+    if (!tab?.fullScreen) return
+    tab.fullScreen = false
+    const code = 'document.exitFullscreen()'
+    // It fails when the page is gone or has just left by itself.
+    tab.contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code }]).catch(() => {})
+    areas.forEach(layout)
+  }
 
   /** Puts the active tab's view in the window if it has a page; the placeholder shows otherwise. */
   const attach = (area: Area) => {
@@ -592,6 +613,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
 
   const show = (area: Area, tab: Tab | null) => {
     if (area.active === tab) return
+    leaveFullScreen(area.active)
+    leaveFullScreen(tab)
     // A view is in one window at a time.
     const from = tab && areaOf(tab)
     if (from) {
@@ -635,6 +658,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       leaving: null,
       afterEnd: null,
       refocus: false,
+      fullScreen: false,
       guest: null,
     }
     tabs.set(tab.id, tab)
@@ -686,6 +710,14 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         if (tab.problem?.kind === 'unresponsive' && !contents.isDestroyed()) setProblem(tab, null)
       })
     })
+    // Electron makes the window full screen along with the page, and back.
+    const fillScreen = (fullScreen: boolean) => {
+      tab.fullScreen = fullScreen
+      const area = areaOf(tab)
+      if (area) layout(area)
+    }
+    contents.on('enter-html-full-screen', () => fillScreen(true))
+    contents.on('leave-html-full-screen', () => fillScreen(false))
     const publishIfActive = () => {
       const area = areaOf(tab)
       if (area) publish(area)
@@ -816,6 +848,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const closeTab = (tab: Tab) => {
     const area = areaOf(tab)
     if (area) {
+      // The page can't take the window back with it any more.
+      if (tab.fullScreen) area.window.setFullScreen(false)
       area.active = null
       attach(area)
       publish(area)
@@ -938,6 +972,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   const serve = (area: Area) => {
     const page = controlsOf(area)
     area.window.on('resize', () => layout(area))
+    // By the window's own command (F11), which the page isn't told of.
+    area.window.on('leave-full-screen', () => leaveFullScreen(area.active))
     area.window.on('focus', () => {
       if (attended === area || !areas.has(area)) return
       attended = area
@@ -973,6 +1009,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     area.ipc.handle(channels.state, page.state)
     area.ipc.handle(channels.setInsets, (value) => {
       const insets = parseInsets(value)
+      // The chrome UI made room for something of its own (the find bar, say), not for a window of
+      // another size: a page that fills the screen would lie over it.
+      const size = String(area.window.getContentSize())
+      if (size === area.insetsFor && !sameInsets(insets, area.insets)) leaveFullScreen(area.active)
+      area.insetsFor = size
       publishCover(area, () => (area.insets = insets))
       layout(area)
     })
