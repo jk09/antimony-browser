@@ -1,7 +1,5 @@
 # Antimony
 
-A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
-
 **The browser you can talk to.** Antimony keeps every step of your browsing in view and puts one prompt beside the page: type an address, a command, or simply what you want.
 
 ![Antimony: on the left the pages of the tab lisbon-trip as a tree, in the middle the Wikipedia article on Sintra, and on the right the assistant's answer about what to see there, above the prompt](docs/images/screenshot.png)
@@ -55,13 +53,15 @@ You remember the page, not where it was. Antimony finds it by the words it conta
 
 See [all features](docs/features.md).
 
-## Your data stays yours
+## Privacy and security
 
 Browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals. The assistant gets a page's content (through your Claude Code CLI) only when you add the page to the prompt, name its tab with `@`, or run a command that needs it, such as `/translate`. For a request it can also search your history and see the titles, addresses, notes and summaries of matching pages; `/history-access off` stops that. To find pages by topic, the title and the start of the text of pages you visit are also sent to Claude, except pages with password or card fields; `/history-topics off` stops that. Antimony stores no API key. The browser installed on Windows asks GitHub every 4 hours whether there is a newer version.
 
 <sub>The screenshots show articles from [Wikipedia](https://en.wikipedia.org/), whose text is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the photos belong to their authors, named on Wikipedia. The assistant's answers are examples.</sub>
 
 ## Develop
+
+A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
 
 Requirements: Node.js 22 (`.nvmrc`) and git. Linux end-to-end tests without a display also need `xvfb-run`.
 
