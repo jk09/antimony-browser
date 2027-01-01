@@ -91,11 +91,11 @@
 ## 11. Acceptance Criteria
 
 - [ ] A `v*` tag builds, tests and publishes a release from the tagged commit, with its version.
-- [ ] The installer installs for the current user without elevation (test on a Windows runner).
-- [ ] An installed older version shows the reminder, downloads, restarts and is then the new version (test on a Windows runner).
-- [ ] The installed browser checks after its start and every 4 hours, silently when that fails.
-- [ ] `/update` and Check for Updates work and say what happened; the assistant's tool asks first.
-- [ ] Nothing shows outside the installed Windows browser.
+- [x] The installer installs for the current user without elevation (test on a Windows runner).
+- [x] An installed older version shows the reminder, downloads, restarts and is then the new version (test on a Windows runner).
+- [x] The installed browser checks after its start and every 4 hours, silently when that fails.
+- [x] `/update` and Check for Updates work and say what happened; the assistant's tool asks first.
+- [x] Nothing shows outside the installed Windows browser.
 
 ## 12. Testing / Verification
 
@@ -113,3 +113,4 @@
 - Built before the spec was approved; the status stays Draft until Jozef reviews it with the pull request. Downloading only on a click was Claude's choice.
 - A tag made on GitHub's releases page creates the release before the workflow runs; the workflow then adds the installer to it.
 - The ribbon's button shows only its icon in windows narrower than 1040 px.
+- On PR #225 a Windows runner installed 0.0.1, updated it to 0.1.0 through the ribbon's button and uninstalled it. The first criterion waits for the first real tag.
