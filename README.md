@@ -1,95 +1,67 @@
 # Antimony
 
-A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
+**The browser you can talk to.** Antimony keeps every step of your browsing in view and puts one prompt beside the page: type an address, a command, or simply what you want.
 
-![Antimony: the pages of the current tab as a tree on the left, a web page in the middle, and on the right the assistant's answer about that page above the prompt](docs/images/screenshot.png)
+![Antimony: on the left the pages of the tab lisbon-trip as a tree, in the middle the Wikipedia article on Sintra, and on the right the assistant's answer about what to see there, above the prompt](docs/images/screenshot.png)
 
-## What it is
+**[Download for Windows](https://github.com/jk09/antimony-browser/releases/latest/download/Antimony-Setup.exe)** – installs for you only, without administrator rights. The installer is not signed yet, so Windows may warn: choose More info → Run anyway. Antimony tells you when there is a newer version.
 
-Antimony is a desktop web browser organised around an AI assistant. On the left are the pages of the current tab, in the middle the page, and on the right a single prompt that takes addresses, commands and plain language.
+The assistant is Claude, through the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) on your computer and your own login. Antimony is at an early stage and under active development.
 
-**Who it is for:** people who spend their day in the browser and want to hand repetitive or multi-step web work to an assistant, without giving up control of what it does.
+## Never lose your way back
 
-**Install on Windows:** download [Antimony-Setup.exe](https://github.com/jk09/antimony-browser/releases/latest/download/Antimony-Setup.exe) and run it. It installs for you only and needs no administrator rights. The installer is not signed yet, so Windows may warn: choose More info → Run anyway. When there is a newer version, a button at the top right of the window offers it; `/update` does the same.
+Planning a trip, comparing products, reading up on a topic: one link leads to the next, and the page you need was ten clicks ago. In Antimony a **tab** holds a whole collection of **pages**, drawn as a tree of where you went. Go back to any page and follow another link, and the path you were on stays.
 
-**Status:** early-stage and under active development; see [docs/features.md](docs/features.md) for what exists today.
+![The tab lisbon-trip with six pages as a tree: from Lisbon to Alfama, Baixa and Sintra, and from Sintra to the Castle of the Moors and Pena Palace](docs/images/tab-pages.png)
 
-The assistant runs on the [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) installed on your computer, with your own login. The sites and answers in the pictures here are made up.
+One topic, one tab. The overview shows all of them with pictures, and finds the right one by its name, its pages or what they are about. Group tabs in folders, or give one a window of its own. A tab you closed can be brought back with all its pages.
 
-## Tabs and pages
+![The overview of all tabs: lisbon-trip, night-trains, baking, bicycles, garden and film-noir, each as a card with a picture of its last page, under a search field](docs/images/tabs-overview.png)
 
-A **tab** is a collection of **pages**. Following a link adds a page to the tab you are in; an address typed into the prompt, or **Ctrl+T**, opens a new tab. On macOS use Cmd where this page says Ctrl, except for Ctrl+Tab, and Cmd+[ and Cmd+] for Alt+← and Alt+→.
+## One prompt for everything
 
-### Pages: every step of the way, as a tree
+There is no separate address bar, search box and chat. The prompt understands them all.
 
-![The tab a-weekend-in-lisbon with nine pages as a branching tree: A day trip to Sintra is highlighted as the page on screen, and The Moorish Castle, opened from it, is indented below](docs/images/tab-pages.png)
-
-Each page hangs under the one it was opened from. Click any page to go back to it, then follow a different link: that starts a new branch, and the path you were on stays.
-
-| To | Do this |
-|---|---|
-| Go to the page before or after | **Alt+←** and **Alt+→**, or the arrows in the ribbon |
-| Walk the tree from the keyboard | **Ctrl+E**, then the arrow keys and Enter |
-| Close a page; the pages opened from it move up | **×** or **Ctrl+W** |
-| Close a page with everything opened from it | **Ctrl+Alt+W**; **Undo** brings it back for 10 seconds |
-| Hide or show the list | **Ctrl+B** |
-
-If you would rather give the page the full width, the button at the top right of the list turns it into a row of breadcrumbs; `+5` lists the other branches at that point.
-
-![The same tab as breadcrumbs in one row above the page: A weekend in Lisbon, A day trip to Sintra, Pena Palace, with +5 and +1 for the other branches](docs/images/breadcrumbs.png)
-
-### Tabs: all of them at a glance
-
-![The overview of all tabs: six cards, each with a picture of its last page, a name, the number of pages and an icon, under a search field](docs/images/tabs-overview.png)
-
-**Ctrl+Tab** opens an overview of all tabs, which stays until you pick one. Type part of a word to find a tab by its name, its pages or what they are about. From here you can also rename, recolour and close tabs, put them in folders, or open one in a window of its own (Shift+Enter). Each window has its own prompt and conversation.
-
-Closed tabs aren't lost: `/history-tabs` shows every tab you ever had, and **Restore tab** brings one back with all its pages.
-
-## The prompt
-
-The address bar and the assistant are the same input. **Ctrl+Alt+I** puts the cursor in it, and **Ctrl+I** opens it over the middle of the page.
-
-| An address | `/` for a command | `@` for a tab or page |
+| Go somewhere | Run a command | Bring in your tabs |
 |---|---|---|
-| ![Typing "bread" in the prompt suggests the address bread.example and the visited page Country loaf](docs/images/prompt-url.png) | ![Typing / lists the commands with a short description each, tagged Script or AI](docs/images/prompt-command.png) | ![Typing @ in a question lists the open tabs with their pages as a tree](docs/images/prompt-mention.png) |
-| `wikipedia.org` opens the page in a new tab. Pages you visited are suggested while you type. | `/history bread` runs at once. **Script** does the same thing every time; **AI** asks the model. | `@night-trains-in-europe` alone goes to that tab. In a question it gives the assistant its pages. |
+| ![Typing wikipedia.org in the prompt suggests the Wikipedia pages visited before](docs/images/prompt-url.png) | ![Typing / lists the commands with a short description each, tagged Script or AI](docs/images/prompt-command.png) | ![Typing @ in a question lists the open tabs with their pages as a tree](docs/images/prompt-mention.png) |
+| Type an address and it opens in a new tab. Pages you know are suggested. | Type `/` to see what there is: bookmark, translate, summarise the links on a page and more. | Type `@` to jump to a tab or page, or to ask about it. |
 
-Anything else is a request in plain language:
+**Ask about what you are reading.** Add the page to the prompt and ask: what matters here, how two articles differ, what to see in Sintra. Links in the answer take you to the pages.
 
-- **Ask about what you are reading.** Choose **+** → **This page** and the page goes along with your questions, until you remove it. Other pages and files can be added the same way, or dragged in. The picture at the top shows such a question; links in the answer go to the pages.
-- **Have things done.** The assistant can open, group and close tabs, search your history, and click and type in the page. It says what it is doing, and it clicks or types only after you allow it:
+**Let it do the clicking.** The assistant opens pages, sorts your tabs, searches your history and fills in forms. You see each step, and it clicks or types in a page only after you allow it.
 
-![The assistant fills in a search form for a night train from Paris to Lisbon: "Paris" was allowed and typed, and for "Lisbon" it asks, with Allow, Allow for this run and Deny buttons](docs/images/assistant.png)
+![On the article about sleeping cars, asked to open the article of a famous train, the assistant wants to type "Orient Express" into Wikipedia's search, with Allow, Allow for this run and Deny buttons](docs/images/assistant.png)
 
-- **Keep what you do often.** Ask for a macro ("open my trip pages with /trip"). It then replays instantly, without calling the model. `/skills` lists your macros with their steps, next to the built-in commands.
+**Teach it once.** Tell the assistant "open my trip pages with /trip" and that command is yours. It replays at once, the same way every time, without asking the model again.
 
-![The skills page with the macros /trip and /wiki, the steps they replay and Delete buttons](docs/images/macros.png)
+![The skills page with the user's own commands /trip and /wiki and the steps they replay](docs/images/macros.png)
 
-The model is chosen in the prompt: Haiku, Sonnet or Opus, for speed or strength. `/help` explains any command.
+## Find what you once read
 
-## More it can do
+You remember the page, not where it was. Antimony finds it by the words it contained or what it was about, with a picture of each page. Add a note, and the page is a bookmark.
 
-- **Instant things in a ribbon.** Back, reload, page zoom, viewer mode and muting all pages are icons on top of the window; the other commands are in its folder buttons.
-- **Pages without the clutter.** **F9** shows a page simplified: its text and pictures in one column, in the font, background and column width you choose. `/translate` opens a translation after the original.
-- **Passwords.** Sign in once and save the login, and Antimony fills it in next time. Logins stay on your computer, encrypted by Windows, and Windows Hello asks before the first one is filled. Passkeys work through Windows too. The assistant never gets a password.
-- **Memory you can search.** `/history` finds every page you visited by its address, the words it contained or what it was about. A note turns a page into a bookmark.
+![The history search for "train": five Wikipedia articles with pictures and the matched words in bold, one of them with the note "Book the sleeper early"](docs/images/history.png)
 
-![The history search for "train": three pages with pictures and the matched words in bold, one with a pinned note](docs/images/history.png)
+## And it stays out of the way
 
-- **A map of where you went.** `/history-map` draws the pages you visited as groups (one site, or shared keywords) joined by the links you followed.
+- **Reading without the clutter.** See any article as plain text and pictures, in the font, background and width you like.
+- **Any language.** Translate a page and keep its look, its links and the original.
+- **A look for your eyes.** Describe what you need, such as "a light theme suitable for astigmatism", and pick from themes that meet the WCAG 2.2 AA contrast rules.
+- **Quiet.** Mute everything with one click, or just the page that is too loud.
+- **Passwords.** Logins are saved encrypted on your computer and filled in for you, and the assistant never gets them.
 
-![The history map: pages in groups by site, with arrows for the links followed between them](docs/images/history-map.png)
-
-- **A look that suits your eyes.** Describe what you need ("a light theme suitable for astigmatism") and pick from screenshots of themes that meet WCAG 2.2 AA contrast, on the welcome page at first launch or later with `/settings theme`. The welcome page also checks that the Claude Code CLI works.
-
-![The welcome page on its Theme step: describe what you need or pick a preset such as light for astigmatism, dark with low glare or high contrast](docs/images/welcome.png)
+See [all features](docs/features.md).
 
 ## Privacy and security
 
 Browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals. The assistant gets a page's content (through your Claude Code CLI) only when you add the page to the prompt, name its tab with `@`, or run a command that needs it, such as `/translate`. For a request it can also search your history and see the titles, addresses, notes and summaries of matching pages; `/history-access off` stops that. To find pages by topic, the title and the start of the text of pages you visit are also sent to Claude, except pages with password or card fields; `/history-topics off` stops that. Antimony stores no API key. The browser installed on Windows asks GitHub every 4 hours whether there is a newer version.
 
+<sub>The screenshots show articles from [Wikipedia](https://en.wikipedia.org/), whose text is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); the photos belong to their authors, named on Wikipedia. The assistant's answers are examples.</sub>
+
 ## Develop
+
+A minimal Chromium-based web browser, built on [Electron](https://www.electronjs.org/) with TypeScript and React.
 
 Requirements: Node.js 22 (`.nvmrc`) and git. Linux end-to-end tests without a display also need `xvfb-run`.
 
