@@ -344,10 +344,12 @@ export function register({
     inOrder().flatMap((stack) => {
       const tabId = tabOfStack.get(stack.id)
       const audio = tabId === undefined ? null : tabs.audio(tabId)
-      const page = stack.activeId === null ? undefined : stack.nodes[stack.activeId]
-      if (!audio || !page) return []
+      if (!audio || stack.activeId === null) return []
+      const { audible, muted, kept } = audio
+      // A page left behind may be the one that is heard.
+      const page = stack.nodes[kept ?? stack.activeId] ?? stack.nodes[stack.activeId]!
       const { id: stackId, name } = stack
-      return [{ stackId, name: name ?? '', title: page.title || page.url, ...audio }]
+      return [{ stackId, name: name ?? '', title: page.title || page.url, audible, muted }]
     })
   /** Mutes or unmutes these stacks' pages; returns how many have one loaded. */
   const mutePages = (of: Iterable<Stack>, muted: boolean): number => {
@@ -483,6 +485,11 @@ export function register({
   }
   const changed = () => {
     for (const stack of stacks.values()) siteIcons.settle(stack)
+    // A page closed in the tree doesn't stay loaded.
+    for (const [id, tabId] of tabOfStack) {
+      const nodes = stacks.get(id)?.nodes
+      if (nodes) tabs.keepOnly(tabId, (name) => nodes[name] !== undefined)
+    }
     // After a restart the last used tab with pages is shown: a script runs only when asked for.
     const shown = current()
     const kept = shown?.script ? byRecentUse().find((stack) => !stack.script)?.id : currentId
@@ -625,7 +632,10 @@ export function register({
     return stack
   }
 
-  /** Loads a node in its stack's tab (created, and shown if current, when it isn't live). */
+  /**
+   * Shows a node in its stack's tab: as it was left when its page is still loaded (ADR 0054), else
+   * it loads. The tab is created, and shown if current, when it isn't live.
+   */
   const goToNode = (stack: Stack, nodeId: number) => {
     const node = stack.nodes[nodeId]
     if (!node) return
@@ -640,7 +650,11 @@ export function register({
       bind(stack, created)
       return
     }
-    // The nearest entry of Chromium's history with that URL (back-forward cache), else a load.
+    if (tabs.showKept(tabId, nodeId)) {
+      targets.delete(stack.id)
+      return
+    }
+    // The nearest entry of Chromium's history with that URL, else a load.
     const history = tabs.entries(tabId)
     let best = -1
     if (history) {
@@ -653,6 +667,8 @@ export function register({
     }
     if (best >= 0) tabs.goToIndex(tabId, best)
     else tabs.load(tabId, node.url, 'back_forward')
+    // Again: a load that this one replaced has been told of as failed.
+    targets.set(stack.id, nodeId)
   }
 
   const switchTo = (stack: Stack) => {
@@ -751,6 +767,7 @@ export function register({
           Date.now(),
         )
         targets.delete(stack.id)
+        tabs.name(event.tabId, stack.activeId!)
         if (stack.id === currentId || inOwnWindow(stack)) stack.lastUsedAt = Date.now()
         prune(stack)
         deriveName(stack, takenNames(stack), false)

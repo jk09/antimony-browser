@@ -258,7 +258,8 @@ test('the speaker mutes every page and its list single ones, also from a tab’s
 
     await press(app, window, 'Mute all pages')
     await expect(speaker).toHaveAttribute('aria-pressed', 'true')
-    expect(await mutedPages()).toEqual(['/one', '/sound'])
+    // The home page under /sound is still loaded, besides the one in the new tab.
+    expect(await mutedPages()).toEqual(['/one', '/one', '/sound'])
     await expect.poll(() => popups(app).length).toBe(0)
 
     // The list stays open, and the speaker follows.
@@ -281,7 +282,8 @@ test('the speaker mutes every page and its list single ones, also from a tab’s
     const own = uis().find((each) => each !== window)!
     await own.getByRole('button', { name: 'Mute all pages' }).click()
     await expect(speaker).toHaveAttribute('aria-pressed', 'true')
-    expect(await mutedPages()).toEqual(['/one', '/sound'])
+    // The home page under /sound is still loaded, besides the one in the new tab.
+    expect(await mutedPages()).toEqual(['/one', '/one', '/sound'])
   } finally {
     await app.close()
   }

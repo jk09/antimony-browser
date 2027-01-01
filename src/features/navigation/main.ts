@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { WebContentsView, type BrowserWindow, type WebContents } from 'electron'
 import type { MainContext } from '../../app/main/features'
 import type { ChromeUiIpc } from '../../app/main/ipc'
@@ -12,10 +13,18 @@ import {
 } from './ipc'
 import { followIcon } from './main/page-icon'
 import { followSound } from './main/page-sound'
+import { scriptSource } from './shared/icon-scripts'
+import { BACK, watchLinks } from './shared/link-script'
 import { isWebUrl, toUrl } from './shared/to-url'
 
 const MAX_INSET = 4000
-/** Isolated world for the one script here: the page neither sees nor changes it. */
+/** Isolated world of the script that watches links: the page neither sees nor changes it. */
+const LINKS_WORLD_ID = 1011
+/** The word that tells the script's requests for a page from a page's own for a window. */
+const LINK_WORD = `antimony-${randomUUID()}`
+/** Pages kept loaded in all tabs together, besides the one each tab shows (ADR 0054). */
+export const MAX_KEPT = 8
+/** Isolated world for the script that leaves full screen: the page neither sees nor changes it. */
 const WORLD_ID = 1010
 /** A page the user leaves is asked for a sign of life when nothing happened for this long… */
 const LEAVE_MS = 1500
@@ -156,8 +165,23 @@ export interface TabControls {
   load(id: number, url: string, transition: Transition): boolean
   /** The tab's session history (Chromium's linear back/forward list), or null for an unknown tab. */
   entries(id: number): { urls: string[]; index: number } | null
-  /** Goes to an entry of the tab's session history, reported with transition back_forward. */
+  /**
+   * Goes to an entry of the tab's session history, reported with transition back_forward: in place
+   * within one document, else in a new page, and the one shown is kept.
+   */
   goToIndex(id: number, index: number): void
+  /**
+   * Names the page the tab shows (stacks: its node). Another page of the tab kept under that name
+   * is closed.
+   */
+  name(id: number, name: number): void
+  /**
+   * Shows the page of the tab with that name as it was left; false when it isn't loaded any more.
+   * Reported as a navigation with transition back_forward, its title and a load.
+   */
+  showKept(id: number, name: number): boolean
+  /** Closes the pages kept in the tab whose names don't pass. Not the one shown. */
+  keepOnly(id: number, wanted: (name: number) => boolean): void
   /**
    * Creates a tab in the background that loads `url` (checked with `toUrl`), sized to the page
    * area. Its page events are held until it is first activated, then emitted in order after
@@ -168,9 +192,9 @@ export interface TabControls {
   prepared(id: number): 'loading' | 'loaded' | 'failed' | null
   /** Gives the tab's page keyboard focus. Unknown ids are ignored. */
   focus(id: number): void
-  /** Whether the tab's page plays sound and whether it is muted; null for an unknown tab. */
-  audio(id: number): TabAudio | null
-  /** Mutes or unmutes the tab's page; reported as an `audio` event. Unknown ids are ignored. */
+  /** Whether a page of the tab plays sound and whether they are muted; null for an unknown tab. */
+  audio(id: number): TabSound | null
+  /** Mutes or unmutes the tab's pages; reported as an `audio` event. Unknown ids are ignored. */
   setMuted(id: number, muted: boolean): void
 }
 
@@ -178,6 +202,11 @@ export interface TabControls {
 export interface TabAudio {
   audible: boolean
   muted: boolean
+}
+
+/** The same for all pages of the tab, with the name of the one heard if it isn't the one shown. */
+export interface TabSound extends TabAudio {
+  kept?: number
 }
 
 /**
@@ -342,8 +371,8 @@ interface Area {
   window: BrowserWindow
   ipc: ChromeUiIpc
   active: Tab | null
-  /** The tab whose view is in the window. */
-  attached: Tab | null
+  /** The page whose view is in the window. */
+  attached: Page | null
   /** Who has the page view hidden (`setHidden`): in the window but not drawn. */
   hiddenBy: Set<string>
   /**
@@ -358,37 +387,61 @@ interface Area {
   view: PageAreaView | null
 }
 
-interface Tab {
-  id: number
+/** A loaded page of a tab: the one it shows, or one kept as the user left it (ADR 0054). */
+interface Page {
   view: WebContentsView
   contents: WebContents
-  /** Whether its page plays sound, muted or not. */
+  /** Whether it plays sound, muted or not. */
   audible: () => boolean
+  /** What stacks calls it (`TabControls.name`). */
+  name: number | null
+  /** A navigation has committed in it. */
+  arrived: boolean
+  /** The HTTP status it arrived with. */
+  status: number
   /** Set when a navigation is started here, read when it commits; anything else is a link. */
   pending: Transition | null
   /** Last click, tap or key press in the page. Scrolling and mouse moves don't count. */
   lastInputAt: number | null
   /** Session history index after the last reported navigation. */
   index: number
-  /** A page was loaded: the view covers the page area while the tab is active. */
-  hasPage: boolean
-  /** Prepared and not yet activated: its events wait here (`prepare`). */
-  held: TabEvent[] | null
-  /** A prepared tab's load: failed stays failed (also when its renderer goes away). */
-  preparedState: 'loading' | 'loaded' | 'failed'
+  /** Which document each session history entry belongs to, as far as known. */
+  documents: number[]
   /** Shown instead of the page (`unresponsive`: under it) until a page commits. */
   problem: PageProblem | null
   /** Runs while a navigation started here has neither committed nor failed (`start`). */
   leaving: ReturnType<typeof setTimeout> | null
   /** What to do once the stuck page is gone (`endPage`). */
   afterEnd: (() => void) | null
+}
+
+interface Tab {
+  id: number
+  page: Page
+  /** Pages the user left, the last one at the end. */
+  kept: Page[]
+  /** The kept page that stays in view until the tab's new one arrives. */
+  before: Page | null
+  /** `page`'s. */
+  readonly view: WebContentsView
+  readonly contents: WebContents
+  readonly problem: PageProblem | null
+  /** A page was loaded: the view covers the page area while the tab is active. */
+  hasPage: boolean
+  /** Prepared and not yet activated: its events wait here (`prepare`). */
+  held: TabEvent[] | null
+  /** A prepared tab's load: failed stays failed (also when its renderer goes away). */
+  preparedState: 'loading' | 'loaded' | 'failed'
   /** The page gets the keyboard when it is back. */
   refocus: boolean
+  muted: boolean
   /** Something in the page (a video, say) fills the screen: the view covers the whole window. */
   fullScreen: boolean
   /** Not a web page but a view another feature made; `gone`: its process has ended. */
   guest: (Guest & { gone: boolean }) | null
 }
+
+const sameDocument = (a: string, b: string) => a.split('#')[0] === b.split('#')[0]
 
 const empty: NavigationState = {
   url: '',
@@ -403,6 +456,7 @@ const empty: NavigationState = {
 export function register({ window, browsingSession, ipc }: MainContext): void {
   pageAreas.clear()
   const tabs = new Map<number, Tab>()
+  let nextDocument = 1
   let nextId = 1
   const newArea = (areaWindow: BrowserWindow, areaIpc: ChromeUiIpc): Area => ({
     window: areaWindow,
@@ -438,7 +492,9 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   /** Sizes the shown view and the prepared ones, so they don't reflow when shown. */
   const layout = (area: Area) => {
     const prepared =
-      area === main ? [...tabs.values()].filter((tab) => tab.held && tab !== area.attached) : []
+      area === main
+        ? [...tabs.values()].filter((tab) => tab.held && tab.page !== area.attached)
+        : []
     if (!area.attached && prepared.length === 0) return
     const box = bounds(area)
     area.attached?.view.setBounds(box)
@@ -446,19 +502,25 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
   layoutPages = () => areas.forEach(layout)
 
+  /** The page of the tab to be seen: the one before, until the new one has something to show. */
+  const inSight = ({ page, before }: Tab) =>
+    before && !page.arrived && !page.problem ? before : page
+
   /** Ends what fills the screen in the tab's page; the window goes back along with it. */
-  const leaveFullScreen = (tab: Tab | null) => {
+  const leaveFullScreen = (tab: Tab | null, page = tab && inSight(tab)) => {
     if (!tab?.fullScreen) return
     tab.fullScreen = false
+    // It can't take the window back with it any more.
+    if (page!.contents.isDestroyed()) return areaOf(tab)?.window.setFullScreen(false)
     const code = 'document.exitFullscreen()'
     // It fails when the page is gone or has just left by itself.
-    tab.contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code }]).catch(() => {})
+    page!.contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code }]).catch(() => {})
     areas.forEach(layout)
   }
 
   /** Puts the active tab's view in the window if it has a page; the placeholder shows otherwise. */
   const attach = (area: Area) => {
-    const wanted = area.active?.hasPage ? area.active : null
+    const wanted = area.active?.hasPage ? inSight(area.active) : null
     if (area.attached === wanted) return
     if (area.attached) area.window.contentView.removeChildView(area.attached.view)
     area.attached = wanted
@@ -489,8 +551,8 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   /** The tab's load failed after another page, which is still in its session history. */
   const failedOver = (tab: Tab) =>
     tab.problem?.kind === 'load' &&
-    tab.index >= 0 &&
-    tab.contents.navigationHistory.getActiveIndex() !== tab.index
+    (tab.before !== null ||
+      (tab.page.index >= 0 && tab.contents.navigationHistory.getActiveIndex() !== tab.page.index))
 
   const state = (area: Area): NavigationState => {
     const tab = area.active
@@ -501,9 +563,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       return { ...empty, title, zoom, covered: covered(area), guest: true }
     }
     const history = tab.contents.navigationHistory
+    const seen = inSight(tab).contents
     return {
-      url: tab.contents.getURL(),
-      title: tab.contents.getTitle(),
+      url: tab.contents.getURL() || seen.getURL(),
+      title: tab.contents.getTitle() || seen.getTitle(),
       loading: tab.contents.isLoading(),
       canGoBack: failedOver(tab) || (resolver ? resolver.canGoBack(tab.id) : history.canGoBack()),
       canGoForward: resolver ? resolver.canGoForward(tab.id) : history.canGoForward(),
@@ -528,9 +591,10 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
 
   const setProblem = (tab: Tab, problem: PageProblem | null) => {
     if (!tab.problem && !problem) return
-    tab.problem = problem
+    tab.page.problem = problem
     const area = areaOf(tab)
     if (!area) return
+    attach(area)
     const shown = inView(area)
     if (!shown && tab.contents.isFocused()) {
       tab.refocus = true
@@ -542,39 +606,189 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     publish(area)
   }
 
-  const arrived = (tab: Tab) => {
-    if (tab.leaving) clearTimeout(tab.leaving)
-    tab.leaving = null
+  const arrived = (page: Page) => {
+    if (page.leaving) clearTimeout(page.leaving)
+    page.leaving = null
   }
 
+  const allPages = () => [...tabs.values()].flatMap((tab) => [tab.page, ...tab.kept])
+
   /** Ends the process of a stuck page, then does `next`. Pages that share the process go too. */
-  const endPage = (tab: Tab, next: () => void) => {
-    arrived(tab)
-    tab.afterEnd = next
-    const pid = tab.contents.getOSProcessId()
-    for (const { contents } of tabs.values()) {
+  const endPage = (page: Page, next: (() => void) | null) => {
+    arrived(page)
+    page.afterEnd = next
+    const pid = page.contents.getOSProcessId()
+    for (const { contents } of allPages()) {
       if (!contents.isDestroyed() && contents.getOSProcessId() === pid) ended.add(contents)
     }
-    tab.contents.forcefullyCrashRenderer()
+    page.contents.forcefullyCrashRenderer()
   }
 
   /**
-   * Starts a navigation. A page in an endless loop never lets go of its tab: if nothing happens
+   * Starts a navigation. A page in an endless loop never lets go of its view: if nothing happens
    * and it gives no sign of life, it is ended and the navigation starts again (ADR 0041).
    */
-  const start = (tab: Tab, navigate: () => void) => {
-    arrived(tab)
+  const start = (page: Page, navigate: () => void) => {
+    arrived(page)
     navigate()
-    const { contents } = tab
+    const { contents } = page
     const timer = setTimeout(() => {
       if (contents.isDestroyed() || contents.isCrashed()) return
       void answers(contents).then((alive) => {
         // Another navigation was started, or this one arrived meanwhile.
-        if (alive || tab.leaving !== timer || contents.isDestroyed()) return
-        endPage(tab, () => start(tab, navigate))
+        if (alive || page.leaving !== timer || contents.isDestroyed()) return
+        endPage(page, () => start(page, navigate))
       })
     }, LEAVE_MS)
-    tab.leaving = timer
+    page.leaving = timer
+  }
+
+  /** Closes a page that isn't the tab's shown one (any more). */
+  const closePage = (tab: Tab, page: Page) => {
+    tab.kept = tab.kept.filter((other) => other !== page)
+    arrived(page)
+    if (tab.before === page) {
+      tab.before = null
+      const area = areaOf(tab)
+      if (area) attach(area)
+    }
+    if (!page.contents.isDestroyed()) {
+      ;(page.contents as WebContents & { close?: () => void }).close?.()
+    }
+  }
+
+  /** The same for a page that may have been heard. */
+  const closeKept = (tab: Tab, page: Page) => {
+    const heard = page.audible()
+    closePage(tab, page)
+    if (!heard) return
+    emit({ tabId: tab.id, type: 'audio', audible: audibleIn(tab) !== undefined, muted: tab.muted })
+  }
+
+  /** Closes the pages left longest ago beyond `MAX_KEPT`; those that play sound last. */
+  const limitKept = () => {
+    const kept = [...tabs.values()].flatMap((tab) =>
+      tab.kept.filter((page) => page !== tab.before).map((page) => ({ tab, page })),
+    )
+    const spare = kept.length - MAX_KEPT
+    if (spare <= 0) return
+    const order = (page: Page) => Number(page.audible()) * Number.MAX_SAFE_INTEGER + leftAt(page)
+    kept
+      .sort((a, b) => order(a.page) - order(b.page))
+      .slice(0, spare)
+      .forEach(({ tab, page }) => closeKept(tab, page))
+  }
+  let leaves = 0
+  const left = new WeakMap<Page, number>()
+  const leftAt = (page: Page) => left.get(page) ?? 0
+
+  /** Sets the tab's page aside as it is; a stuck one isn't worth it and is ended (ADR 0041). */
+  const keep = (tab: Tab, page: Page) => {
+    arrived(page)
+    left.set(page, ++leaves)
+    tab.kept.push(page)
+    void answers(page.contents).then((alive) => {
+      if (alive || !tab.kept.includes(page) || page.contents.isDestroyed()) return
+      endPage(page, null)
+    })
+  }
+
+  /** Something to come back to: not a page that never came, failed or crashed. */
+  const worthKeeping = (tab: Tab) =>
+    tab.page.arrived &&
+    !tab.guest &&
+    !tab.held &&
+    (!tab.problem || tab.problem.kind === 'unresponsive')
+
+  /**
+   * Gives the tab a new page, which shows once it arrives; until then the one before stays in
+   * view, and it is kept after that.
+   */
+  const addPage = (tab: Tab, popup?: WebContents): Page => {
+    const from = tab.page
+    const page = createPage(tab, popup)
+    page.view.setBounds(bounds(areaOf(tab) ?? main))
+    if (tab.muted) page.contents.setAudioMuted(true)
+    tab.page = page
+    if (from.arrived) {
+      keep(tab, from)
+      tab.before = from
+    } else {
+      // It never came: the page before it still is the one in view.
+      closePage(tab, from)
+      emit({ tabId: tab.id, type: 'failed' })
+    }
+    const area = areaOf(tab)
+    if (area) {
+      attach(area)
+      publish(area)
+    }
+    return page
+  }
+
+  /** The tab's new page has arrived: it takes the place of the one before. */
+  const settle = (tab: Tab) => {
+    const { before } = tab
+    if (!before) return
+    leaveFullScreen(tab, before)
+    tab.before = null
+    const area = areaOf(tab)
+    const focused = !before.contents.isDestroyed() && before.contents.isFocused()
+    if (area) {
+      attach(area)
+      if (focused || tab.refocus) tab.contents.focus()
+    }
+    tab.refocus = false
+    limitKept()
+  }
+
+  /** Nothing came of the tab's new page (a download, a stop): the one before is its page again. */
+  const giveUp = (tab: Tab) => {
+    const { page, before } = tab
+    if (!before || page.arrived) return
+    tab.page = before
+    tab.kept = tab.kept.filter((other) => other !== before)
+    tab.before = null
+    closePage(tab, page)
+    emit({ tabId: tab.id, type: 'failed' })
+    const area = areaOf(tab)
+    if (!area) return
+    attach(area)
+    area.attached?.view.setVisible(inView(area))
+    if (tab.refocus) before.contents.focus()
+    tab.refocus = false
+    publish(area)
+  }
+
+  /** Shows a kept page as it was left. Told like a navigation, as that is what it is to the user. */
+  const showKept = (tab: Tab, page: Page) => {
+    leaveFullScreen(tab)
+    const from = tab.page
+    const seen = inSight(tab).contents
+    const focused = tab.refocus || (!seen.isDestroyed() && seen.isFocused())
+    tab.refocus = false
+    tab.kept = tab.kept.filter((other) => other !== page)
+    tab.before = null
+    tab.page = page
+    if (from.contents.isDestroyed()) arrived(from)
+    else if (from.arrived && (!from.problem || from.problem.kind === 'unresponsive'))
+      keep(tab, from)
+    else closePage(tab, from)
+    const area = areaOf(tab)
+    if (area) {
+      attach(area)
+      area.attached?.view.setVisible(inView(area))
+      // The view that left keeps the focus, and no page would see the keys.
+      if (focused) page.contents.focus()
+    }
+    const { contents, status } = page
+    const url = contents.getURL()
+    const told = { url, status, transition: 'back_forward' as const, entry: 'back' as const }
+    emit({ tabId: tab.id, type: 'navigated', ...told })
+    emit({ tabId: tab.id, type: 'title', title: contents.getTitle() })
+    if (!contents.isLoading()) emit({ tabId: tab.id, type: 'loaded', url })
+    limitKept()
+    if (area) publish(area)
   }
 
   const load = (tab: Tab, url: string, options?: Electron.LoadURLOptions) => {
@@ -590,8 +804,11 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     const url = toUrl(input)
     if (url === null) return null
     if (tab === main.active) emit({ tabId: tab.id, type: 'requested' })
-    start(tab, () => {
-      tab.pending = transition
+    // The same page again, or a place in it, needs no page of its own.
+    const again = tab.page.arrived && sameDocument(tab.contents.getURL(), url)
+    const page = tab.before || (worthKeeping(tab) && !again) ? addPage(tab) : tab.page
+    start(page, () => {
+      page.pending = transition
       load(tab, url)
     })
     return url
@@ -641,39 +858,67 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
   }
   const activate = (tab: Tab | null) => show(main, tab)
 
+  const newPage = (view: WebContentsView): Page => ({
+    view,
+    contents: view.webContents,
+    audible: () => false,
+    name: null,
+    arrived: false,
+    status: 200,
+    pending: null,
+    lastInputAt: null,
+    index: -1,
+    documents: [],
+    problem: null,
+    leaving: null,
+    afterEnd: null,
+  })
   /** What every kind of tab starts with. */
-  const newTab = (view: WebContentsView): Tab => {
-    const tab: Tab = {
+  const newTab = (makePage: (tab: Tab) => Page): Tab => {
+    const tab: Omit<Tab, 'page'> & { page?: Page } = {
       id: nextId++,
-      view,
-      contents: view.webContents,
-      audible: () => false,
-      pending: null,
-      lastInputAt: null,
-      index: -1,
+      kept: [],
+      before: null,
+      get view() {
+        return this.page!.view
+      },
+      get contents() {
+        return this.page!.contents
+      },
+      get problem() {
+        return this.page!.problem
+      },
       hasPage: false,
       held: null,
       preparedState: 'loading',
-      problem: null,
-      leaving: null,
-      afterEnd: null,
       refocus: false,
+      muted: false,
       fullScreen: false,
       guest: null,
     }
-    tabs.set(tab.id, tab)
-    return tab
+    const made = tab as Tab
+    made.page = makePage(made)
+    tabs.set(made.id, made)
+    return made
   }
 
   /** `popup`: the page Chromium already made for a pop-up, and the tab whose page opened it. */
-  const createTab = (popup?: { contents: WebContents; openerId: number }): Tab => {
+  const createTab = (popup?: { contents: WebContents; openerId: number }): Tab =>
+    newTab((tab) => createPage(tab, popup?.contents, popup?.openerId))
+
+  const audibleIn = (tab: Tab) => [tab.page, ...tab.kept].find((page) => page.audible())
+
+  /** `popup`: the page Chromium already made. */
+  const createPage = (tab: Tab, popup?: WebContents, openerId?: number): Page => {
     const view = new WebContentsView({
-      ...(popup && { webContents: popup.contents }),
+      ...(popup && { webContents: popup }),
       webPreferences: { ...secureWebPreferences, session: browsingSession },
     })
-    const contents = view.webContents
-    const tab = newTab(view)
-    const send = (event: TabEvent) => {
+    const page = newPage(view)
+    const { contents } = page
+    /** What happens in a kept page is its own matter until it shows again. */
+    const shown = () => tab.page === page
+    const tell = (event: TabEvent) => {
       if (!tab.held) return emit({ ...event, tabId: tab.id } as PageEvent)
       tab.held.push(event)
       if (event.type === 'failed') tab.preparedState = 'failed'
@@ -681,37 +926,48 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         tab.preparedState = 'loaded'
       }
     }
-    const sound = followSound(contents, (audible) => {
-      if (!contents.isDestroyed()) send({ type: 'audio', audible, muted: contents.isAudioMuted() })
+    const send = (event: TabEvent) => {
+      if (shown()) tell(event)
+    }
+    const sound = followSound(contents, () => {
+      if (!tabs.has(tab.id) || contents.isDestroyed()) return
+      tell({ type: 'audio', audible: audibleIn(tab) !== undefined, muted: tab.muted })
     })
-    tab.audible = sound.audible
+    page.audible = sound.audible
     contents.on('render-process-gone', (_event, { reason }) => {
       sound.gone()
-      tab.preparedState = 'failed'
-      arrived(tab)
-      const next = tab.afterEnd
-      tab.afterEnd = null
+      if (shown()) tab.preparedState = 'failed'
+      arrived(page)
+      const next = page.afterEnd
+      page.afterEnd = null
       // Not while Chromium is still handling it; feedback asks `endedOnPurpose` meanwhile.
       setTimeout(() => {
         ended.delete(contents)
-        if (next && !contents.isDestroyed()) next()
+        // Nothing is left of a kept page: it loads again when it is wanted.
+        if (!shown()) closeKept(tab, page)
+        else if (next && !contents.isDestroyed()) next()
       })
-      if (!next && reason !== 'clean-exit') {
+      if (shown() && !next && reason !== 'clean-exit') {
         setProblem(tab, { kind: 'crashed', url: contents.getURL() })
       }
     })
     contents.on('unresponsive', () => {
-      if (!tab.problem) setProblem(tab, { kind: 'unresponsive', url: contents.getURL() })
+      if (shown() && !tab.problem) {
+        setProblem(tab, { kind: 'unresponsive', url: contents.getURL() })
+      }
     })
     contents.on('responsive', () => {
       // Also comes while Chromium starts the ended page's new process; touching the page view then
       // crashes the whole browser.
       setTimeout(() => {
-        if (tab.problem?.kind === 'unresponsive' && !contents.isDestroyed()) setProblem(tab, null)
+        if (page.problem?.kind !== 'unresponsive' || contents.isDestroyed()) return
+        if (shown()) setProblem(tab, null)
+        else page.problem = null
       })
     })
     // Electron makes the window full screen along with the page, and back.
     const fillScreen = (fullScreen: boolean) => {
+      if (inSight(tab) !== page) return
       tab.fullScreen = fullScreen
       const area = areaOf(tab)
       if (area) layout(area)
@@ -719,6 +975,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     contents.on('enter-html-full-screen', () => fillScreen(true))
     contents.on('leave-html-full-screen', () => fillScreen(false))
     const publishIfActive = () => {
+      if (!shown()) return
       const area = areaOf(tab)
       if (area) publish(area)
     }
@@ -731,12 +988,43 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     contents.on('will-redirect', guard)
     contents.on('input-event', (_event, input) => {
       if (['mouseDown', 'rawKeyDown', 'keyDown', 'gestureTap'].includes(input.type)) {
-        tab.lastInputAt = Date.now()
+        page.lastInputAt = Date.now()
       }
     })
+    contents.on('dom-ready', () => {
+      const code = scriptSource(watchLinks, { word: LINK_WORD, back: BACK })
+      contents.executeJavaScriptInIsolatedWorld(LINKS_WORLD_ID, [{ code }]).catch(() => {})
+    })
+
+    /** A plain link was clicked: its page comes in this one's place, and this one is kept. */
+    const followLink = (
+      url: string,
+      referrer: Electron.Referrer,
+      back: boolean,
+    ): Electron.WindowOpenHandlerResponse => {
+      if (back && shown()) resolver?.back(tab.id)
+      // The page may be the one still in view while another is on its way, but not one further back.
+      if (back || !isWebUrl(url) || inSight(tab) !== page) return { action: 'deny' }
+      const createWindow = (options: Electron.BrowserWindowConstructorOptions) => {
+        const { webContents: made } = options as { webContents?: WebContents }
+        const next = addPage(tab, made)
+        let asked = made !== undefined
+        start(next, () => {
+          next.pending = 'link'
+          // Chromium loads the page it made by itself.
+          if (!asked) load(tab, url, { httpReferrer: referrer })
+          asked = false
+        })
+        return next.contents
+      }
+      // Not closed along with the page it came from, which is kept only for a while.
+      return { action: 'allow', createWindow, outlivesOpener: true }
+    }
 
     // Links that ask for a new window (target=_blank, window.open, Ctrl/middle-click) open a tab.
-    contents.setWindowOpenHandler(({ url, referrer, postBody, disposition }) => {
+    contents.setWindowOpenHandler(({ url, referrer, postBody, disposition, features }) => {
+      const asked = features.split(',').find((feature) => feature.startsWith(`${LINK_WORD}=`))
+      if (asked) return followLink(url, referrer, asked.endsWith(`=${BACK}`))
       // A script may open an empty pop-up first and send it to its address later.
       if (!isWebUrl(url) && url !== 'about:blank') return { action: 'deny' }
       const createWindow = (options: Electron.BrowserWindowConstructorOptions) => {
@@ -744,7 +1032,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         // sign-in pop-ups answer through (ADR 0049). There is none for links without that link.
         const { webContents: popup } = options as { webContents?: WebContents }
         const opened = createTab(popup && { contents: popup, openerId: tab.id })
-        opened.pending = 'link'
+        opened.page.pending = 'link'
         const shown = disposition !== 'background-tab'
         emit({ tabId: opened.id, type: 'opened', openerId: tab.id, active: shown })
         if (popup) opened.hasPage = true
@@ -761,60 +1049,81 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         if (shown) show(areaOf(tab) ?? main, opened)
         return opened.contents
       }
-      return { action: 'allow', createWindow }
+      // Not closed along with the page it came from, which is kept only for a while.
+      return { action: 'allow', createWindow, outlivesOpener: true }
     })
     // Only the page itself (`window.close()`) or the end of the app does this to a tab still here.
     contents.once('destroyed', () => {
       if (!tabs.has(tab.id) || window.isDestroyed()) return
+      if (!shown()) return closeKept(tab, page)
+      // Pages opened by a link may close themselves too: the one left last is there again.
+      const last = tab.kept.at(-1)
+      if (last) return showKept(tab, last)
       closeTab(tab)
-      emit({ tabId: tab.id, type: 'closed', openerId: popup?.openerId ?? null })
+      emit({ tabId: tab.id, type: 'closed', openerId: openerId ?? null })
     })
 
     /** How the session history changed since the last navigation reported. */
     const entryChange = (): EntryChange => {
       const history = contents.navigationHistory
       const index = history.getActiveIndex()
-      const previous = tab.index
-      tab.index = index
+      const previous = page.index
+      page.index = index
       if (index < previous) return 'back'
       if (index === previous) return 'replaced'
-      return tab.pending === 'back_forward' ? 'forward' : 'new'
+      return page.pending === 'back_forward' ? 'forward' : 'new'
     }
 
     const icon = followIcon(contents, (image) => send({ type: 'icon', image }))
     contents.on('did-navigate', (_event, url: string, status: number) => {
       icon.anotherPage()
       sound.gone()
-      arrived(tab)
+      arrived(page)
+      // The page in view went on by itself (a form, say) before the tab's new one came.
+      if (tab.before === page) giveUp(tab)
       const entry = entryChange()
       const moved = entry === 'back' || entry === 'forward'
-      const transition = tab.pending ?? (moved ? 'back_forward' : 'link')
-      tab.pending = null
+      const transition = page.pending ?? (moved ? 'back_forward' : 'link')
+      page.pending = null
+      page.status = status
+      // A reload and a move to a known entry keep the entry's document, for Chromium too.
+      if (!moved && transition !== 'reload') {
+        page.documents.length = Math.min(page.documents.length, Math.max(0, page.index))
+        page.documents[page.index] = nextDocument++
+      } else page.documents[page.index] ??= nextDocument++
+      if (!shown()) return
+      const first = !page.arrived
+      page.arrived = true
+      if (first) settle(tab)
       send({ type: 'navigated', url, status, transition, entry })
       setProblem(tab, null)
       publishIfActive()
     })
     contents.on('did-fail-load', (_event, code, error, url, isMainFrame: boolean) => {
       if (!isMainFrame) return
-      tab.pending = null
-      arrived(tab)
+      page.pending = null
+      arrived(page)
       send({ type: 'failed' })
       // -3 is a load another navigation replaced or the user stopped, not an error.
-      if (code !== -3) setProblem(tab, { kind: 'load', url, code, error })
+      if (code !== -3 && shown()) setProblem(tab, { kind: 'load', url, code, error })
     })
     contents.on('did-navigate-in-page', (_event, url: string, isMainFrame: boolean) => {
       if (!isMainFrame) return
-      arrived(tab)
+      arrived(page)
+      const from = page.documents[page.index]
       const entry = entryChange()
+      if (entry === 'new')
+        page.documents.length = Math.min(page.documents.length, Math.max(0, page.index))
+      if (from !== undefined) page.documents[page.index] = from
       // Back/forward between entries of the same document doesn't commit a new navigation.
-      if (tab.pending === 'back_forward') {
-        tab.pending = null
-        tab.lastInputAt = Date.now()
+      if (page.pending === 'back_forward') {
+        page.pending = null
+        page.lastInputAt = Date.now()
       }
       send({
         type: 'navigated-in-page',
         url,
-        sinceInputMs: tab.lastInputAt === null ? null : Date.now() - tab.lastInputAt,
+        sinceInputMs: page.lastInputAt === null ? null : Date.now() - page.lastInputAt,
         entry,
       })
       publishIfActive()
@@ -828,12 +1137,17 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       send({ type: 'loaded', url: contents.getURL() })
       icon.loaded()
       publishIfActive()
+      // A download or an answer without a page: nothing arrives in this view.
+      setTimeout(() => {
+        if (!shown() || page.arrived || page.problem || contents.isDestroyed()) return
+        if (!contents.isLoading()) giveUp(tab)
+      })
     })
-    return tab
+    return page
   }
 
   const createGuest = (guest: Guest): Tab => {
-    const tab = newTab(guest.view)
+    const tab = newTab(() => newPage(guest.view))
     tab.hasPage = true
     tab.guest = { ...guest, gone: false }
     zoomWithWheel(tab.contents, publishZoom)
@@ -855,10 +1169,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       publish(area)
     }
     tabs.delete(tab.id)
-    arrived(tab)
-    if (!tab.contents.isDestroyed()) {
-      ;(tab.contents as WebContents & { close?: () => void }).close?.()
-    }
+    for (const page of [tab.page, ...tab.kept]) closePage(tab, page)
   }
 
   const ensureActive = (area: Area): Tab => {
@@ -869,16 +1180,39 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     return tab
   }
 
-  const reload = (tab: Tab) =>
-    start(tab, () => {
-      tab.pending = 'reload'
-      tab.contents.reload()
+  const reload = (tab: Tab) => {
+    const { page } = tab
+    start(page, () => {
+      page.pending = 'reload'
+      page.contents.reload()
     })
-  const goToIndex = (tab: Tab, index: number) =>
-    start(tab, () => {
-      tab.pending = 'back_forward'
-      tab.contents.navigationHistory.goToIndex(index)
+  }
+  const goToIndex = (tab: Tab, index: number) => {
+    const from = tab.page
+    const { documents } = from
+    const inPlace =
+      !worthKeeping(tab) ||
+      index === from.index ||
+      (documents[index] !== undefined && documents[index] === documents[from.index])
+    if (inPlace) {
+      return start(from, () => {
+        from.pending = 'back_forward'
+        from.contents.navigationHistory.goToIndex(index)
+      })
+    }
+    // With the same session history, so the page has its scroll position and form fields again.
+    const entries = from.contents.navigationHistory.getAllEntries()
+    const page = addPage(tab)
+    let again = false
+    start(page, () => {
+      page.pending = 'back_forward'
+      if (again) return load(tab, entries[index]!.url)
+      again = true
+      page.contents.navigationHistory.restore({ entries, index }).catch((error: unknown) => {
+        console.warn('Could not open the page again', error)
+      })
     })
+  }
 
   /** What the address bar, the keys and the mouse do to the page an area shows. */
   const controlsOf = (area: Area) => {
@@ -892,17 +1226,17 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     return {
       back: onActive((tab) => {
         // The failed page isn't in the stack's tree: back is the page it was opened from.
-        if (failedOver(tab)) return goToIndex(tab, tab.index)
+        if (failedOver(tab)) return tab.before ? giveUp(tab) : goToIndex(tab, tab.page.index)
         if (resolver?.back(tab.id)) return
-        start(tab, () => {
-          tab.pending = 'back_forward'
+        start(tab.page, () => {
+          tab.page.pending = 'back_forward'
           tab.contents.navigationHistory.goBack()
         })
       }),
       forward: onActive((tab) => {
         if (resolver?.forward(tab.id)) return
-        start(tab, () => {
-          tab.pending = 'back_forward'
+        start(tab.page, () => {
+          tab.page.pending = 'back_forward'
           tab.contents.navigationHistory.goForward()
         })
       }),
@@ -911,12 +1245,12 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
         onActive(reload)()
       },
       stop: onActive((tab) => {
-        arrived(tab)
+        arrived(tab.page)
         tab.contents.stop()
       }),
       retry: onActive((tab) => {
         tab.refocus = true
-        if (tab.problem?.kind === 'unresponsive') endPage(tab, () => reload(tab))
+        if (tab.problem?.kind === 'unresponsive') endPage(tab.page, () => reload(tab))
         else reload(tab)
       }),
       zoom(step: ZoomStep) {
@@ -990,7 +1324,7 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       const tab = ensureActive(area)
       open(tab, url, 'typed')
       tab.refocus = true
-      tab.contents.focus()
+      inSight(tab).contents.focus()
     })
     area.ipc.handle(channels.back, () => page.back())
     area.ipc.handle(channels.forward, () => page.forward())
@@ -1114,6 +1448,31 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
       if (!live(tab ?? null)) return
       goToIndex(tab!, index)
     },
+    name(id, name) {
+      const tab = tabs.get(id)
+      if (!tab) return
+      tab.page.name = name
+      for (const page of tab.kept) {
+        if (page.name === name && page !== tab.before) closeKept(tab, page)
+      }
+    },
+    showKept(id, name) {
+      const tab = tabs.get(id)
+      if (!tab) return false
+      // The one shown, unless it failed to load or crashed.
+      if (tab.page.name === name && tab.page.arrived) return tab.problem === null
+      const page = tab.kept.find((other) => other.name === name && !other.contents.isCrashed())
+      if (page) showKept(tab, page)
+      return page !== undefined
+    },
+    keepOnly(id, wanted) {
+      const tab = tabs.get(id)
+      for (const page of tab?.kept ?? []) {
+        if (page !== tab!.before && (page.name === null || !wanted(page.name))) {
+          closeKept(tab!, page)
+        }
+      }
+    },
     prepare(input) {
       const url = toUrl(input)
       if (url === null) return null
@@ -1129,19 +1488,28 @@ export function register({ window, browsingSession, ipc }: MainContext): void {
     },
     focus(id) {
       const tab = tabs.get(id)
-      if (tab && !tab.contents.isDestroyed()) tab.contents.focus()
+      if (!tab || tab.contents.isDestroyed()) return
+      // The page on its way gets it from the one in view.
+      if (tab.before) tab.refocus = true
+      inSight(tab).contents.focus()
     },
     audio(id) {
       const tab = tabs.get(id)
       if (!tab) return null
-      if (tab.contents.isDestroyed()) return { audible: false, muted: false }
-      return { audible: tab.audible(), muted: tab.contents.isAudioMuted() }
+      const heard = audibleIn(tab)
+      const { muted } = tab
+      if (!heard) return { audible: false, muted }
+      const elsewhere = heard !== tab.page && heard.name !== null
+      return { audible: true, muted, ...(elsewhere && { kept: heard.name! }) }
     },
     setMuted(id, muted) {
       const tab = tabs.get(id)
-      if (!tab || tab.contents.isDestroyed() || tab.contents.isAudioMuted() === muted) return
-      tab.contents.setAudioMuted(muted)
-      emit({ tabId: id, type: 'audio', audible: tab.audible(), muted })
+      if (!tab || tab.contents.isDestroyed() || tab.muted === muted) return
+      tab.muted = muted
+      for (const { contents } of [tab.page, ...tab.kept]) {
+        if (!contents.isDestroyed()) contents.setAudioMuted(muted)
+      }
+      emit({ tabId: id, type: 'audio', audible: audibleIn(tab) !== undefined, muted })
     },
   }
 }
