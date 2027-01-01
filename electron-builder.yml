@@ -1,5 +1,6 @@
 # Packaging (spec sealed-crate-n6v2pk, ADR 0020). Build with `npm run dist` (this platform) or
-# `npm run dist:dir` (unpacked, quick check); CI builds every platform on v* tags (package.yml).
+# `npm run dist:dir` (unpacked, quick check). A v* tag releases the Windows installer (release.yml,
+# ADR 0055); CI builds every platform when a pull request changes the packaging (package.yml).
 appId: io.github.jk09.antimony
 productName: Antimony
 copyright: Copyright © 2026 jk09
@@ -19,11 +20,19 @@ win:
     - target: nsis
       arch: [x64]
   icon: resources/icons/antimony.ico
+  # Pre-releases have a latest.yml too: release.yml uploads that name.
+  detectUpdateChannel: false
+  # Where the installed browser looks for newer versions (features/update). Only release.yml publishes.
+  publish:
+    provider: github
+    owner: jk09
+    repo: antimony-browser
 nsis:
-  oneClick: false
+  # For the current user, without questions or administrator rights.
+  oneClick: true
   perMachine: false
-  allowToChangeInstallationDirectory: true
-  artifactName: ${productName}-Setup-${version}.${ext}
+  # No version: releases/latest/download/Antimony-Setup.exe always is the newest one.
+  artifactName: ${productName}-Setup.${ext}
 
 mac:
   target:

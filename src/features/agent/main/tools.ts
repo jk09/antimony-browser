@@ -230,6 +230,15 @@ export interface ImportPort {
   run(path: string, signal?: AbortSignal): Promise<string>
 }
 
+/** Updates the browser itself, provided by the update feature (provideUpdater in main.ts). */
+export interface UpdatePort {
+  /**
+   * Checks for a newer version and downloads it, or restarts into one that is downloaded; resolves
+   * with a sentence for the user, rejects with a readable error.
+   */
+  run(): Promise<string>
+}
+
 /** Summarises the pages the current page links to, provided by link-summaries (provideLinkSummaries in main.ts). */
 export interface LinkSummaryPort {
   /** Resolves with the linked pages in page order (empty: no links); rejects with a readable error. */
@@ -426,6 +435,8 @@ export function describeCall(name: string, input: Input, element?: ElementInfo):
       return typeof input['path'] === 'string' && input['path'].trim()
         ? `Import browsing data from ${input['path']}`
         : 'Import browsing data (you choose the file)'
+    case 'update_browser':
+      return 'Update Antimony'
     case 'help':
       return input['name'] ? `Show help for ${String(input['name'])}` : 'Show help'
     case 'summarize_links':
@@ -820,6 +831,17 @@ async function importBrowsingData(
   }
 }
 
+/** Updates the browser; the answer is a line for the user too (update_browser). */
+async function updateBrowser(updater: UpdatePort | null): Promise<ToolOutput> {
+  if (!updater) throw new ToolError('Updating is not available.')
+  try {
+    const text = await updater.run()
+    return { text, notice: text }
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : String(error))
+  }
+}
+
 async function summarizeLinks(
   port: LinkSummaryPort | null,
   signal?: AbortSignal,
@@ -1089,6 +1111,7 @@ export interface ToolPorts {
   stacks?: StackPort | null
   bookmarks?: BookmarkPort | null
   importer?: ImportPort | null
+  updater?: UpdatePort | null
   links?: LinkSummaryPort | null
   translator?: TranslatePort | null
   scripts?: ScriptPort | null
@@ -1132,6 +1155,7 @@ export async function executeTool(
   }
   if (name === 'import_browsing_data')
     return importBrowsingData(ports.importer ?? null, input, ports.signal)
+  if (name === 'update_browser') return updateBrowser(ports.updater ?? null)
   if (name === 'summarize_links') return summarizeLinks(ports.links ?? null, ports.signal)
   if (name === 'translate_page') return translatePage(ports.translator ?? null, input, ports.signal)
   if (name === 'run_script') return runScript(ports.scripts ?? null, input, ports.signal)

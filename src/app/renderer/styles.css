@@ -200,6 +200,27 @@ textarea {
   color: var(--muted);
 }
 
+/* A newer version of the browser, at the right end. */
+.ribbon .ribbon-group.ribbon-update {
+  margin-left: auto;
+  border-left: 0;
+}
+
+/* What it says counts also while it can't be pressed. */
+.ribbon .ribbon-update button[aria-disabled='true'] {
+  opacity: 1;
+}
+
+.ribbon-update .ribbon-label {
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 1040px) {
+  .ribbon-update .ribbon-label {
+    display: none;
+  }
+}
+
 /* A narrow window keeps every button: the folders are icons too, then everything moves closer. */
 @container (max-width: 860px) {
   .ribbon-label {
@@ -246,7 +267,11 @@ textarea {
 
 @container (max-width: 520px) {
   .ribbon button {
-    min-width: 25px;
+    min-width: 24px;
+  }
+
+  .ribbon .ribbon-group.ribbon-update {
+    padding-left: 0;
   }
 
   .ribbon .ribbon-icon,

@@ -1,6 +1,6 @@
 # skills
 
-Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new tab and store it as /ns", with `{{parameters}}` and a hint for each; a macro can also be a script whose result opens in a tab, scripts) and the built-in `/bookmark [note]` (replays `add_bookmark`: bookmarks the page, or adds to its note), `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation), `/translate [language]` (replays `translate_page`: a translation of the page, as a page after it) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@tab/page` references (resolved to the page's URL by the prompt).
+Runs `/name` commands that replay browser tool calls without the model: macros the assistant stores when asked in the prompt ("open a new tab and store it as /ns", with `{{parameters}}` and a hint for each; a macro can also be a script whose result opens in a tab, scripts) and the built-in `/bookmark [note]` (replays `add_bookmark`: bookmarks the page, or adds to its note), `/link-summaries` (replays the skill-only `summarize_links`: summaries of the pages the current page's text links to, listed in the conversation), `/translate [language]` (replays `translate_page`: a translation of the page, as a page after it), `/update` (replays `update_browser`: downloads a newer version of the browser, or restarts into it) and `/import-edge [file]` (imports an Edge export through the agent's `import_browsing_data`; without a path a file dialog opens); `/skills` opens a page listing every system command, built-in skill and macro with the steps it replays. Arguments are typed after the command, constants or `@stack` / `@tab/page` references (resolved to the page's URL by the prompt).
 
 ## Entry points
 - IPC: `skills:list|delete|restore-previous|run|request-open` (UI → main), `skills:list-changed|open` (main → UI) – `ipc.ts`; there is no channel to create or change a macro
@@ -21,6 +21,7 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 - `/bookmark` takes the rest of the line as the note, or none – `main.test.ts › runs built-ins…`
 - There are no skills for going back or forward, reloading and stopping (buttons and keys do that), but macros can have these steps (ADR 0046) – `main.test.ts › lists the built-in skills…`
 - `/translate` takes the rest of the line as the language, or none – `main.test.ts › runs /translate…`
+- `/update` is the one `update_browser` step – `main.test.ts › runs /update…`
 - `/link-summaries` is the one `summarize_links` step – `main.test.ts › runs /link-summaries…`
 - Replays make no model request (apart from `/link-summaries`' one summary request and `/translate`), need page access for page steps, ask one approval for any page actions, and stop at the first failing step – `../agent/main/agent.test.ts › Agent.replay`, `e2e/prompt.spec.ts`
 
@@ -39,4 +40,4 @@ Runs `/name` commands that replay browser tool calls without the model: macros t
 |---|---|---|---|
 | – | | | |
 
-Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk, borrowed-tongue-r6k2wm, paper-twin-v4n8qs, sealed-atelier-n5q8vk · ADRs: 0004, 0013, 0017, 0018, 0031, 0036, 0040, 0051
+Spec: violet-harbinger-p7w3kd, still-meridian-r4v8nc, glass-meridian-f5y2nq, spoken-macro-m4q7zt, ember-console-k5w9tb, gentle-ferry-m3x7bq, tidy-compass-k7r2vb, open-manual-t4h8mz, even-focus-n4r7wd, plain-compass-b7k2qd, tidy-annex-v5k8rd, paired-beacon-w8n3qk, borrowed-tongue-r6k2wm, paper-twin-v4n8qs, sealed-atelier-n5q8vk, rising-tide-m4k7wq · ADRs: 0004, 0013, 0017, 0018, 0031, 0036, 0040, 0051, 0055

@@ -8,6 +8,8 @@ A minimal Chromium-based web browser, built on [Electron](https://www.electronjs
 
 Antimony is a desktop web browser organised around an AI assistant instead of a toolbar. Where mainstream browsers add AI as a side feature on top of tabs, menus and settings pages, Antimony has a single prompt: type a URL to open a page in a new tab, `/command` to run a command, or plain language to ask the assistant to do something.
 
+**Install on Windows:** download [Antimony-Setup.exe](https://github.com/jk09/antimony-browser/releases/latest/download/Antimony-Setup.exe) and run it. It installs for you only and needs no administrator rights. The installer is not signed yet, so Windows may warn: choose More info → Run anyway. When there is a newer version, a button at the top right of the window offers it; `/update` does the same.
+
 **Who it is for:** people who spend their day in the browser and want to hand repetitive or multi-step web work to an assistant, without giving up control of what it does.
 
 **What it offers**
@@ -53,7 +55,7 @@ On first launch a welcome page checks that the Claude Code CLI works, then lets 
 
 ![The welcome page on its Theme step: describe what you need or pick a preset such as light for astigmatism, dark with low glare or high contrast](docs/images/welcome.png)
 
-**Privacy and security:** browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals, and the assistant sends page content to Claude (through your Claude Code CLI) only when you turn page access on. To find pages by topic, the title and the start of the text of pages you visit are also sent to Claude, except pages with password or card fields; `/history-topics off` stops that. Antimony stores no API key.
+**Privacy and security:** browsing history and settings stay on your device. Web pages run in sandboxed views with no access to the browser's internals, and the assistant sends page content to Claude (through your Claude Code CLI) only when you turn page access on. To find pages by topic, the title and the start of the text of pages you visit are also sent to Claude, except pages with password or card fields; `/history-topics off` stops that. Antimony stores no API key. The browser installed on Windows asks GitHub every 4 hours whether there is a newer version.
 
 **Status:** early-stage and under active development; see [docs/features.md](docs/features.md) for what exists today.
 
@@ -76,7 +78,18 @@ npm run dist       # installable packages for this platform into dist/
 npm run dist:dir   # unpacked app only (quick check)
 ```
 
-Windows gets an NSIS installer, macOS a `.dmg` and `.zip` (Intel and Apple silicon), Linux an AppImage and a `.deb`. The **Package** workflow builds all of them on Windows, macOS and Linux runners when a `v*` tag is pushed (or when run by hand) and attaches them to the run as artifacts. Builds are unsigned: on macOS open the app the first time with right-click → Open; on Windows choose "More info → Run anyway".
+Windows gets an NSIS installer, macOS a `.dmg` and `.zip` (Intel and Apple silicon), Linux an AppImage and a `.deb`. The **Package** workflow builds all of them on Windows, macOS and Linux runners when a pull request changes the packaging (or when run by hand) and attaches them to the run as artifacts. Builds are unsigned: on macOS open the app the first time with right-click → Open; on Windows choose "More info → Run anyway".
+
+### Release a version
+
+Tag the commit and push the tag ([ADR 0055](docs/adr/0055-release-the-windows-installer-from-a-tag-and-update-from-github.md)):
+
+```sh
+git tag v0.2.0 <commit>
+git push origin v0.2.0
+```
+
+The **Release** workflow builds that commit's Windows installer with the tag's version, tests on a Windows runner that an older version updates to it, and publishes a GitHub release. Installed browsers find it within 4 hours. `v0.2.0-beta.1` makes a pre-release, which only pre-release versions update to. Creating the tag on GitHub's releases page works too; the installer is added when the workflow is done.
 
 | Path | What |
 |---|---|

@@ -91,6 +91,7 @@ describe('toolsFor', () => {
       'list_macros',
       'delete_macro',
       'import_browsing_data',
+      'update_browser',
       'help',
     ])
   })

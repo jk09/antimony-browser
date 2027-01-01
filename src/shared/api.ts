@@ -11,6 +11,7 @@ import type { PromptApi } from '../features/prompt/ipc'
 import type { ScriptsApi } from '../features/scripts/ipc'
 import type { SkillsApi } from '../features/skills/ipc'
 import type { StacksApi } from '../features/stacks/ipc'
+import type { UpdateApi } from '../features/update/ipc'
 import type { ViewerApi } from '../features/viewer/ipc'
 import type { WelcomeApi } from '../features/welcome/ipc'
 
@@ -34,6 +35,7 @@ export interface AntimonyApi {
   scripts: ScriptsApi
   skills: SkillsApi
   stacks: StacksApi
+  update: UpdateApi
   viewer: ViewerApi
   welcome: WelcomeApi
 }

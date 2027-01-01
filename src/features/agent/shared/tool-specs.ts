@@ -693,6 +693,20 @@ export const toolSpecs: readonly ToolSpec[] = [
     ],
   },
   {
+    name: 'update_browser',
+    group: 'update',
+    kind: 'update',
+    replayable: false,
+    summary: 'Update Antimony to its newest version.',
+    ask: 'update the browser',
+    description:
+      'Check whether there is a newer version of Antimony, the browser you are in, and download it. If it is downloaded already, this closes the browser, installs it and opens the browser again. Only when the user asked to update the browser or whether there is an update; the user is asked to approve it.',
+    params: [],
+    returns: 'Whether there is a newer version, and that it is downloaded.',
+    approval: 'every time the assistant calls it',
+    examples: [{ input: {}, explanation: 'Like the update button at the top of the window.' }],
+  },
+  {
     name: 'summarize_links',
     group: 'page',
     kind: 'read',

@@ -68,7 +68,7 @@ const FOLDERS: { name: FolderName; label: string; items: string[] }[] = [
   {
     name: 'more',
     label: 'More',
-    items: ['recall', 'passwords', '-', 'appearance', 'welcome', '-', '*', '-', 'quit'],
+    items: ['recall', 'passwords', '-', 'appearance', 'welcome', '-', '*', '-', 'update', 'quit'],
   },
 ]
 

@@ -54,4 +54,5 @@ export const builtinSkills: Skill[] = [
     ai: true,
     builtin: true,
   },
+  builtin('update', 'update_browser', 'Update Antimony to its newest version'),
 ]

@@ -12,6 +12,7 @@ import { promptBridge } from '../../features/prompt/preload'
 import { scriptsBridge } from '../../features/scripts/preload'
 import { skillsBridge } from '../../features/skills/preload'
 import { stacksBridge } from '../../features/stacks/preload'
+import { updateBridge } from '../../features/update/preload'
 import { viewerBridge } from '../../features/viewer/preload'
 import { welcomeBridge } from '../../features/welcome/preload'
 import type { AntimonyApi } from '../../shared/api'
@@ -32,6 +33,7 @@ const api: AntimonyApi = {
   scripts: scriptsBridge,
   skills: skillsBridge,
   stacks: stacksBridge,
+  update: updateBridge,
   viewer: viewerBridge,
   welcome: welcomeBridge,
 }

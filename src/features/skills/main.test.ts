@@ -295,6 +295,12 @@ describe('skills main', () => {
     ])
   })
 
+  it('runs /update as the one update_browser step', async () => {
+    const { call } = setup()
+    await call(channels.run, 'update', '')
+    expect(replay).toHaveBeenCalledWith(window, '/update', [{ tool: 'update_browser', input: {} }])
+  })
+
   it('runs /translate with a language of several words, or none', async () => {
     const { call } = setup()
     for (const language of ['Brazilian Portuguese', '']) {

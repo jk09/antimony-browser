@@ -593,6 +593,16 @@ exports[`toolSpecs > give the model these definitions 1`] = `
     "name": "import_browsing_data",
   },
   {
+    "description": "Check whether there is a newer version of Antimony, the browser you are in, and download it. If it is downloaded already, this closes the browser, installs it and opens the browser again. Only when the user asked to update the browser or whether there is an update; the user is asked to approve it.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "name": "update_browser",
+  },
+  {
     "description": "Fetch the pages the current page's main text links to (without cookies) and summarise each with the selected model; for /link-summaries only.",
     "input_schema": {
       "additionalProperties": false,

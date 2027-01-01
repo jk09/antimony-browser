@@ -15,6 +15,7 @@ import { FolderItems } from './FolderItems'
 import { chevron, folderIcons, icons } from './icons'
 import { MenuPopup } from './MenuPopup'
 import { SoundItems } from './SoundItems'
+import { updateButton } from './update-button'
 
 const POPUP_WIDTH = 300
 /** Titles of pages are longer than commands. */
@@ -25,7 +26,7 @@ type PopupName = FolderName | 'sound'
 
 const report = (reason: unknown) => console.error(reason)
 
-/** What a bridge tells of this window's page: its state now, then every change. */
+/** What a bridge tells: its state now, then every change. */
 function usePageState<T>(
   load: () => Promise<T>,
   subscribe: (listener: (state: T) => void) => () => void,
@@ -52,6 +53,8 @@ interface IconButton {
   pressed?: boolean
   /** Something goes on: in the accent colour. */
   active?: boolean
+  /** Words beside the icon, left out in a narrow window. */
+  text?: string
   /** Added to the hint. */
   note?: string
   /** Runs this menu item, which says itself what gets the keyboard… */
@@ -66,9 +69,10 @@ interface IconButton {
  * nothing here: it belongs to shortcuts such as Alt+→. macOS keeps its own menu bar, so no folders there.
  */
 export function Ribbon() {
-  const { menu: api, navigation, stacks, viewer } = window.antimony
+  const { menu: api, navigation, stacks, update, viewer } = window.antimony
   const page = usePageState(navigation.state, navigation.onStateChanged)
   const viewerMode = usePageState(viewer.state, viewer.onStateChanged)?.mode ?? 'none'
+  const updating = updateButton(usePageState(update.state, update.onStateChanged))
   const sounds = usePageState(stacks.sound, stacks.onSoundChanged) ?? []
   /** `muted`: nothing is heard, and unmuting could change that. */
   const soundState = sounds.some((sound) => sound.audible && !sound.muted)
@@ -304,6 +308,23 @@ export function Ribbon() {
     if (!byKeys) leave()
   }
 
+  const iconButton = (button: IconButton) => (
+    <button
+      key={button.name}
+      {...common(button.name)}
+      className={`ribbon-icon${button.active ? ' active' : ''}`}
+      aria-label={button.label}
+      title={hintOf(button)}
+      aria-disabled={button.disabled ?? false}
+      aria-pressed={button.pressed}
+      onPointerDown={pressed}
+      onClick={(event) => onIcon(event, button)}
+    >
+      {button.show}
+      {button.text && <span className="ribbon-label">{button.text}</span>}
+    </button>
+  )
+
   return (
     <div
       ref={ribbon}
@@ -317,21 +338,7 @@ export function Ribbon() {
     >
       {groups.map(({ label, buttons }) => (
         <div key={label} className="ribbon-group" role="group" aria-label={label}>
-          {buttons.map((button) => (
-            <button
-              key={button.name}
-              {...common(button.name)}
-              className={`ribbon-icon${button.active ? ' active' : ''}`}
-              aria-label={button.label}
-              title={hintOf(button)}
-              aria-disabled={button.disabled ?? false}
-              aria-pressed={button.pressed}
-              onPointerDown={pressed}
-              onClick={(event) => onIcon(event, button)}
-            >
-              {button.show}
-            </button>
-          ))}
+          {buttons.map(iconButton)}
           {label === 'Sound' && (
             <button
               {...opens('sound')}
@@ -359,6 +366,11 @@ export function Ribbon() {
               {chevron}
             </button>
           ))}
+        </div>
+      )}
+      {updating && (
+        <div className="ribbon-group ribbon-update" role="group" aria-label="Update">
+          {iconButton({ name: 'update', show: icons.update, run: update.run, ...updating })}
         </div>
       )}
       {open && (current || open.name === 'sound') && (
