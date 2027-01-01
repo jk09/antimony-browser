@@ -8,7 +8,6 @@ import {
   type BrowserWindowConstructorOptions,
   type MenuItemConstructorOptions,
 } from 'electron'
-import { windowTitle } from '../../shared/build-info'
 import { chromeUiZoomed, focusedPageArea } from '../../features/navigation/main'
 import { registerScriptScheme } from '../../features/scripts/main'
 import { applyAppIcon } from './app-icon'
@@ -36,13 +35,27 @@ function chromeUiUrl(): string {
  */
 const hideNativeMenuBar = (window: BrowserWindow) => window.setMenuBarVisibility(false)
 
+/**
+ * `Page – tab – Antimony 0.2.0`. Asked of the app, not built in: a release gets its version from
+ * the tag when it is packaged, after the build.
+ */
+const versioned = (title: string) => `${title} ${app.getVersion()}`
+
+/** The window's title follows the chrome UI's document title (`WindowTitle`), with the version. */
+function versionedTitles(window: BrowserWindow): void {
+  window.on('page-title-updated', (event, title) => {
+    event.preventDefault()
+    window.setTitle(versioned(title))
+  })
+}
+
 /** A window with the chrome UI, locked to `url`. */
 function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): BrowserWindow {
   const window = new BrowserWindow({
     ...box,
     minWidth: 480,
     minHeight: 320,
-    title: windowTitle,
+    title: versioned('Antimony'),
     show: false,
     webPreferences: {
       ...secureWebPreferences,
@@ -53,6 +66,7 @@ function chromeUiWindow(url: string, box: BrowserWindowConstructorOptions): Brow
       backgroundThrottling: false,
     },
   })
+  versionedTitles(window)
   hideNativeMenuBar(window)
   applyAppIcon(window)
   window.once('ready-to-show', () => window.show())
