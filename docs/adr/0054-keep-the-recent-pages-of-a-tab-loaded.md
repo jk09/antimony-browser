@@ -1,6 +1,6 @@
 # 0054. Keep the recent pages of a tab loaded
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2027-01-01
 - Features: navigation, stacks
 - Spec: waking-pages-j6t2vq

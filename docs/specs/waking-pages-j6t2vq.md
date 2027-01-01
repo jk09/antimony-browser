@@ -6,12 +6,12 @@
 | --- | --- |
 | **Feature name** | Going through a tab's page history keeps the pages as they were |
 | **Spec ID** | waking-pages-j6t2vq |
-| **Status** | Active <!-- one of: Draft, Active, Done --> |
+| **Status** | Done <!-- one of: Draft, Active, Done --> |
 | **Author** | Claude Code |
 | **Owner** | jk09 |
 | **Reviewers** | jk09 |
 | **Created on** | 2027-01-01 13:40 +01:00 |
-| **Last updated** | 2027-01-01 13:40 +01:00 |
+| **Last updated** | 2027-01-01 13:54 +01:00 |
 | **Affected features** | navigation, stacks |
 | **Target release** | 0.1.0 |
 | **Related links** | [ADR 0054](../adr/0054-keep-the-recent-pages-of-a-tab-loaded.md), [ADR 0008](../adr/0008-keep-live-tabs-and-show-each-tabs-navigation-as-a-tree.md) |
